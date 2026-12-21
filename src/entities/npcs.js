@@ -30,6 +30,7 @@ const MIX_R2 = 45 * 45;
 const MARK_R2 = 18 * 18;
 const RING_N = 6;
 const BLUE = 0x1E6BFF;
+const RAINBOW = [0xff5d5d, 0xffa94d, 0xffe066, 0x69db7c, 0x4dabf7, 0xb197fc];
 
 function markTexture(ch) {
   const c = document.createElement('canvas');
@@ -177,6 +178,41 @@ export class NpcManager {
       } else n.mark.visible = false;
     }
     this.stepRings(dt, player);
+    this.stepRainbow(dt, player);
+  }
+
+  /** finale: a short rainbow ring burst that spreads out around the player octopus */
+  rainbowBurst() { this.rainbowT = 0; }
+
+  stepRainbow(dt, player) {
+    if (this.rainbowT == null) return;
+    this.rainbowT += dt;
+    const life = 2.6;
+    if (this.rainbowT >= life) {
+      this.rainbowT = null;
+      for (const r of this.rainbow || []) r.mesh.visible = false;
+      return;
+    }
+    if (!this.rainbow) {
+      this._rainbowGeo = new THREE.TorusGeometry(0.5, 0.022, 6, 40);
+      this.rainbow = RAINBOW.map((hex) => {
+        const mat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0, depthWrite: false });
+        const mesh = new THREE.Mesh(this._rainbowGeo, mat);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.visible = false;
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+        return { mesh, mat };
+      });
+    }
+    const f = this.rainbowT / life;
+    this.rainbow.forEach((r, i) => {
+      const fi = Math.max(0, Math.min(1, f * 1.35 - i * 0.06));
+      r.mesh.visible = fi > 0;
+      r.mesh.position.set(player.x, player.y + 0.05 + i * 0.05, player.z);
+      r.mesh.scale.setScalar(0.6 + fi * (2.2 + i * 0.35));
+      r.mat.opacity = 0.85 * (1 - fi);
+    });
   }
 
   stepRings(dt, player) {
@@ -206,6 +242,8 @@ export class NpcManager {
   dispose() {
     this.game.scene.remove(this.group);
     this._ringGeo.dispose();
+    this._rainbowGeo?.dispose();
+    for (const r of this.rainbow || []) r.mat.dispose();
     for (const r of this.rings) r.mat.dispose();
     for (const m of this._made) m.dispose?.();
     this._markTex['!'].dispose();

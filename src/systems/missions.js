@@ -54,6 +54,18 @@ export const MISSION_IDS = MISSIONS.map((m) => m.id);
 const BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 export const PERK_IDS = ['shell_compass', 'swim', 'shell', 'sunny', 'dew', 'camo', 'venom', 'crawl'];
 const PERK_SET = new Set(PERK_IDS);
+// human-readable perk names for the Missions tab (never the internal ids)
+export const PERK_LABEL = {
+  shell_compass: 'Shell compass (shimmer toward unmet octopuses)',
+  swim: 'Faster swimming underwater (+15%)',
+  shell: 'Bonus shell defence',
+  sunny: 'Slower drying in sunny weather',
+  dew: 'Faster flower dew sipping (+15%)',
+  camo: 'More camouflage energy (+10%)',
+  venom: 'Faster venom recharge (-2 s)',
+  crawl: 'Faster crawling on land (+10%)',
+};
+export function perkLabel(id) { return PERK_LABEL[id] || 'Mission perk'; }
 const APEX = new Set(['cat', 'fox', 'goanna', 'eagle', 'dog']);
 const RELAY = ['bush', 'outback', 'sea'];
 

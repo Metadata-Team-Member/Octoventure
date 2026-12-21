@@ -12,7 +12,7 @@ import { BADGES } from '../systems/levels.js';
 import { ENTRIES, RARE, SECRET_IDS, TABS } from '../systems/journal.js';
 import { unpackCell, exploreCell } from '../systems/save.js';
 import { drawMap } from './map.js';
-import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins } from '../systems/missions.js';
+import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel } from '../systems/missions.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -376,7 +376,7 @@ export class Satchel {
     cross.append(el('h3', '', '<span>Across the country</span><small>Two longer journeys</small>'));
     for (const id of ['chain_reef_relay', 'finale_octo_council']) { const r = row(id, true); if (r) cross.append(r); }
     page.append(cross);
-    const perks = state.perks?.length ? state.perks.join(', ') : 'none yet';
+    const perks = state.perks?.length ? state.perks.map(perkLabel).join(' · ') : 'none yet';
     const trophies = state.trophies?.length ? state.trophies.join(', ') : 'none yet';
     page.append(el('p', 'mis-perks', `Perks: ${esc(perks)}`));
     page.append(el('p', 'mis-perks', `Trophies: ${esc(trophies)}`));

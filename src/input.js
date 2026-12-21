@@ -115,8 +115,8 @@ export class Input {
     if (k.has('KeyA') || k.has('ArrowLeft')) r -= 1;
     f -= this.touchMove.y; r += this.touchMove.x;
     let sprint = k.has('ShiftLeft') || k.has('ShiftRight') || this.touchSprint;
-    let camo = k.has('Space') || k.has('KeyC') || k.has('KeyE') || this.touchCamo;
-    let talk = this.pressed.has('KeyE') || this.pressed.has('Space') || this._talkEdge;
+    let camo = k.has('Space') || k.has('KeyC') || this.touchCamo;   // E is Talk now, never camouflage
+    let talk = this.pressed.has('KeyE') || this._talkEdge;   // Space stays camouflage, so you can hide right beside an NPC
     this._talkEdge = false;
     let climb = k.has('KeyR');
     const pr = this.pressed;
@@ -127,7 +127,7 @@ export class Input {
     if (gp) {
       f += gp.f; r += gp.r; sprint = sprint || gp.sprint; camo = camo || gp.camo; climb = climb || gp.climb;
       ink = ink || gp.ink; bite = bite || gp.bite; nip = nip || gp.nip; pause = gp.pause;
-      shelter = shelter || gp.shelter; boost = boost || gp.boost; satchel = gp.back; talk = talk || !!gp.a;
+      shelter = shelter || gp.shelter; boost = boost || gp.boost; satchel = gp.back; talk = talk || !!gp.talk;   // right stick click (R3): A stays camouflage
       if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }
     pr.clear();

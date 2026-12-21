@@ -1,6 +1,7 @@
 // Gamepad support (standard mapping):
 //   left stick  move          right stick  look          LT  sprint         RT  venomous bite (t250u)
 //   A  camouflage (hold)      B  ink cloud (water only)  X  beak bite        Y  climb (hold)      Start  pause   View  satchel   LB  shell / jar   RB  quick use
+//   R3 (right stick click)  talk to a nearby biome octopus
 // `mock` lets tests feed a fake pad: { axes: [lx, ly, rx, ry], buttons: [pressedBool x 16] }.
 const DEAD = 0.18;
 const dz = (v) => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD));
@@ -35,7 +36,7 @@ export class GamepadInput {
       camo: b(0), climb: b(3),
       ink: edge(1), nip: edge(2), bite: edge(7), pause: edge(9),
       // satchel: View / Back opens it; LB = shell / jar, RB = quick use; d-pad or left stick moves around it, A uses, B closes (= ink)
-      back: edge(8), shelter: edge(4), boost: edge(5), a: edge(0),
+      back: edge(8), shelter: edge(4), boost: edge(5), a: edge(0), talk: edge(11),   // R3 (right stick click) talks to a nearby biome octopus
       navX: this.stickEdge(0, ax(0), b(14), b(15)), navY: this.stickEdge(1, ax(1), b(12), b(13)),
     };
     edge(3); edge(6);

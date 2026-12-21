@@ -752,6 +752,7 @@ void main(){
     this.octopus.pollenCol.setHex(hex || POLLEN_COLOR[id] || 0xffe066);
     this.octopus.pollenT = 4.5;
     this.octopus.scoopToward?.(x, y, z);
+    this.quest?.('pollen', { id });   // "Pollen & Paint": three different colours brushed
     return true;
   }
 
@@ -863,7 +864,7 @@ void main(){
     if (reward.xp) this.levels?.add(reward.xp);
     for (const it of reward.items || []) if (it?.id) this.inv?.add(it.id, it.n || 1);
     this.applyMissionPerks();
-    if ((reward.trophies || []).includes('Six Tides Legend')) this.shimmer?.burst('level');
+    if ((reward.trophies || []).includes('Six Tides Legend')) { this.shimmer?.burst('level'); this.npcs?.rainbowBurst?.(); }
     this.saveSoon?.('mission');
   }
   openTalk(npcId) {

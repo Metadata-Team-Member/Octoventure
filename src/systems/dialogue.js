@@ -63,6 +63,7 @@ export function view(session, state) {
   if (!more && session.offer?.mode === 'offer') primary = { act: 'accept', label: 'Accept Mission' };
   if (!more && session.offer?.mode === 'turnin') primary = { act: 'turnin', label: 'Turn In & Claim' };
   return {
+    biome: session.npcId,
     name: npc?.name || 'Octopus',
     role: npc?.role || '',
     line: session.lines[session.i] || '',

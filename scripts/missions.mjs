@@ -297,4 +297,21 @@ function done(s, id) {
   ok(remind.offer.mode === 'remind', 'coming back mid-tale is a reminder, not a second copy');
 }
 
+// regression: perk names are readable, and the game wires pollen, keys and the finale
+{
+  const { PERK_IDS, perkLabel } = await import('../src/systems/missions.js');
+  ok(PERK_IDS.every((id) => perkLabel(id) && perkLabel(id) !== id && !/_/.test(perkLabel(id))), 'every perk has a human-readable name');
+  const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  const collect = game.slice(game.indexOf('collectPollen(id, hex, x, y, z) {'));
+  ok(/this\.quest\?\.\('pollen', \{ id \}\)/.test(collect.slice(0, collect.indexOf('\n  }'))), 'collecting pollen reports to the Pollen & Paint mission');
+  ok(/rainbowBurst/.test(game), 'the finale asks for the rainbow ring burst');
+  const input = readFileSync(new URL('../src/input.js', import.meta.url), 'utf8');
+  const camoLine = (input.split('\n').find((l) => l.includes('let camo =')) || '').split('//')[0];
+  const talkLine = (input.split('\n').find((l) => l.includes('let talk =')) || '').split('//')[0];
+  ok(!camoLine.includes('KeyE') && camoLine.includes('Space'), 'E no longer toggles camouflage; Space still does');
+  ok(talkLine.includes('KeyE') && !talkLine.includes('Space'), 'E talks; Space never opens dialogue');
+  const padTalk = input.split('\n').filter((l) => /talk = talk \|\|/.test(l)).map((l) => l.split('//')[0]).join(' ');
+  ok(!/gp\.a\b/.test(padTalk) && padTalk.includes('gp.talk'), 'gamepad talk is not the camouflage button A');
+}
+
 console.log(`mission checks passed (${checks} assertions).`);
