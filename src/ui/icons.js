@@ -119,6 +119,7 @@ const ICONS = {
   tab_journal: s(`<path d="M6 4h11a1 1 0 0 1 1 1v14l-2-1.4L14 19l-2-1.4L10 19l-2-1.4L6 19V5a1 1 0 0 1 2 0z" fill="#e7cfa6" stroke="#8d6648" stroke-width=".8"/><path d="M9 8h6M9 11h6M9 14h4" stroke="#8d6648" stroke-width="1" stroke-linecap="round"/>`),
   tab_map: s(`<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z" fill="#d5e2c4" stroke="#5a6a3a" stroke-width=".8"/><path d="M9 4v14M15 6v14" stroke="#5a6a3a" stroke-width=".6" opacity=".5"/><circle cx="12" cy="12" r="1.6" fill="#4aa8ff"/>`),
   tab_collect: s(`<rect x="4" y="5" width="7" height="7" rx="1.2" fill="#f3dcc9" stroke="#b9806a" stroke-width=".7"/><rect x="13" y="5" width="7" height="7" rx="1.2" fill="#d5e2c4" stroke="#5a6a3a" stroke-width=".7"/><rect x="4" y="13" width="7" height="7" rx="1.2" fill="#cfe8f0" stroke="#3d6a7a" stroke-width=".7"/><rect x="13" y="13" width="7" height="7" rx="1.2" fill="#f2c94c" stroke="#a07a20" stroke-width=".7"/>`),
+  tab_missions: s(`<circle cx="12" cy="9" r="3.2" fill="#1E6BFF"/><path d="M8 20c.6-3 2.2-4.4 4-4.4s3.4 1.4 4 4.4" fill="none" stroke="#1a3244" stroke-width="1.4" stroke-linecap="round"/><path d="M17 6.2l.7 1.4 1.5.2-1.1 1 .3 1.5L17 9.6l-1.4.7.3-1.5-1.1-1 1.5-.2z" fill="#F4C95D"/>`),
   // ---- the little pieces of the interface
   rings: s(`<circle cx="12" cy="12" r="10" fill="#1a3244"/><circle cx="12" cy="12" r="8.2" fill="none" stroke="#4aa8ff" stroke-width="1.8"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#9fe4ff" stroke-width="1.5"/>`),
 

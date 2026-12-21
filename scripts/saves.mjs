@@ -16,7 +16,7 @@ page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 const URL = pathToFileURL(resolve('play/index.html')).href;
 const E = (f, ...a) => page.evaluate(f, ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const load = async (q = '') => { await page.goto(URL + q, { waitUntil: 'load' }); await page.waitForFunction(() => window.__game && window.__game.frame > 3, { timeout: 240000 }); };
+const load = async (q = '') => { await page.goto(URL + q, { waitUntil: 'load', timeout: 120000 }); await page.waitForFunction(() => window.__game && window.__game.frame > 3, { timeout: 240000 }); };
 const KEY = 'octo.save.v2';
 const noAutosave = () => E(() => { window.__game.game.saveEnabled = false; });      // (leaving the page saves it: switch that off when a test tampers with storage)
 const pauseMenu = async () => { await E(() => { document.exitPointerLock?.(); window.__game.game.setPaused(true); }); await sleep(400); await E(() => { if (!window.__game.paused) window.__game.game.setPaused(true); }); };
@@ -59,7 +59,7 @@ let before;
   });
   await page.keyboard.press('Tab'); await sleep(300);
   const s = await saved();
-  ok(!!s && s.v === 10 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
+  ok(!!s && s.v === 11 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
   ok(s && Math.abs(s.octo.x - before.pos.x) < 0.1 && Math.abs(s.octo.z - before.pos.z) < 0.1 && Math.abs(s.octo.health - before.health) < 0.3, 'the save holds position and health');
   ok(s && s.got.includes(before.id) && s.shells.o.length + s.shells.r.length === 1 && s.babies.length === 1 && s.dens.length === 1 && s.fx.ink === 3 && s.inv.counts.crab === 2, `it holds ${s && JSON.stringify({ got: s.got.includes(before.id), so: s.shells.o.length + s.shells.r.length, b: s.babies.length, d: s.dens.length, ink: s.fx.ink, crab: s.inv.counts.crab })} what was taken, the shell, the baby, the den, the ink and the satchel`);// what was taken, the shell, the baby, the den, the ink and the satchel');
   ok(s && s.explored.length > 0 && s.env.kind === 'rain' && Math.abs(s.env.t - before.t) < 0.01, 'and explored cells, time of day and weather');
@@ -73,8 +73,9 @@ let before;
   await load();
   const r = await E(() => { const G = window.__game, g = G.game; return { seed: G.seed, state: G.state, start: document.getElementById('start').innerText.trim(), buttons: [...document.querySelectorAll('#start button')].map((b) => b.innerText.trim()).join('|') }; });
   ok(r.seed === seed1 && r.state === 'menu' && r.start === 'Play' && r.buttons === 'Play', 'reload: the same world, start screen still just Play');
-  await page.click('#play'); await sleep(300);
+  await page.click('#play');
   await E(() => { const G = window.__game; G.clearPredators(); G.freezeTime(true); });
+  await sleep(300);
   const a = await E((id) => {
     const G = window.__game, g = G.game, o = g.octopus;
     const it = g.gather.items().find((q) => q.id === id);
@@ -142,7 +143,7 @@ let before;
   ok(p.state === 'playing' && Math.hypot(p.x - p.sx, p.z - p.sz) < 1 && Math.hypot(p.x - 120.5, p.z + 33.25) > 5, 'the old position is gone: the octopus begins at a start point of the one world');
   ok(p.crab === 2 && p.kelp === 3 && p.shield === 1 && p.ink === 2 && p.venom === true && p.kelpBuff > 30 && p.babies === 2 && p.shells === 3 && p.dens === 0 && p.run > 800, 'but the satchel, effects, babies, shells and clock were kept');
   await E(() => { const g = window.__game.game; g.setPaused(true); });
-  const v2 = await saved(); ok(v2 && v2.v === 10 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
+  const v2 = await saved(); ok(v2 && v2.v === 11 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
 }
 
 // ================================================================ damaged / future saves, new start, death

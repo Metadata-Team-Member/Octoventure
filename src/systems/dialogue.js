@@ -1,0 +1,107 @@
+// =====================================================================
+//  Telepathic dialogue (pure). Short Aussie beats, no three.js.
+//  Buttons are Accept Mission, Turn In & Claim, Next, and Close.
+// =====================================================================
+import {
+  accept, meet, missionById, npcById, onEvent, pickOffer, statusOf, badgeFor, turnIn,
+} from './missions.js';
+
+const GREET = {
+  sea: 'G\'day, little blue. The reef hears you before I do.',
+  shore: 'Oi, don\'t dry out on my sand. I\'m Salty Sam, and the tide\'s on your side.',
+  town: 'Ah, a visitor with eight good boots. I\'m Baz. Mind the pet flap.',
+  bush: 'Quiet, you. The creek\'s talking. I\'m Wattle, and you\'re welcome in the shade.',
+  outback: 'Strewth, you made the red country. I\'m Ollie. Hat stays on, even for octopuses.',
+  waste: 'Careful, the puddles glow back. I\'m Vesper. Bring me something that shines.',
+};
+
+function sentences(text) {
+  const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const beats = [];
+  for (let i = 0; i < parts.length; i += 3) beats.push(parts.slice(i, i + 3).join(' '));
+  return beats.length ? beats : [text];
+}
+
+function body(npcId, offer, state) {
+  const g = GREET[npcId] || 'Hello there.';
+  if (!offer || offer.mode === 'banter') {
+    return `${g} Nothing pressing just now. The water\'s still yours, and I\'ll be right here if a tale comes up.`;
+  }
+  const m = missionById(offer.id);
+  if (offer.mode === 'offer') {
+    if (offer.id === 'chain_reef_relay') return `${g} I\'ve a shell parcel that needs four sets of arms. Wattle, then Ollie, then Nana Pearl. Will you carry it?`;
+    if (offer.id === 'finale_octo_council') return `${g} Every elder has a finished story now. Stay for the Council of Six Tides, and we\'ll light the rings together.`;
+    return `${g} ${m.blurb} I\'ll keep the kettle of seawater warm.`;
+  }
+  if (offer.mode === 'turnin') {
+    if (offer.id === 'finale_octo_council') return 'You made it, love. All six of us are in the same tide. Turn it in and wear the crown.';
+    if (offer.id === 'chain_reef_relay') return 'The parcel\'s home. Nana Pearl signs for it with a grin. Ready when you are.';
+    return `You did it, proper. ${m.title} is ready to come home. I\'ll have the little reward waiting.`;
+  }
+  if (offer.id === 'chain_reef_relay') {
+    const leg = state.progress?.chain_reef_relay?.flags?.leg;
+    const who = leg === 'bush' ? 'Ranger Wattle' : leg === 'outback' ? 'Ochre Ollie' : 'Nana Pearl';
+    return `Parcel\'s still sealed. Next stop is ${who}. Don\'t let a gull nick it.`;
+  }
+  return `${g} ${m.title} is still on the go. ${m.blurb}`;
+}
+
+export function begin(npcId, state) {
+  meet(state, npcId);
+  const ready = onEvent(state, 'relay', { npc: npcId });
+  const offer = pickOffer(state, npcId);
+  const lines = sentences(body(npcId, offer, state));
+  return { npcId, offer, lines, i: 0, ready, closed: false };
+}
+
+export function view(session, state) {
+  const npc = npcById(session.npcId);
+  const id = session.offer?.id;
+  const st = id ? statusOf(state, id) : null;
+  const more = session.i < session.lines.length - 1;
+  let primary = null;
+  if (!more && session.offer?.mode === 'offer') primary = { act: 'accept', label: 'Accept Mission' };
+  if (!more && session.offer?.mode === 'turnin') primary = { act: 'turnin', label: 'Turn In & Claim' };
+  return {
+    biome: session.npcId,
+    name: npc?.name || 'Octopus',
+    role: npc?.role || '',
+    line: session.lines[session.i] || '',
+    badge: st ? badgeFor(st) : null,
+    primary,
+    next: more,
+  };
+}
+
+export function act(session, action, state) {
+  if (!session || session.closed) return { closed: true };
+  if (action === 'close') { session.closed = true; return { closed: true }; }
+  if (action === 'next') {
+    if (session.i < session.lines.length - 1) { session.i++; return { closed: false, player: true }; }
+    session.closed = true;
+    return { closed: true };
+  }
+  if (action === 'accept' && session.offer?.mode === 'offer') {
+    const id = session.offer.id;
+    if (!accept(state, id)) return { closed: false };
+    if (state.states[id] === 'ready_to_turn_in') {
+      session.offer = { id, mode: 'turnin' };
+      session.lines = sentences('We\'re already at the good part. Turn it in whenever you like.');
+      session.i = 0;
+      return { closed: false, player: true };
+    }
+    session.offer = { id, mode: 'remind' };
+    session.lines = sentences('Beauty. Off you go, then. I\'ll know when it\'s done.');
+    session.i = 0;
+    return { closed: false, player: true };
+  }
+  if (action === 'turnin' && session.offer?.mode === 'turnin') {
+    const id = session.offer.id;
+    const reward = turnIn(state, id);
+    session.offer = { id, mode: 'banter' };
+    session.lines = sentences(reward ? 'There we go. Rings up, everyone. Come back when you want a yarn.' : 'Hang on, that one isn\'t ready yet.');
+    session.i = 0;
+    return { closed: false, player: true, reward, celebrate: !!reward };
+  }
+  return { closed: false };
+}

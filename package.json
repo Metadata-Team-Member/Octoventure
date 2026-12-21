@@ -19,9 +19,10 @@
     "saves": "node scripts/saves.mjs",
     "levels": "node scripts/levels.mjs",
     "perf": "node scripts/perf.mjs",
-    "test": "npm run unit && npm run bands && npm run placement && npm run build && npm run smoke && npm run features && npm run satchel && npm run saves && npm run levels && npm run combat && npm run packs && npm run devfly",
+    "test": "npm run unit && npm run missions && npm run bands && npm run placement && npm run build && npm run smoke && npm run features && npm run satchel && npm run saves && npm run levels && npm run combat && npm run packs && npm run devfly",
     "combat": "node scripts/combat.mjs",
     "packs": "node scripts/packs.mjs",
+    "missions": "node scripts/missions.mjs",
     "music": "node scripts/music-smoke.mjs",
     "wander": "node scripts/wander.mjs"
   },

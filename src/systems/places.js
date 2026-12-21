@@ -915,6 +915,7 @@ export class Places {
     this.game.journal?.seeHow('place:' + home.layout);
     for (const room of home.rooms || []) this.game.journal?.seeHow('place:' + room.kind);
     this.game.levels?.did('homevisit', home.id);
+    this.game.quest?.('house', { id: home.id });
     this.game.camInit = false;
     this.phase = null;
     this.pending = null;
@@ -943,6 +944,7 @@ export class Places {
     this.towerArmed = false;
     this.game.journal?.seeHow('place:light');
     this.game.levels?.did('poi', 'light');
+    this.game.quest?.('poi', { id: 'light' });
     this.game.camInit = false;
     this.phase = null;
     this.pending = null;
@@ -1084,6 +1086,7 @@ export class Places {
       if (hit) {
         this.game.journal?.seeHow('place:' + p.id);
         this.game.levels?.did('poi', p.id);
+        this.game.quest?.('poi', { id: p.id });
       }
     }
     if (this.dailyFlower && !this.dailyGot) {
@@ -1144,6 +1147,7 @@ export class Places {
       if (this.prizeMesh) this.prizeMesh.visible = false;
     }
     L.did('maze', wet);
+    this.game.quest?.('maze', { wet: (this.mazeRun ?? o.health) / 100 });
     this.game.journal?.seeHow('place:maze');
   }
 

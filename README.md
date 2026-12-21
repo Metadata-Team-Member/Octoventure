@@ -52,7 +52,8 @@ npm test
 | Move (relative to the camera) | **W A S D** or arrow keys | left stick |
 | Look around | just move the mouse (click Play once to capture it) | right stick |
 | Sprint (dries you out 2x faster) | **Shift** | LT |
-| Camouflage (hold) | **Space**, **C** or **E** | A (hold) |
+| Camouflage (hold) | **Space** or **C** | A (hold) |
+| Talk to a biome octopus (up close) | **E** | R3 (right stick click) |
 | Ink cloud (only works in water) | **F** or **Q** | B |
 | Bite (beak) | left click or **X** | X |
 | Venomous bite (recharges slowly) | right-click or **B** | RT |

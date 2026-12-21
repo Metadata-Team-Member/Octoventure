@@ -8,6 +8,7 @@ import { WorldView, FOG_COLOR } from './world/worldView.js';
 import { setFade } from './world/fade.js';
 import { Octopus } from './entities/octopus.js';
 import { PredatorManager } from './entities/predators.js';
+import { NpcManager } from './entities/npcs.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { GameAudio } from './audio.js';
@@ -24,9 +25,10 @@ import { Gatherer } from './systems/gather.js';
 import { Abilities } from './systems/abilities.js';
 import { Inventory, FX, POLLEN, POLLEN_COLOR } from './systems/items.js';
 import { Satchel } from './ui/satchel.js';
+import { DialogueUI } from './ui/dialogue.js';
 import { Clock } from './ui/clock.js';
 import { MiniMap } from './ui/minimap.js';
-import { Journal } from './systems/journal.js';
+import { Journal, TABS } from './systems/journal.js';
 import { Plankton } from './systems/plankton.js';
 import { Levels } from './systems/levels.js';
 import { Shimmer } from './systems/shimmer.js';
@@ -41,6 +43,10 @@ import { TIER, PEOPLE, BITE, killTier, nipsFor, killXP, lethal } from './systems
 import { BIOMES } from './world/biomes.js';
 import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
+import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
+import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
+import { carveCamps } from './world/npcCamps.js';
+import { ROCK } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
 
@@ -102,7 +108,7 @@ export class Game {
     this.deadShown = false;
     this.progress = new Progress();
     this.inv = new Inventory();
-    this.inv.onCraft = (r, all) => { this.levels.did('craft', { all }); this.journal.seeItem(r.out); if (r.out === 'rainbow') this.levels.did('rainbow'); };
+    this.inv.onCraft = (r, all) => { this.levels.did('craft', { all }); this.journal.seeItem(r.out); if (r.out === 'rainbow') this.levels.did('rainbow'); this.quest('craft', { id: r.out }); };
     this.levels = new Levels(); this.levels.allBiomes = BIOMES.length; this.freshBadges = new Set();
     this.journal = new Journal();
     this.shimmer = new Shimmer(this.scene);
@@ -114,6 +120,11 @@ export class Game {
     this.satchel = new Satchel(this.hud.el.satchel, this);
     this.tideClock = new Clock(this.hud.el.clock);
     this.minimap = new MiniMap(this.hud.el.minimap, this);
+    this.dialogue = new DialogueUI(this);
+    this.missions = emptyMissions();
+    this.session = null;
+    this.talking = false;
+    document.getElementById('mission-pin')?.addEventListener('click', () => { this._pinFold = !this._pinFold; this.updatePin(); });
     this.plankton = new Plankton(this.scene);
     this.reef = new Reef(this.scene);
     this.decor = new Decor(this);
@@ -219,6 +230,7 @@ void main(){
     this.minimapOn = !this.minimapOn;
     this.saveSettings();
     this.minimap?.setOn(this.minimapOn);
+    if (this.minimapOn) this.compassPing();
   }
   setDifficulty(d) { if (!CONFIG.difficulties[d]) return; CONFIG.difficulty = d; this.saveSettings(); }
   /** pause-menu: leave the pause overlay and begin again somewhere else in the (one) world; Daily gives the day's shared start */
@@ -227,13 +239,14 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
     this.hadWorld = true;
     const g0 = performance.now();
     this.world = new WorldData(s);
+    carveCamps(this.world);
     this.genMs = performance.now() - g0;
     this.reef.bind(this.world);
     // where this game begins: a saved position, or a fresh random start (the daily start is the same for everybody that day)
@@ -260,6 +273,8 @@ void main(){
     this.progress.reset(); this.seaMoment = null; this.grottoMoment = null; this.panYaw = 0;
     this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
     this.journal.reset();
+    this.missions = emptyMissions();
+    this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;
     this.input.yaw = this.world.banded ? 0 : Math.random() * Math.PI * 2; this.input.pitch = CONFIG.camera.pitch; this.input.zoom = 0;   // banded: begin by the shell, looking north up the beach to the land
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
@@ -272,6 +287,7 @@ void main(){
     this.places = new Places(this);
     this.places.applyDebug(this.params);
     this.lv.babies = this.progress.babies; this.lv.shells = this.progress.shells; this.applyPerks();
+    this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
   // ------------------------------------------------------------------ saving (no login: this browser's localStorage)
@@ -310,6 +326,7 @@ void main(){
     this.canvas.classList.toggle('locked', locked);
     if (!locked && this.dev?.fly) { this.dev.exitFly(); return; }   // Esc in a browser drops the lock first: that is the way out of fly mode
     if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); this.setPaused(false); return; }
+    if (this.talking) return;
     if (this.state === 'playing' && this.input.everLocked) this.setPaused(true);
   }
   /** N cycles all sound → effects only (music off) → muted. */
@@ -354,6 +371,7 @@ void main(){
     this.tideClock?.update(this.env, true);
     this.setPaused(true);
     this.input.releaseLock();
+    this.compassPing();
     this.saveSoon?.('satchel');
     return true;
   }
@@ -379,7 +397,7 @@ void main(){
     else if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') { e.preventDefault(); if (!e.repeat) this.satchel.activate(); }
     else if (!e.repeat && (c === 'KeyQ' || c === 'BracketLeft' || c === 'PageUp')) { e.preventDefault(); this.satchel.prevTab(); }
     else if (!e.repeat && (c === 'KeyE' || c === 'BracketRight' || c === 'PageDown')) { e.preventDefault(); this.satchel.nextTab(); }
-    else if (!e.repeat && /^Digit[1-4]$/.test(c)) { e.preventDefault(); this.satchel.setTab(['bag','journal','map','collection'][+c.slice(-1) - 1]); }
+    else if (!e.repeat && /^Digit[1-5]$/.test(c)) { const i = +c.slice(-1) - 1; if (TABS[i]) { e.preventDefault(); this.satchel.setTab(TABS[i]); } }
   }
 
   begin() {
@@ -408,7 +426,7 @@ void main(){
   // ------------------------------------------------------------------ update
   update(dt) {
     const inp = this.input.read(dt);
-    if (inp.pause && this.state === 'playing') { this.setPaused(true); return; }
+    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
     const playing = this.state === 'playing';
@@ -420,6 +438,16 @@ void main(){
     if (!playing) { control.mx = control.mz = 0; control.camo = false; control.sprint = false; }
 
     if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
+    let justOpened = false;
+    if (playing && !this.places?.indoor && !this.session && inp.talk) {
+      const near = this.npcs?.nearest(o.x, o.z, 3.8);
+      if (near) { this.openTalk(near.id); justOpened = true; }
+    }
+    const talking = !!(playing && this.session && !this.session.closed);
+    this.talking = talking;
+    if (world) { world.talking = talking; world.sunny = this.env?.kind === 'clear' || this.env?.kind === 'heatwave'; }
+    o.dialogueSafe = talking;
+    if (talking) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     if (this.state === 'menu') { o.update(dt, control, world); }
@@ -447,12 +475,23 @@ void main(){
       if (!away) {
       this.env.updatePuddles(dt, o);
       // abilities: ink (water only) and the venom bite (last resort)
-      if (o.alive) {
+      if (o.alive && !talking) {
         if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact()) this.tryNip();
         if (inp.shelter) this.abilities.quickShelter(); if (inp.boost) this.abilities.quickBoost(); if (inp.den) this.abilities.use('den');
+      } else if (talking && !justOpened) {
+        if (inp.ink) this.dialogueAct('close');
+        else if (inp.talk) this.dialogueAdvance();
       }
       this.leaveScent(o);
       const ev = this.predators.update(dt, o);
+      if (o.camoProtected && this.missions?.states?.waste_apex_trial === 'active') {
+        const band = world.bandAt(o.x, o.z);
+        const list = this.predators.list;
+        for (let i = 0; i < list.length; i++) {
+          const p = list[i];
+          if (!p.dead && p.ignore > 4) this.quest('combat', { band, kind: p.kind, tier: TIER[p.kind] ?? 2, method: 'camo', key: 'c' + i });
+        }
+      }
       const carInfo = this.cars.update(dt, o);
       this.carInfo = carInfo;
       if (o.hitByCar) { o.hitByCar = false; this.audio.carHit(); }
@@ -462,6 +501,26 @@ void main(){
       const flowerTouches = this.flowers.touches;
       this.flowers.update(dt, o, this.runTime);
       if (this.flowers.touches > flowerTouches) this.journal.seeHow('flower');
+      if ((this.flowers.sips || 0) > (this._sipN || 0)) {
+        const n = this.flowers.sips - (this._sipN || 0);
+        this._sipN = this.flowers.sips;
+        this.quest('dew', { band: world.bandAt(o.x, o.z), n });
+      }
+      const puddle = (o.waterKind === 'puddle' || o.waterKind === 'pond') && world.bandAt(o.x, o.z) === 3;
+      if (puddle && !this._wasPuddle) this.quest('puddle', { band: 3 });
+      this._wasPuddle = !!puddle;
+      if (this.missions?.states?.shore_gull_sneak === 'active') {
+        if (o.health < wasHealth - 0.4) this.quest('hit', {});
+        else if (o.camoWanted && world.bandAt(o.x, o.z) === 1) {
+          const list = this.predators.list;
+          for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            if (p.dead || (p.kind !== 'gull' && p.kind !== 'crab')) continue;
+            const d2 = (p.x - o.x) ** 2 + (p.z - o.z) ** 2, key = p.kind + ':' + i;
+            if (d2 < 64 && d2 > 1 && !this._sneak.has(key)) { this._sneak.add(key); this.quest('sneak', { key }); }
+          }
+        }
+      }
       this.gather.update(dt, o);
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
@@ -506,6 +565,22 @@ void main(){
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
     if (playing) this.updateJournal();
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
+    if (playing && this.missions && !this.places?.indoor) {
+      const band = world.bandAt(o.x, o.z);
+      const ids = missionTick(this.missions, dt, {
+        night: world.night > 0.55,
+        sea: band === 0 && !!o.waterKind,
+        glow: (this.plankton?.glow || 0) > 0.35,
+        shore: band === 1 && !o.waterKind,
+        still: (o.speed || 0) < 0.2,
+        dried: o.health < 8 && !o.waterKind,
+        biome: world.biomeAt(o.x, o.z),
+        raining: !!(world.raining || this.env?.kind === 'rain' || this.env?.kind === 'storm'),
+        storm: this.env?.kind === 'storm',
+        nearRock: (o.x - ROCK.x) ** 2 + (o.z - ROCK.z) ** 2 < 70 * 70,
+      });
+      if (ids.length) this.noteReady(ids);
+    }
     const tower = !!this.places?.tower;
     const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
     this.view.update(dt, viewAt, this.camera);
@@ -528,6 +603,10 @@ void main(){
       this._chirpHeard = this.audio.chirpBeat;
       if (!this.places?.indoor) this.critters?.songNear(this.camera.position);
     }
+    this.npcs?.update(dt, o);
+    this.updatePin();
+    const hint = document.getElementById('talk-hint');
+    if (hint) hint.hidden = !(playing && !this.talking && this.npcs?.nearest(o.x, o.z, 3.8));
     this.music.update(dt, this);
     if (this.params.get('debug') === '1') {
       this.hud.setDebug(`fps ${this.fps.toFixed(0)}  state ${this.state}\npos ${o.x.toFixed(0)},${o.z.toFixed(0)}  h ${o.y.toFixed(1)}\nseed ${world.seed}  sea-dir ${(world.angle * 57.3).toFixed(0)}°  to-sea ${(-world.distToSea(o.x, o.z)).toFixed(0)}m\nterrain ${o.terrain}  water ${o.waterKind}\npredators ${this.predators.list.length}`);
@@ -535,13 +614,28 @@ void main(){
   }
 
   // ------------------------------------------------------------------ levels & badges (t241u / t242u): felt, never shown as numbers
-  applyPerks() { const P = this.levels.perks, o = this.octopus; if (o) { o.perkDry = P.dry; o.perkCamo = P.camo; } }
+  applyPerks() {
+    const P = this.levels.perks, o = this.octopus;
+    if (o) { o.perkDry = P.dry; o.perkCamo = P.camo; }
+    this.applyMissionPerks();
+  }
+  applyMissionPerks() {
+    const o = this.octopus; if (!o) return;
+    const has = (id) => !!this.missions?.perks?.includes(id);
+    o.perkSwim = has('swim') ? 1.15 : 1;
+    o.perkCrawl = has('crawl') ? 1.1 : 1;
+    o.perkCamoMax = has('camo') ? 1.1 : 1;
+    o.perkSunny = has('sunny') ? 0.9 : 1;
+    o.perkDew = has('dew') ? 1.15 : 1;
+    o.perkShell = has('shell') ? 0.08 : 0;
+    o.perkVenomCut = has('venom') ? 2 : 0;
+  }
   updateLevels(dt) {
     const o = this.octopus, w = this.world, L = this.levels, S = this.lv, p = this.progress;
-    if (p.babies > S.babies) { for (let i = S.babies; i < p.babies; i++) L.did('baby'); S.babies = p.babies; this.journal.seeHow('baby'); }
-    if (p.shells > S.shells) { for (let i = S.shells; i < p.shells; i++) L.did('shell'); S.shells = p.shells; }
+    if (p.babies > S.babies) { for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); } S.babies = p.babies; this.journal.seeHow('baby'); }
+    if (p.shells > S.shells) { for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); } S.shells = p.shells; }
     S.biomeT -= dt;
-    if (S.biomeT <= 0 && !this.places?.indoor) { S.biomeT = 0.5; L.did('biome', w.biomeAt(o.x, o.z)); }
+    if (S.biomeT <= 0 && !this.places?.indoor) { S.biomeT = 0.5; const b = w.biomeAt(o.x, o.z); L.did('biome', b); this.quest('biome', { id: b }); }
     if (!this.places?.indoor && o.waterKind && w.night > 0.7) L.did('night');
     if (!this.places?.indoor && w.raining && !o.waterKind && o.moving) { S.rain += dt; if (S.rain >= 1) { S.rain -= 1; L.did('rain'); } }
     if (this.env.boltEvent && o.alive) L.did('storm');
@@ -565,6 +659,13 @@ void main(){
     o.playOnce('ink');
     this.fx.ink(o.x, o.y + 0.3, o.z);
     this.audio.ink();
+    const band = w.bandAt(o.x, o.z);
+    const list = this.predators?.list || [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.dead) continue;
+      if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 81) this.quest('combat', { band, kind: p.kind, tier: TIER[p.kind] ?? 2, method: 'ink', key: 'ink' + i });
+    }
     return true;
   }
   /**
@@ -602,10 +703,12 @@ void main(){
     if (!p) { if (o.nipT <= 0) { o.nipT = 1; o.nipHard = 0.3; this.audio.snap(false); } o.playOnce('venomBite'); return false; }     // nothing in reach: a snap at the air, venom kept
     const dose = o.lethalDose && (TIER[p.kind] ?? 2) < PEOPLE;
     o.venomReady = false;
-    o.biteCool = BITE.venomCooldown; o.biteFlash = 1; o.nipT = 1; o.nipHard = 0.6; o.shake = Math.max(o.shake, 0.55);
+    o.biteCool = Math.max(0.5, BITE.venomCooldown - (o.perkVenomCut || 0)); o.biteFlash = 1; o.nipT = 1; o.nipHard = 0.6; o.shake = Math.max(o.shake, 0.55);
     o.playOnce('venomBite');
     this.fx.venom(o.x, o.y, o.z, p.x - o.x, p.z - o.z);
     this.audio.bite();
+    const method = dose ? 'dose' : 'venom';
+    this.quest('combat', { band: this.world.bandAt(o.x, o.z), kind: p.kind, tier: TIER[p.kind] ?? 2, method, key: 'v' + (p._mid ?? (p._mid = (this._mid = (this._mid || 0) + 1))) });
     if (lethal(p.kind, this.levels.level, dose)) { if (dose) o.lethalDose = false; this.killPredator(p, true); }
     else p.scare(A.biteScare * (V ? FX.venomScare : 1));
     return true;
@@ -649,6 +752,7 @@ void main(){
     this.octopus.pollenCol.setHex(hex || POLLEN_COLOR[id] || 0xffe066);
     this.octopus.pollenT = 4.5;
     this.octopus.scoopToward?.(x, y, z);
+    this.quest?.('pollen', { id });   // "Pollen & Paint": three different colours brushed
     return true;
   }
 
@@ -735,6 +839,99 @@ void main(){
     }
     for (const id of this.critters.kindsNear(o, 16)) J.seeCritter(id);
   }
+
+  // ------------------------------------------------------------------ biome octopuses, talk, missions
+  quest(type, payload) {
+    if (!this.missions) return [];
+    const ids = onEvent(this.missions, type, payload || {});
+    if (ids.length) this.noteReady(ids);
+    return ids;
+  }
+  noteReady(ids) {
+    if (!ids?.length) return;
+    const m = missionById(ids[0]);
+    const el = document.getElementById('mission-toast');
+    if (el && m) {
+      el.hidden = false;
+      el.textContent = '★ ' + m.title;
+      clearTimeout(this._toast);
+      this._toast = setTimeout(() => { el.hidden = true; }, 2400);
+    }
+    this.audio?.telepathy?.();
+  }
+  grantMission(reward) {
+    if (!reward) return;
+    if (reward.xp) this.levels?.add(reward.xp);
+    for (const it of reward.items || []) if (it?.id) this.inv?.add(it.id, it.n || 1);
+    this.applyMissionPerks();
+    if ((reward.trophies || []).includes('Six Tides Legend')) { this.shimmer?.burst('level'); this.npcs?.rainbowBurst?.(); }
+    this.saveSoon?.('mission');
+  }
+  openTalk(npcId) {
+    if (!this.missions) return;
+    const session = beginTalk(npcId, this.missions);
+    this.session = session;
+    this.talking = true;
+    if (this.world) this.world.talking = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
+    const n = this.npcs?.byId(npcId);
+    if (this.npcs) { this.npcs.talking = n; if (n) this.npcs.play(n, 'talk', false); this.npcs.pulse(true); }
+    this.audio?.telepathy?.();
+    this.dialogue?.show(session);
+    if (session.ready?.length) this.noteReady(session.ready);
+    this.input?.releaseLock?.();
+  }
+  closeTalk() {
+    const n = this.npcs?.talking;
+    this.session = null;
+    this.talking = false;
+    if (this.world) this.world.talking = false;
+    if (this.octopus) this.octopus.dialogueSafe = false;
+    if (n && this.npcs) this.npcs.play(n, 'idle', false);
+    if (this.npcs) { this.npcs.talking = null; this.npcs.ringOn = false; }
+    this.dialogue?.hide();
+    if (this.state === 'playing') this.input?.requestLock?.();
+  }
+  dialogueAct(action) {
+    if (!this.session) return;
+    const res = actTalk(this.session, action, this.missions);
+    if (res.player) this.npcs?.pulse(false);
+    else if (!res.closed) this.npcs?.pulse(true);
+    this.audio?.telepathy?.();
+    if (res.reward) this.grantMission(res.reward);
+    if (res.celebrate) {
+      const n = this.npcs?.byId(this.session.npcId);
+      if (n) this.npcs.play(n, 'celebrate', true);
+    }
+    if (res.closed || this.session.closed) this.closeTalk();
+    else this.dialogue?.show(this.session);
+  }
+  dialogueAdvance() {
+    if (!this.session) return;
+    const more = this.session.i < this.session.lines.length - 1;
+    const mode = this.session.offer?.mode;
+    if (!more && mode === 'offer') this.dialogueAct('accept');
+    else if (!more && mode === 'turnin') this.dialogueAct('turnin');
+    else this.dialogueAct('next');
+  }
+  updatePin() {
+    const el = document.getElementById('mission-pin');
+    if (!el) return;
+    const id = this.missions?.pinned;
+    const m = id && missionById(id);
+    if (!m) { el.hidden = true; return; }
+    el.hidden = false;
+    const label = progressLabel(this.missions, id);
+    el.textContent = this._pinFold ? '•' : (label ? m.title + ' — ' + label : m.title);
+  }
+  compassPing() {
+    if (!this.missions?.perks?.includes('shell_compass')) return;
+    const camps = this.world?.npcCamps || [];
+    if (!camps.some((c) => !this.missions.met.includes(c.id))) return;
+    this.shimmer?.burst('badge');
+    this.audio?.telepathy?.();
+  }
+  npcMark(id) { return this.missions ? npcMarkOf(this.missions, id) : ''; }
 
   // ------------------------------------------------------------------ loop
   render() { this.renderer.render(this.scene, this.camera); }

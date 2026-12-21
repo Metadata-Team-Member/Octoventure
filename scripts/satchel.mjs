@@ -421,7 +421,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   });
   await sleep(200);
   const tabs = await E(() => [...document.querySelectorAll('#satchel .sat-tab')].map((b) => b.dataset.id).join());
-  ok(tabs === 'bag,journal,map,collection', `shell tabs list the four pages (${tabs})`);
+  ok(tabs === 'bag,journal,map,collection,missions', `shell tabs list the five pages (${tabs})`);
   const port = await E(() => {
     const G = window.__game, g = G.game, o = g.octopus, root = document.getElementById('satchel');
     G.freezeTime(true); G.setTime(0.5); G.setWeather('clear');

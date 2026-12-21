@@ -220,6 +220,12 @@ export function drawMap(ctx, W, H, d) {
     else if (m.kind === 'maze') mazeDoodle(ctx, x, y, 6);
     else { ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 6.28); ctx.stroke(); }
   }
+  for (const n of d.npcs || []) {
+    const [x, y] = to(n.x, n.z);
+    ctx.fillStyle = '#1E6BFF'; ctx.strokeStyle = '#1a120c'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 6.28); ctx.fill(); ctx.stroke();
+    if (n.mark) { ctx.fillStyle = '#1a120c'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(n.mark, x + 5, y); }
+  }
   ctx.restore();
 
   // ---- 5. labels (hand-lettered, slightly angled and curved, never overlapping each other, the icons or the compass)
@@ -311,6 +317,12 @@ export function drawMini(ctx, W, H, d, scratch) {
       if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
     }
     ctx.stroke(); ctx.restore();
+  }
+  for (const n of d.npcs || []) {
+    if (Math.abs(n.x - me.x) > reach || Math.abs(n.z - me.z) > reach) continue;
+    const [x, y] = to(n.x, n.z);
+    ctx.fillStyle = '#1E6BFF'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 6.28); ctx.fill();
+    if (n.mark) { ctx.fillStyle = '#1a120c'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(n.mark, x, y - 6); }
   }
   ctx.translate(W / 2, H / 2);
   ctx.rotate(Math.PI - (me.heading || 0));

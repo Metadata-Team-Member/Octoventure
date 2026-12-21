@@ -12,6 +12,7 @@ import { BADGES } from '../systems/levels.js';
 import { ENTRIES, RARE, SECRET_IDS, TABS } from '../systems/journal.js';
 import { unpackCell, exploreCell } from '../systems/save.js';
 import { drawMap } from './map.js';
+import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel } from '../systems/missions.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,7 +79,8 @@ export class Satchel {
     this.portrait = el('div', 'sat-portrait', OCTO_SVG + `<b class="sat-level">1</b>`);
     this.tabsEl = el('div', 'sat-tabs');
     for (const id of TABS) {
-      const b = el('button', 'sat-tab', `<i>${icon('tab_' + (id === 'collection' ? 'collect' : id === 'journal' ? 'journal' : id === 'map' ? 'map' : 'bag'))}</i>`);
+      const glyph = { bag: 'bag', journal: 'journal', map: 'map', collection: 'collect', missions: 'missions' }[id] || 'bag';
+      const b = el('button', 'sat-tab', `<i>${icon('tab_' + glyph)}</i>`);
       b.type = 'button'; b.dataset.tab = id; b.dataset.act = 'tab'; b.dataset.id = id;
       this.tabsEl.append(b);
     }
@@ -92,9 +94,10 @@ export class Satchel {
     this.homeRow = el('div', 'sat-home'); this.homeRow.hidden = true;
     this.mapPage.append(this.homeRow, this.mapCanvas);
     this.colPage = el('div', 'sat-page sat-page-col');
-    this.pages = { bag: this.bagPage, journal: this.journalPage, map: this.mapPage, collection: this.colPage };
+    this.misPage = el('div', 'sat-page sat-page-mis');
+    this.pages = { bag: this.bagPage, journal: this.journalPage, map: this.mapPage, collection: this.colPage, missions: this.misPage };
     this.body = el('div', 'sat-body');
-    this.body.append(this.bagPage, this.journalPage, this.mapPage, this.colPage);
+    this.body.append(this.bagPage, this.journalPage, this.mapPage, this.colPage, this.misPage);
     this.panel.append(this.den, this.head, this.body);
     this.tip = el('div', 'sat-tip'); this.tip.hidden = true; this.tip.setAttribute('role', 'tooltip');
     this.ghost = el('div', 'sat-ghost'); this.ghost.hidden = true;
@@ -138,6 +141,7 @@ export class Satchel {
     if (!this.pages[id] || this.tab === id) { this.tab = id; this.syncTab(); return; }
     this.tab = id;
     if (this.game.journal) this.game.journal.tab = id;
+    if (id === 'map') this.game.compassPing?.();
     this.game.audio?.pageFlip?.();
     this.render();
     this.focusFirst();
@@ -161,6 +165,7 @@ export class Satchel {
     if (this.tab === 'journal') this.renderJournal();
     else if (this.tab === 'map') this.renderMap();
     else if (this.tab === 'collection') this.renderCollection();
+    else if (this.tab === 'missions') this.renderMissions();
     if (keep && keep.id) {
       const n = this.root.querySelector(`button[data-act="${keep.act}"][data-id="${keep.id}"]`);
       if (n) n.focus({ preventScroll: true });
@@ -285,6 +290,7 @@ export class Satchel {
       decor: g.decor?.list || [],
       known: g.levels?.st?.biomes || null,
       marks: (g.places?.marks() || []).filter((p) => seen(p.x, p.z)),
+      npcs: mapPins(g.missions, world.npcCamps, seen),
     });
     this.paintHome();
   }
@@ -338,6 +344,42 @@ export class Satchel {
     let h = 0; for (let i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
     const a = 24 + (h % 8);
     return `<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="14" rx="8" ry="7" fill="hsl(32,${a}%,${48 + (h % 10)}%)"/><circle cx="13" cy="13" r="1.1" fill="#1a1a1a"/><circle cx="19" cy="13" r="1.1" fill="#1a1a1a"/><g fill="none" stroke="hsl(205,80%,60%)" stroke-width="1.1">${[[12,12],[20,12],[16,10],[14,16],[18,16]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="1.4"/>`).join('')}</g></svg>`;
+  }
+
+  renderMissions() {
+    const page = this.misPage, g = this.game;
+    const state = g.missions || emptyMissions();
+    page.innerHTML = '';
+    const row = (id, met) => {
+      const m = missionById(id);
+      if (!m) return null;
+      const st = statusOf(state, id);
+      const b = badgeFor(st);
+      const shown = met || st !== 'locked';
+      const wrap = el('div', 'mis-row');
+      wrap.innerHTML = `<span class="mis-badge shape-${b.shape}">${esc(b.text)}</span><b>${shown ? esc(m.title) : 'A quiet tale'}</b><small>${esc(progressLabel(state, id))}</small>`;
+      if (st === 'active' || st === 'ready_to_turn_in') {
+        const pin = el('button', 'mis-pin', state.pinned === id ? 'Unpin' : 'Pin');
+        pin.type = 'button'; pin.dataset.act = 'pin'; pin.dataset.id = id;
+        wrap.append(pin);
+      }
+      return wrap;
+    };
+    for (const npc of NPCS) {
+      const met = state.met.includes(npc.id);
+      const card = el('section', 'mis-npc' + (met ? ' met' : ' locked'));
+      card.append(el('h3', '', `<span>${met ? esc(npc.name) : 'Unknown octopus'}</span><small>${met ? esc(npc.role) : 'Not met yet'}</small>`));
+      for (const id of npcMissionIds(npc.id)) { const r = row(id, met); if (r) card.append(r); }
+      page.append(card);
+    }
+    const cross = el('section', 'mis-npc met');
+    cross.append(el('h3', '', '<span>Across the country</span><small>Two longer journeys</small>'));
+    for (const id of ['chain_reef_relay', 'finale_octo_council']) { const r = row(id, true); if (r) cross.append(r); }
+    page.append(cross);
+    const perks = state.perks?.length ? state.perks.map(perkLabel).join(' · ') : 'none yet';
+    const trophies = state.trophies?.length ? state.trophies.join(', ') : 'none yet';
+    page.append(el('p', 'mis-perks', `Perks: ${esc(perks)}`));
+    page.append(el('p', 'mis-perks', `Trophies: ${esc(trophies)}`));
   }
 
   tipFor(node) {
@@ -414,6 +456,11 @@ export class Satchel {
       const closes = id === 'den';
       if (g.abilities.use(id)) { if (closes) g.closeSatchel(); else this.render(); }
       else this.shake(b);
+    } else if (b.dataset.act === 'pin') {
+      const id = b.dataset.id;
+      if (!g.missions) return;
+      g.missions.pinned = g.missions.pinned === id ? null : id;
+      this.render();
     }
   }
   pop(id) { const b = this.root.querySelector(`button[data-act="craft"][data-id="${id}"] .res`); if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }

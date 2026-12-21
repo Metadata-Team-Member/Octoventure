@@ -162,7 +162,7 @@ export class Abilities {
     w.hides.push(hide);
     this.dens.push({ x, z, group: grp, hide });
     while (this.dens.length > FX.denMax) this.removeDen(this.dens[0], true);
-    if (enter) { this.game.octopus.hiddenIn = hide; this.game.octopus.hideEvent = hide; }
+    if (enter) { this.game.octopus.hiddenIn = hide; this.game.octopus.hideEvent = hide; this.game.quest?.('den', { x, z, band: w.bandAt(x, z) }); }
     return hide;
   }
   removeDen(d, giveBack = false) {
