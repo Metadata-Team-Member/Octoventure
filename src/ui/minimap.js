@@ -3,7 +3,8 @@
 //  on the octopus. Off until asked. Redrawn a few times a second, never while hidden.
 // =====================================================================
 import { drawMini } from './map.js';
-import { unpackCell } from '../systems/save.js';
+import { unpackCell, exploreCell } from '../systems/save.js';
+import { mapPins } from '../systems/missions.js';
 
 const SIZE = 160;
 
@@ -60,6 +61,7 @@ export class MiniMap {
     drawMini(this.ctx, SIZE, SIZE, {
       cells, seaOk: !!g.progress?.seaReached, biomeAt: (x, z) => world.biomeAt(x, z),
       trail: g.trail || [], me: { x: o.x, z: o.z, heading: o.heading },
+      npcs: mapPins(g.missions, world.npcCamps, (x, z) => ex.has(exploreCell(x, z))),
     }, this.scratch);
     this.draws++;
   }

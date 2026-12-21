@@ -9,7 +9,7 @@ export class Input {
     this.pressed = new Set();         // keys / buttons pressed since the last read() (edge triggers: ink, bite, pause ...)
     this.pad = new GamepadInput();
     this.yaw = Math.random() * Math.PI * 2; this.pitch = 0.42; this.zoom = 0;
-    this.touchMove = { x: 0, y: 0 }; this.touchCamo = false; this.touchSprint = false;
+    this.touchMove = { x: 0, y: 0 }; this.touchCamo = false; this.touchSprint = false; this._talkEdge = false;
     this.listeners = [];
     this.dragging = false;
     this.canvas = canvas;
@@ -85,7 +85,7 @@ export class Input {
     on(window, 'keydown', () => { if (ui) ui.hidden = true; });
     on(window, 'mousedown', (e) => { if (ui && e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents) ui.hidden = true; });
     const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-    const camo = document.getElementById('btn-camo'), sprint = document.getElementById('btn-sprint');
+    const camo = document.getElementById('btn-camo'), sprint = document.getElementById('btn-sprint'), talk = document.getElementById('btn-talk');
     let sid = null, cx = 0, cy = 0, look = null;
     on(stick, 'touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; const r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; e.preventDefault(); }, { passive: false });
     on(window, 'touchmove', (e) => {
@@ -102,6 +102,7 @@ export class Input {
     on(canvas, 'touchstart', (e) => { const t = e.changedTouches[0]; look = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: true });
     const hold = (el, key) => { on(el, 'touchstart', (e) => { this[key] = true; e.preventDefault(); }, { passive: false }); on(el, 'touchend', () => { this[key] = false; }); };
     hold(camo, 'touchCamo'); hold(sprint, 'touchSprint');
+    if (talk) on(talk, 'touchstart', (e) => { this._talkEdge = true; e.preventDefault(); }, { passive: false });
   }
 
   /** returns {fx, fz (screen-space forward/right in -1..1), sprint, camo} */
@@ -115,6 +116,8 @@ export class Input {
     f -= this.touchMove.y; r += this.touchMove.x;
     let sprint = k.has('ShiftLeft') || k.has('ShiftRight') || this.touchSprint;
     let camo = k.has('Space') || k.has('KeyC') || k.has('KeyE') || this.touchCamo;
+    let talk = this.pressed.has('KeyE') || this.pressed.has('Space') || this._talkEdge;
+    this._talkEdge = false;
     let climb = k.has('KeyR');
     const pr = this.pressed;
     let ink = pr.has('KeyF') || pr.has('KeyQ'), bite = pr.has('KeyB') || pr.has('Mouse2'), nip = pr.has('Mouse0') || pr.has('KeyX'), pause = false;
@@ -124,11 +127,11 @@ export class Input {
     if (gp) {
       f += gp.f; r += gp.r; sprint = sprint || gp.sprint; camo = camo || gp.camo; climb = climb || gp.climb;
       ink = ink || gp.ink; bite = bite || gp.bite; nip = nip || gp.nip; pause = gp.pause;
-      shelter = shelter || gp.shelter; boost = boost || gp.boost; satchel = gp.back;
+      shelter = shelter || gp.shelter; boost = boost || gp.boost; satchel = gp.back; talk = talk || !!gp.a;
       if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }
     pr.clear();
-    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel };
+    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk };
   }
   dispose() { for (const [el, ev, fn, o] of this.listeners) el.removeEventListener(ev, fn, o); }
 }

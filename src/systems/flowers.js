@@ -149,7 +149,7 @@ export class Flowers {
     const dew = now >= (f.cd ?? 0) && now >= this.nextSip && o.health < (o.maxHealth ?? 100) - 0.5;
     if (dew) {
       f.cd = now + F.cooldown; this.nextSip = now + F.sipGap; this.sips++;
-      o.health = Math.min(100, o.health + F.sip);
+      o.health = Math.min(100, o.health + F.sip * (o.perkDew ?? 1));
       this._burst(_p.x, _p.y + FLOWER.headY * _s.y, _p.z);
     }
     this.audio?.flower?.(_p.x, _p.y + 0.3, _p.z, dew);

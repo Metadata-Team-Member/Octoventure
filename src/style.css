@@ -25,6 +25,7 @@ button.link { display: block; margin: 14px auto 0; background: none; border: 0; 
 #touch button { position: absolute; right: 24px; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); background: rgba(160,100,255,0.55); color: #fff; font-weight: 700; pointer-events: auto; }
 #btn-camo { bottom: 36px; }
 #btn-sprint { bottom: 134px; background: rgba(255,150,60,0.55); }
+#btn-talk { bottom: 232px; background: rgba(30,107,255,0.7); }
 @media (max-width: 720px) { .card { padding: 18px; } .card h1 { font-size: 24px; } }
 
 .sub-title { font-size: 22px; font-weight: 600; color: #7fd8ff; letter-spacing: 0.04em; }
@@ -189,6 +190,42 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .sat-jpage small { display: block; margin-top: 4px; font: 500 12px/1.4 "Segoe UI", system-ui, sans-serif; }
 .sat-jpage.flip { animation: satFlip .35s ease-out; }
 @keyframes satFlip { from { transform: rotateX(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.sat-page-mis { flex-direction: column; gap: 8px; padding: 8px 16px 16px; overflow: auto; }
+.mis-npc { border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.04); }
+.mis-npc.locked { opacity: 0.55; }
+.mis-npc h3 { margin: 0 0 6px; font: 700 13px/1.2 "Segoe UI", system-ui, sans-serif; display: flex; gap: 8px; align-items: baseline; }
+.mis-npc h3 small { font-weight: 500; opacity: 0.75; }
+.mis-row { display: flex; gap: 8px; align-items: center; margin: 3px 0; font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif; }
+.mis-row b { flex: 1; }
+.mis-row small { opacity: 0.8; }
+.mis-pin { border: 0; border-radius: 8px; padding: 2px 8px; background: rgba(255,255,255,0.16); color: inherit; cursor: pointer; }
+.mis-badge, .dlg-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; white-space: nowrap; }
+.shape-diamond::before, .shape-square::before, .shape-dot::before { content: ''; display: inline-block; width: 9px; height: 9px; background: #1a120c; }
+.shape-diamond::before { transform: rotate(45deg); }
+.shape-square::before { border-radius: 2px; }
+.shape-dot::before { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 2px #1a120c; }
+.shape-star::before { content: '★'; }
+.shape-check::before { content: '✓'; }
+.mis-perks { margin: 0; font: 600 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+
+#talk-hint { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(20, 28, 36, 0.82); color: #fff; font: 700 13px/1 "Segoe UI", system-ui, sans-serif; z-index: 6; pointer-events: none; }
+#talk-hint[hidden] { display: none; }
+#mission-toast { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); padding: 8px 14px; border-radius: 12px; background: #fff6df; color: #1a120c; font: 700 14px/1.3 "Segoe UI", system-ui, sans-serif; z-index: 7; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+#mission-toast[hidden] { display: none; }
+#mission-pin { position: fixed; right: 12px; bottom: 12px; max-width: 220px; padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(26,18,12,0.35); background: rgba(255,246,223,0.92); color: #1a120c; font: 600 11px/1.3 "Segoe UI", system-ui, sans-serif; z-index: 6; }
+#mission-pin[hidden] { display: none; }
+#dialogue { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; z-index: 8; pointer-events: none; }
+#dialogue[hidden] { display: none; }
+.dlg-card { pointer-events: auto; width: min(560px, calc(100% - 24px)); background: #fff8ee; color: #1a120c; border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.22); }
+.dlg-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.dlg-top strong { display: block; font: 700 15px/1.2 "Segoe UI", system-ui, sans-serif; }
+.dlg-top small { display: block; opacity: 0.7; font: 600 12px/1.2 "Segoe UI", system-ui, sans-serif; }
+#dlg-line { margin: 8px 0; font: 500 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+.dlg-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.dlg-actions button { border: 0; border-radius: 10px; padding: 7px 10px; background: #1d3557; color: #fff; font: 700 13px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.dlg-actions button[hidden] { display: none; }
+#dlg-close { background: #5c4a3a; }
 
 /* map (kelp paper) */
 .sat-page-map { padding: 8px 14px 14px; }

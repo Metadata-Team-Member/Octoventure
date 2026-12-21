@@ -241,8 +241,10 @@ export class Octopus {
     if (this.camoProtected && !opts.ignoreCamo) return;            // camouflaged = untouchable
     if (this.birdHidden && BIRD_CAUSES.has(cause) && !opts.ignoreCamo) return;   // inside the jar: birds can't get at you
     if (this.tunnel && !opts.ignoreCamo) return;
+    if (this.dialogueSafe) return;
     this.shake = Math.min(1, this.shake + amount / 28);
-    this.health = Math.max(0, this.health - amount * CONFIG.predators.damageMult * diff().damage * (1 - this.armor));
+    const armor = Math.min(0.92, (this.armor || 0) + (this.perkShell || 0));
+    this.health = Math.max(0, this.health - amount * CONFIG.predators.damageMult * diff().damage * (1 - armor));
     this.lastDamage = cause;
     this.hurtFlash = 1;
   }
@@ -302,7 +304,7 @@ export class Octopus {
         if (!this.hiddenIn) this.energy = Math.max(0, this.energy - C.drainPerSec * diff().camoDrain * (this.buff.mimic > 0 ? FX.mimicDrain : 1) * (this.buff.tonic > 0 ? FX.tonicDrain : 1) * (this.perkCamo ?? 1) * dt);
         if (this.energy <= 0.01) { this.camoLocked = true; this.camoWanted = false; }
       } else {
-        this.energy = Math.min(C.maxEnergy, this.energy + C.regenPerSec * dt);
+        this.energy = Math.min(C.maxEnergy * (this.perkCamoMax ?? 1), this.energy + C.regenPerSec * dt);
       }
       this.camoBlend = clamp(this.camoBlend + (this.camoWanted ? dt / C.fadeTime : -dt / (C.fadeTime * 0.6)), 0, 1);
 
@@ -312,7 +314,9 @@ export class Octopus {
       if (mag > 1) { mx /= mag; mz /= mag; }
       const canMove = !this.camoWanted || C.moveSpeedMult > 0;
       const sprint = input.sprint && mag > 0.1 && canMove;
-      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * (this.swim > 0.3 ? CONFIG.abilities.swimSpeedMult : 1) : T.speed) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1);
+      const swimMul = water && this.swim > 0.3 ? CONFIG.abilities.swimSpeedMult * (this.perkSwim ?? 1) : 1;
+      const groundMul = water ? 1 : (this.perkCrawl ?? 1);
+      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1);
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
       const targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
       this.speed = damp(this.speed, targetSpeed, 12, dt);
@@ -337,7 +341,9 @@ export class Octopus {
       this.updateHideAndTunnels(dt, mag, world);
       this.updateSatchelState(dt, mag);
       // ---- drying / water -----------------------------------------------------------
-      if (water) {
+      if (this.dialogueSafe) {
+        // a conversation holds the moisture where it is
+      } else if (water) {
         const gain = CONFIG.water[water.kind] ?? 20;
         this.health = Math.min(O.maxHealth, this.health + gain * dt);
         this.wetness = Math.min(1, this.wetness + dt * 1.5);
@@ -347,6 +353,7 @@ export class Octopus {
         this.wetness = Math.min(1, this.wetness + dt * 0.4);
       } else {
         let rate = O.baseDryRate * T.dry * (world.dryMult ?? 1) * (1 + 0.9 * (world.harshAt?.(this.x, this.z) ?? 0)) * diff().dry;   // far inland the air is drier
+        if (world.sunny) rate *= (this.perkSunny ?? 1);
         rate *= this.dryScale;
         if (this.sprinting) rate *= O.sprintDryMult;
         if (this.camoWanted) rate *= C.dryMult;

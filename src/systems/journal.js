@@ -6,7 +6,7 @@
 import { RAW, MADE, POLLEN, loreOf } from './items.js';
 
 /** satchel pages, in the order of the shell tabs */
-export const TABS = ['bag', 'journal', 'map', 'collection'];
+export const TABS = ['bag', 'journal', 'map', 'collection', 'missions'];
 export const TAB_SET = new Set(TABS);
 
 /**

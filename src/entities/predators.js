@@ -683,6 +683,11 @@ export class Predator {
     this.phase += dt * (1 + this.speed * 0.9);
     this.toPlayer = Math.atan2(dx, dz);
     if ((player.camoProtected || (FLYERS.has(this.kind) && player.birdHidden)) && dist < s.notice * 1.5) this.ignore = Math.max(this.ignore, 7);   // once fooled, it stays uninterested for a while
+    const safeHere = !!world.talking || (typeof world.sanctuaryAt === 'function' && world.sanctuaryAt(player.x, player.z));
+    if (safeHere) {
+      const st = this.state;
+      if (st === 'attack' || st === 'chase' || st === 'pounce' || st === 'dive' || st === 'swoop' || st === 'stalk' || st === 'carry' || st === 'alert' || st === 'lunge' || st === 'wiggle') this.scare(3.5);
+    }
     // daily rhythm, and the rain: foxes and cats prowl at night; goannas and herons sleep then;
     // birds sit the rain out; snakes come out in it; goannas keep to cover.
     const night = world.night ?? 0;

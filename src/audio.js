@@ -200,6 +200,8 @@ export class GameAudio {
   grab() { this.noise(0.25, 260, 0.35); this.tone(130, 0.3, 'sawtooth', 0.14, -60); }
   /** the quiet reward when a baby octopus is found */
   chime(x, y, z) { const d = x != null ? this.at(x, y, z) : null; [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 1.1, 'sine', 0.085, 0, i * 0.13, d)); this.tone(523, 1.6, 'sine', 0.05, 0, 0, d); }
+  /** a soft telepathic pulse: two quiet sine notes and a triangle hum. Low volume. */
+  telepathy() { if (!this.ctx) return; this.tone(392, 0.42, 'sine', 0.035, 24, 0); this.tone(494, 0.5, 'triangle', 0.028, 0, 0.07); this.tone(587, 0.62, 'sine', 0.02, -16, 0.14); }
   /** brushing a flower: a soft leafy rustle, and when dew falls a faint two-note glint */
   flower(x, y, z, dew) { if (!this.ctx) return; const d = this.at(x, y, z); this.noise(0.28, 3400, 0.05, d, 0.9); if (dew) { this.tone(1760, 0.5, 'sine', 0.035, 0, 0.05, d); this.tone(2349, 0.6, 'sine', 0.028, 0, 0.17, d); } }
   /** a faint little bubbling blip from a hidden baby octopus close by */

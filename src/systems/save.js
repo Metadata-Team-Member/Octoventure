@@ -12,10 +12,11 @@ import { Inventory, ALL_ITEMS } from './items.js';
 import { CONFIG } from '../config.js';
 import { Levels } from './levels.js';
 import { Journal } from './journal.js';
+import { cleanMissions } from './missions.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -85,6 +86,11 @@ export const MIGRATIONS = {
       inv: { ...inv0, counts }, dens: [], decor: [], carry: null, got: [], explored: [], trail: [],
     };
   },
+  // v11 adds the biome-octopus missions (who you've met, what's active, perks and trophies). Older saves start with none.
+  10: (o) => ({
+    ...o, v: 11,
+    missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [] },
+  }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -150,6 +156,7 @@ export function validateSave(o) {
     env: { t: num(e.t, 0, 1, 0.35), abs: num(e.abs, 0, 1e9, 0), kind: WEATHER_KINDS.includes(e.kind) ? e.kind : 'clear', target: WEATHER_KINDS.includes(e.target) ? e.target : 'clear', timer: num(e.timer, 0, 1e6, 60), heat: num(e.heat, 0, 1, 0), rain: num(e.rain, 0, 1, 0), dark: num(e.dark, 0, 1, 0) },
     lv: new Levels().load(o.lv).toJSON(),
     journal: new Journal().load(o.journal).toJSON(),
+    missions: cleanMissions(o.missions),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -185,6 +192,7 @@ export function snapshot(game) {
     got, explored: [...game.explored].slice(-MAX_CELLS), trail: (game.trail || []).slice(-MAX_TRAIL * 2),
     lv: game.levels.toJSON(),
     journal: game.journal.toJSON(),
+    missions: cleanMissions(game.missions),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -213,6 +221,7 @@ export function applySave(game, s) {
   game.explored = new Set(s.explored); game.trail = (s.trail || []).slice();
   game.levels.load(s.lv); game.levels.check(); game.levels.drain();      // badges already deserved are granted quietly
   game.journal.load(s.journal); game.journal.syncItems(game.inv);
+  game.missions = cleanMissions(s.missions);
   if (s.babies?.length) game.journal.seeHow('baby');
   const e = game.env, E = s.env;
   e.t = E.t; e.abs = E.abs; e.kind = E.kind; e.target = E.target; e.timer = E.timer; e.heat = E.heat; e.rain = E.rain; e.dark = E.dark;
