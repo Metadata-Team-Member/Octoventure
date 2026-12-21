@@ -73,8 +73,9 @@ let before;
   await load();
   const r = await E(() => { const G = window.__game, g = G.game; return { seed: G.seed, state: G.state, start: document.getElementById('start').innerText.trim(), buttons: [...document.querySelectorAll('#start button')].map((b) => b.innerText.trim()).join('|') }; });
   ok(r.seed === seed1 && r.state === 'menu' && r.start === 'Play' && r.buttons === 'Play', 'reload: the same world, start screen still just Play');
-  await page.click('#play'); await sleep(300);
+  await page.click('#play');
   await E(() => { const G = window.__game; G.clearPredators(); G.freezeTime(true); });
+  await sleep(300);
   const a = await E((id) => {
     const G = window.__game, g = G.game, o = g.octopus;
     const it = g.gather.items().find((q) => q.id === id);
