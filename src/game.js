@@ -240,7 +240,7 @@ void main(){
   }
   setDifficulty(d) { if (!CONFIG.difficulties[d]) return; CONFIG.difficulty = d; this.saveSettings(); }
   /** pause-menu: leave the pause overlay and begin again somewhere else in the (one) world; Daily gives the day's shared start */
-  newRun() { this.setPaused(false); this.restart(); }
+  newRun() { this.restart(); }
 
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
@@ -337,8 +337,9 @@ void main(){
   onLockChange(locked) {
     this.canvas.classList.toggle('locked', locked);
     if (!locked && this.dev?.fly) { this.dev.exitFly(); return; }   // Esc in a browser drops the lock first: that is the way out of fly mode
-    if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); this.setPaused(false); return; }
-    if (this.talking || this.marketOpen) return;
+    if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); if (!this._rebuilding) this.setPaused(false); return; }
+    if (this._photoLeave) { this._photoLeave = false; return; }
+    if (this.talking || this.marketOpen || this._rebuilding) return;
     if (this.state === 'playing' && this.input.everLocked) this.setPaused(true);
   }
   /** N cycles all sound → effects only (music off) → muted. */
@@ -423,6 +424,11 @@ void main(){
   }
 
   restart(seed) {
+    // Stay paused until the new start exists. Unpausing first lets the old spot drift
+    // (and lets "playing && !paused" become true) before pickSpawn runs, so two Daily
+    // starts could be sampled at different places.
+    this._rebuilding = true;
+    if (!this.paused) this.setPaused(true);
     this.input.requestLock();
     this.audio.resume();
     this.hud.setEndVisible(false);
@@ -432,6 +438,9 @@ void main(){
       this.newWorld(seed);
       this.state = 'playing';
       this.hud.setLoading(false);
+      this._rebuilding = false;
+      this.setPaused(false);
+      this.clock.getDelta();
     }, 30));
   }
 
