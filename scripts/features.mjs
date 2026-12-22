@@ -702,7 +702,7 @@ const uiBefore = await E(() => document.body.innerText.trim());
   const r = await E(() => {
     const G = window.__game, g = G.game;
     const keys = document.getElementById('keys');
-    const out = { inPause: !!keys && document.getElementById('pause').contains(keys), startHas: document.getElementById('start').innerText, hiddenWhilePlaying: keys.offsetParent === null };
+    const out = { inPause: !!keys && document.getElementById('pause').contains(keys), startHas: document.getElementById('start').textContent, hiddenWhilePlaying: keys.offsetParent === null };
     g.setPaused(true);
     const rows = [...keys.querySelectorAll('dt')].map((dt) => [dt.innerText.replace(/\s+/g, ' ').trim(), dt.nextElementSibling.innerText.trim()]);
     out.rows = rows; out.pad = keys.querySelector('p').innerText; out.shown = keys.offsetParent !== null;
@@ -716,7 +716,9 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(['Move', 'Look', 'Sprint', 'Camouflage (hold)', 'Bite', 'Venomous bite', 'Pause'].every((a) => r.rows.some((x) => x[1] === a)), 'it lists move, look, sprint, camouflage, bite, venomous bite and pause');
   ok(/gamepad/i.test(r.pad), 'a compact gamepad line follows the list');
   ok(!r.leak, 'no hidden mechanics are mentioned in the controls list');
-  ok(!/move|sprint|esc/i.test(r.startHas), `the start screen carries no controls or hints ("${r.startHas.replace(/\s+/g, ' ').trim()}")`);
+  const title = r.startHas.replace(/\s+/g, ' ');
+  ok(/Octoventure/.test(title) && /Stay wet, hide, and explore/.test(title) && /Move/.test(title) && /Look/.test(title) && /Camouflage/.test(title) && /Talk/.test(title) && /Pause/.test(title), `the title screen names the game, the premise and the basic controls ("${title.slice(0, 140)}")`);
+  ok(!/shell|armou?r|cicada|tentacle/.test(title), 'the title screen does not mention hidden mechanics');
 }
 
 // ================================================================ flowers react to a touch
@@ -1089,6 +1091,280 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(scoop.two && scoop.na === 1 && scoop.nb === 1, `two quick pickups use two arms and each lands once (${scoop.na}, ${scoop.nb})`);
   ok(scoop.wet && scoop.wetOk && scoop.wetIn, `a pickup in the water still scoops and collects once (found ${scoop.wet}, wet ${scoop.wetIn})`);
 }
+
+// ================================================================ polish: Esc without a lock, shore step, cars, market, rests
+{
+  const esc = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    G.mockUnlockedSilently(true);
+    const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    key('Escape');
+    const opened = g.paused === true && document.getElementById('pause').hidden === false;
+    key('Escape');
+    const closed = g.paused === false && document.getElementById('pause').hidden === true;
+    G.mockUnlockedSilently(false);
+    return { opened, closed, locked: g.input.isLocked };
+  });
+  ok(esc.opened && esc.closed, `Esc opens pause without pointer lock, and Esc resumes (${esc.opened}, ${esc.closed})`);
+
+  const shore = await E(() => {
+    const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+    if (g.paused) g.setPaused(false);
+    const dir = w.dir, shell = w.shell || w.start;
+    let boundary = null;
+    for (let dz = -90; dz <= 50 && !boundary; dz += 2) {
+      for (let dx = -90; dx <= 90 && !boundary; dx += 2) {
+        const x = shell.x + dx, z = shell.z + dz;
+        if (!w.isSea(x, z)) continue;
+        for (const [sx, sz] of [[0, -2], [0, 2], [-2, 0], [2, 0]]) {
+          const nx = x + sx, nz = z + sz;
+          const floor = w.heightAt(nx, nz);
+          const deep = w.isSea(nx, nz) && (w.seaLevel - floor) > 0.9;
+          if (deep || (w.seaLevel - floor) >= 1.35) continue;
+          boundary = { x, z, nx, nz };
+          break;
+        }
+      }
+    }
+    if (!boundary) return { found: false };
+    G.teleport(boundary.x, boundary.z);
+    o.swim = 1; o.dive = 0.35; o.y = w.seaLevel - 0.25;
+    o.x = boundary.nx; o.z = boundary.nz;
+    g.advance(0.08);
+    const floor = w.heightAt(o.x, o.z);
+    return { found: true, y: o.y, floor, swim: o.swim, sea: w.isSea(o.x, o.z) };
+  });
+  ok(shore.found && !shore.sea && Math.abs(shore.y - shore.floor) < 0.2 && shore.swim < 0.05, `walking out of the sea sits on the sand (${shore.found ? (shore.y?.toFixed?.(2) + ' vs ' + shore.floor?.toFixed?.(2) + ', swim ' + shore.swim?.toFixed?.(2)) : 'no land'})`);
+
+  const cars = await E(() => {
+    const G = window.__game, g = G.game, w = g.world;
+    if (g.paused) g.setPaused(false);
+    const mgr = g.cars, list = mgr.cars;
+    if (list[0]) G.teleport(list[0].x, list[0].z);
+    g.advance(0.2);
+    for (const c of list) c.flips = 0;
+    for (let i = 0; i < 90; i++) g.advance(0.05);
+    let minD = 1e9, worst = 0, n = list.length;
+    for (let i = 0; i < list.length; i++) {
+      worst = Math.max(worst, list[i].flips || 0);
+      for (let j = i + 1; j < list.length; j++) {
+        const d = Math.hypot(list[i].px - list[j].px, list[i].pz - list[j].pz);
+        if (d < minD) minD = d;
+      }
+    }
+    return { n, worst, minD: minD === 1e9 ? 99 : minD };
+  });
+  ok(cars.n >= 2 && cars.worst <= 6 && cars.minD > 3.2, `cars do not flicker or overlap (${cars.n} cars, worst flips ${cars.worst}, closest ${cars.minD.toFixed(1)} m)`);
+
+  const mkt = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.paused) g.setPaused(false);
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    const stall = g.village.plan.stalls[0];
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.1);
+    const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    key('KeyE');
+    g.advance(0.05);
+    const opened = g.marketOpen === true && document.getElementById('market').hidden === false;
+    const closeLabel = document.querySelector('#market [data-act="close"]')?.textContent;
+    key('Escape');
+    const escClosed = g.marketOpen === false && document.getElementById('market').hidden === true;
+    key('KeyE');
+    g.advance(0.05);
+    key('Tab');
+    const tab = g.marketOpen === false && g.satchelOpen === true && document.getElementById('market').hidden === true;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.05);
+    key('KeyE');
+    g.advance(0.05);
+    const reopened = g.marketOpen === true;
+    G.teleport(stall.x + 8, stall.z + 8);
+    g.advance(0.25);
+    const walked = reopened && g.marketOpen === false;
+    if (g.marketOpen) g.closeMarket();
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    return { opened, escClosed, tab, walked, closeLabel };
+  });
+  ok(mkt.opened && mkt.escClosed && mkt.closeLabel === 'Close', `Esc closes the reef market, and Close stays Close (${mkt.closeLabel})`);
+  ok(mkt.tab && mkt.walked, 'Tab closes the market before the satchel, and walking away dismisses it');
+
+  const nooks = await E(() => {
+    const g = window.__game.game, w = g.world;
+    const out = (g.nooks?.list || []).map((n) => {
+      let bowl = null, slab = 0, deck = 0;
+      n.mesh.traverse((o) => {
+        const p = o.geometry?.parameters;
+        if (!p) return;
+        if (o.geometry.type === 'SphereGeometry') bowl = p.thetaStart;
+        if (o.geometry.type === 'BoxGeometry') {
+          if (p.height > 0.1 && p.height < 0.22 && p.width > 0.6) slab = p.height;
+          if (p.depth > deck) deck = p.depth;
+        }
+      });
+      return { id: n.id, y: +n.mesh.position.y.toFixed(3), h: +w.heightAt(n.x, n.z).toFixed(3), sea: w.seaLevel, bowl, slab, deck, dry: !w.isSea(n.x, n.z) && w.heightAt(n.x, n.z) >= 0.75 };
+    });
+    return out;
+  });
+  const byId = Object.fromEntries(nooks.map((n) => [n.id, n]));
+  ok(nooks.length === 3 && nooks.every((n) => n.dry && Math.abs(n.y - n.h) < 0.02 && n.y + 0.05 < n.sea + 2), `rest spots sit on the sand, not the tide line (${nooks.map((n) => n.id + ':' + n.y).join(' ')})`);
+  ok(byId.sun && byId.sun.slab >= 0.15 && byId.shell && byId.shell.bowl > 1.4 && byId.jetty && byId.jetty.deck > 2, `warm rock is a slab, the shell is an open bowl, the jetty is a pier (${byId.sun?.slab}, ${byId.shell?.bowl}, ${byId.jetty?.deck})`);
+}
+
+// ================================================================ colour, tide label, market contrast, phone layout
+{
+  const rim = await E(() => {
+    const o = window.__game.game.octopus;
+    const prev = { kind: o.waterKind, camo: o.camoBlend, hide: o.hideBlend, mimic: o.mimicF };
+    const hex = () => o.outlineMat.color.getHex();
+    const shown = () => o.outlines.every((h) => h.visible);
+    o.mimicF = 0; o.hideBlend = 0; o.camoBlend = 0; o.waterKind = 'sea';
+    o.animate(0.05);
+    const wet = { hex: hex(), shown: shown() };
+    o.waterKind = null; o.camoBlend = 0.7; o.hideBlend = 0;
+    o.animate(0.05);
+    const land = { hex: hex(), shown: shown() };
+    o.waterKind = prev.kind; o.camoBlend = prev.camo; o.hideBlend = prev.hide; o.mimicF = prev.mimic;
+    o.animate(0.05);
+    return { wet, land };
+  });
+  ok(rim.wet.shown && rim.wet.hex === 0x041018 && !rim.land.shown && rim.land.hex === 0x2a1a14, `a wet octopus keeps a dark rim, and land camouflage still hides the line (${rim.wet.hex.toString(16)}, ${rim.land.hex.toString(16)})`);
+
+  const tide = await E(() => {
+    const G = window.__game, g = G.game, clock = document.getElementById('clock');
+    const sun = clock.querySelector('.tc-sun'), glow = clock.querySelector('.tc-sun-glow');
+    const r = +(glow?.getAttribute('r') || 6);
+    const at = (t) => {
+      G.setTime(t);
+      g.tideClock.update(g.env, false);
+      const m = /translate\(\s*([-\d.]+)[ ,]([-\d.]+)\s*\)/.exec(sun.getAttribute('transform') || '');
+      const x = m ? +m[1] : -99, y = m ? +m[2] : -99;
+      return { x, y, inside: x - r >= 0 && y - r >= 1 && x + r <= 72 && y + r <= 63 };
+    };
+    const spots = { mid: at(0.5), dawn: at(0.3), dusk: at(0.7) };
+    G.setTime(0.45);
+    const host = clock.querySelector('.tc-name');
+    const label = host?.shadowRoot?.textContent || '';
+    const icon = !!host?.shadowRoot?.querySelector('svg');
+    const leaked = /\bTide\b/.test(document.body.innerText);
+    return { spots, label, icon, leaked, r };
+  });
+  ok(tide.spots.mid.inside && tide.spots.dawn.inside && tide.spots.dusk.inside, `the tide sun stays inside the shell (mid ${tide.spots.mid.y.toFixed(1)}, dawn ${tide.spots.dawn.x.toFixed(1)}, dusk ${tide.spots.dusk.x.toFixed(1)})`);
+  ok(/Tide/.test(tide.label) && tide.icon && !tide.leaked, 'the tide dial has an icon and the word Tide, and that word is not painted in the page text');
+
+  const cost = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    g.inv.reset();
+    const stall = g.village.plan.stalls[0];
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.05);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
+    g.advance(0.05);
+    const row = document.querySelector('#market .mkt-row');
+    const btn = row?.querySelector('button');
+    const mark = row?.querySelector('.mkt-mark');
+    const pill = row?.querySelector('.mkt-cost.short');
+    const ps = pill ? getComputedStyle(pill) : null;
+    const bs = btn ? getComputedStyle(btn) : null;
+    const close = document.querySelector('#market [data-act="close"]')?.textContent;
+    const out = {
+      open: g.marketOpen === true,
+      label: btn?.textContent || '',
+      mark: mark?.textContent || '',
+      dashed: !!ps && ps.borderTopStyle === 'dashed' && ps.opacity === '1',
+      btnDashed: !!bs && bs.borderTopStyle === 'dashed' && btn.disabled,
+      close,
+    };
+    g.closeMarket();
+    if (g.paused) g.setPaused(false);
+    return { ...out, closed: g.marketOpen === false };
+  });
+  ok(cost.open && cost.label === 'Need more' && cost.mark === 'short' && cost.dashed && cost.btnDashed && cost.close === 'Close' && cost.closed, `an unaffordable trade says Need more and short, and Close still closes (${cost.label}, ${cost.mark}, ${cost.close})`);
+}
+
+await page.setViewport({ width: 390, height: 844 });
+{
+  const phone = await E(() => {
+    const g = window.__game.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    const was = g.minimapOn;
+    g.minimapOn = true; g.minimap.setOn(true);
+    g.tideClock.update(g.env, false);
+    const touch = document.getElementById('touch');
+    touch.hidden = false;
+    const ids = ['stick', 'btn-camo', 'clock', 'minimap', 'btn-bag', 'btn-menu'];
+    const box = (id) => {
+      const el = document.getElementById(id);
+      const r = el.getBoundingClientRect();
+      return { id, w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom };
+    };
+    const boxes = ids.map(box);
+    const hit = (a, b) => a.w > 2 && b.w > 2 && !(a.r <= b.l + 0.5 || a.l >= b.r - 0.5 || a.b <= b.t + 0.5 || a.t >= b.b - 0.5);
+    const pairs = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) pairs.push(boxes[i].id + '+' + boxes[j].id);
+    const bag = document.getElementById('btn-bag'), menu = document.getElementById('btn-menu');
+    const bagOn = bag.textContent === 'BAG' && boxes.find((b) => b.id === 'btn-bag').w > 20;
+    const menuOn = menu.textContent === 'MENU' && boxes.find((b) => b.id === 'btn-menu').w > 20;
+    g.openSatchel();
+    const close = document.querySelector('#satchel .sat-close');
+    const closeShown = !!close && getComputedStyle(close).display !== 'none' && close.textContent === '×';
+    close?.click();
+    const closeWorks = closeShown && g.satchelOpen === false;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    bag.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    g.advance(0.05);
+    const bagOpened = g.satchelOpen === true;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    g.setPaused(true);
+    menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const armed = g.paused === true && g.input._menuEdge === true;
+    g.tick();
+    const resumed = armed && g.paused === false && g.input._menuEdge === false;
+    touch.hidden = true;
+    g.minimapOn = was; g.minimap.setOn(!!was);
+    return { pairs, bag: bagOn, menu: menuOn, bagOpened, resumed, closeWorks, sizes: boxes.map((b) => b.id + ':' + Math.round(b.w) + 'x' + Math.round(b.h)) };
+  });
+  await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.input._menuEdge) { g.input._menuEdge = false; }
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    document.getElementById('touch').hidden = true;
+    const o = g.octopus, shell = g.world.shell || g.world.start;
+    o.pushT = 0;
+    G.teleport(shell.x, shell.z);
+    g.advance(0.2);
+    const hint = document.getElementById('talk-hint');
+    if (hint) hint.hidden = true;
+  });
+  ok(phone.pairs.length === 0 && phone.bag && phone.menu && phone.bagOpened && phone.resumed && phone.closeWorks, `at 390px the stick, CAMO, tide dial and map stay apart, BAG opens the satchel, MENU resumes, and Close is a tap (${phone.pairs.join(', ') || 'clear'}; ${phone.sizes.join(' ')})`);
+}
+await page.setViewport({ width: 1000, height: 560 });
 
 // ================================================================ the screen stays clean
 {

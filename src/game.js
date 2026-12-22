@@ -189,8 +189,30 @@ export class Game {
         this.photo.exit();
         return;
       }
+      if (e.code === 'Escape' && !e.repeat && this.marketOpen) {
+        this.input.pressed.delete('Escape');
+        this.closeMarket();
+        return;
+      }
+      if (e.code === 'Escape' && !e.repeat && this.session) {
+        this.input.pressed.delete('Escape');
+        this.closeTalk();
+        return;
+      }
+      if (e.code === 'Escape' && !e.repeat && this.state === 'playing') {
+        this.input.pressed.delete('Escape');
+        // A real pointer lock is released by Esc itself, and that loss already pauses.
+        // Click-drag mode never had a lock, so Esc has to open and close pause on its own.
+        if (this.paused) this.setPaused(false);
+        else if (!this.input.isLocked) this.setPaused(true);
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
-      if (e.code === 'Tab' && !e.repeat && this.state === 'playing') { this.openSatchel(); return; }
+      if (e.code === 'Tab' && !e.repeat && this.state === 'playing') {
+        if (this.marketOpen) this.closeMarket();
+        this.openSatchel();
+        return;
+      }
       // press any (real) key to start
       if (this.state === 'menu' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(F\d+|Tab|Escape|Shift.*|Control.*|Alt.*|Meta.*|CapsLock)$/.test(e.code)) this.begin();
       if (e.code === 'KeyR' && this.state !== 'playing' && this.state !== 'menu') this.restart();
@@ -279,6 +301,33 @@ void main(){
   /** pause-menu: leave the pause overlay and begin again somewhere else in the (one) world; Daily gives the day's shared start */
   newRun() { this.restart(); }
 
+  /** a fresh swim starts in Coralhaven, a few strokes in front of the welcome arch, looking in. Daily keeps its seeded pick. */
+  placeCoralhaven(rnd) {
+    const plan = this.village?.plan, w = this.world;
+    const arch = plan?.arch;
+    if (!plan || !arch || !w) return w?.pickSpawn(rnd);
+    const yaw = plan.yaw || 0;
+    const local = (lx, lz) => ({
+      x: plan.x + Math.cos(yaw) * lx - Math.sin(yaw) * lz,
+      z: plan.z + Math.sin(yaw) * lx + Math.cos(yaw) * lz,
+    });
+    let lx = (rnd() - 0.5) * 1.8;
+    let lz = -9.2 - (4.1 + rnd() * 1.5);
+    let p = local(lx, lz);
+    const last = this._lastSpawn;
+    if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.7) { lx += lx >= 0 ? 1.15 : -1.15; p = local(lx, lz); }
+    for (let i = 0; i < 8 && !(w.isSea(p.x, p.z) && !w._blocked?.(p.x, p.z, 0.7)); i++) {
+      lz += 0.7;
+      p = local(lx * 0.6, lz);
+    }
+    if (!w.isSea(p.x, p.z)) p = { x: arch.x, z: arch.z };
+    w.setSpawn(p.x, p.z);
+    this._lastSpawn = { x: w.start.x, z: w.start.z };
+    const dx = arch.x - w.start.x, dz = arch.z - w.start.z;
+    this._faceYaw = Math.atan2(-dx, -dz);
+    return w.start;
+  }
+
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
@@ -295,9 +344,10 @@ void main(){
     this.village = new Village(this.scene);
     this.village.rebuild(this.world);
     this.events = new WorldEvents(this.scene);
-    // where this game begins: a saved position, or a fresh random start (the daily start is the same for everybody that day)
+    // where this game begins: a saved position, the day's shared start, or Coralhaven in front of the arch
     if (save?.octo && !save.fresh) this.world.setSpawn(save.octo.x, save.octo.z);
-    else this.world.pickSpawn(this.daily ? mulberry32(dailySeed()) : mulberry32((Math.random() * 4294967296) >>> 0));
+    else if (this.daily) this.world.pickSpawn(mulberry32(dailySeed()));
+    else this.placeCoralhaven(mulberry32((Math.random() * 4294967296) >>> 0));
     this.view = new WorldView(this.world, this.scene, { shadows: this.shadows, mobile: this.mobile });
     if (!this.octopus) this.octopus = new Octopus(this.world, this.scene); else this.octopus.reset(this.world);
     this.env = new Environment(this.world);
@@ -337,7 +387,11 @@ void main(){
     this.marketOpen = false;
     this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;
-    this.input.yaw = this.world.banded ? 0 : Math.random() * Math.PI * 2; this.input.pitch = CONFIG.camera.pitch; this.input.zoom = 0;   // banded: begin by the shell, looking north up the beach to the land
+    const faceArch = this._faceYaw != null && !this.daily && !(save && !save.fresh);
+    this.input.yaw = faceArch ? this._faceYaw : (this.world.banded ? 0 : Math.random() * Math.PI * 2);
+    this.input.pitch = CONFIG.camera.pitch; this.input.zoom = 0;
+    this.input.looked = false;
+    if (faceArch && this.octopus) this.octopus.heading = this._faceYaw;
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     if (save) { applySave(this, save); this.pendingSave = save; }
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
@@ -481,12 +535,26 @@ void main(){
 
   begin() {
     if (this.state !== 'menu') return;
+    const cont = !!this.pendingSave;
     if (this.pendingSave) { const s = this.pendingSave, o = this.octopus; this.pendingSave = null; o.health = s.octo.health; o.energy = s.octo.energy; for (const k in s.fx.buff) o.buff[k] = s.fx.buff[k]; o.inkCharges = s.fx.ink; o.venomReady = s.fx.venom; o.lethalDose = !!s.fx.lethal; }
     this.input.requestLock();
     this.audio.start(); this.audio.resume();
     this.music.attach(this.audio); this.music.start();
     this.state = 'playing';
     this.hud.setStartVisible(false);
+    if (!cont) { this._welcome = 20; this.showWhisper(); }
+  }
+
+  /** a first-launch line that fades itself. Kept out of the page text so it never becomes a HUD. */
+  showWhisper() {
+    const host = document.getElementById('whisper');
+    if (!host) return;
+    if (!host.shadowRoot) {
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>:host{display:block} p{margin:0;padding:8px 14px;border-radius:999px;background:linear-gradient(180deg,rgba(14,60,70,0.94),rgba(9,38,48,0.94));color:#f2fbff;border:1px solid rgba(242,251,255,0.35);font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,0.35)}</style><p>WASD to move · E to talk · Tab for Satchel · Esc for controls</p>';
+    }
+    host.hidden = false;
+    this._whisper = 9;
   }
 
   restart(seed) {
@@ -513,6 +581,14 @@ void main(){
   // ------------------------------------------------------------------ update
   update(dt) {
     const inp = this.input.read(dt);
+    if (inp.menu && this.state === 'playing') {
+      if (this.satchelOpen) this.closeSatchel();
+      if (this.session) this.closeTalk();
+      if (this.marketOpen) this.closeMarket();
+      this.setPaused(true);
+      return;
+    }
+    if (inp.bag && this.state === 'playing' && !this.satchelOpen) { this.openSatchel(); return; }
     if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
@@ -546,6 +622,7 @@ void main(){
     const nook = playing && this.nooks?.near(o);
     o.nookRest = !!nook;
     o.nookId = nook?.id || '';
+    o.nookLift = nook ? (nook.seatY || 0) : 0;
     o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
@@ -559,6 +636,11 @@ void main(){
 
     if (playing) {
       this.runTime += dt;
+      if (this._whisper > 0) {
+        this._whisper -= dt;
+        if (this._whisper <= 0) { this._whisper = 0; const host = document.getElementById('whisper'); if (host) host.hidden = true; }
+      }
+      if (this._welcome > 0) this._welcome -= dt;
       this.tickFavour(dt);
       this.places?.update(dt, o);
       const away = !!this.places?.indoor;
@@ -723,10 +805,13 @@ void main(){
       const quiet = !!(this.seaMoment || this.grottoMoment);
       const npcNear = !quiet && playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
-      hint.hidden = !(npcNear || stall);
+      const climb = !quiet && !npcNear && !stall && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      hint.hidden = !(npcNear || stall || climb);
       if (stall) hint.textContent = 'E · Trade';
       else if (npcNear) hint.textContent = 'E · Talk';
+      else if (climb) hint.textContent = 'R · Climb';
     }
+    if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
     this.music.update(dt, this);
     if (this.params.get('debug') === '1') {
       this.hud.setDebug(`fps ${this.fps.toFixed(0)}  state ${this.state}\npos ${o.x.toFixed(0)},${o.z.toFixed(0)}  h ${o.y.toFixed(1)}\nseed ${world.seed}  sea-dir ${(world.angle * 57.3).toFixed(0)}°  to-sea ${(-world.distToSea(o.x, o.z)).toFixed(0)}m\nterrain ${o.terrain}  water ${o.waterKind}\npredators ${this.predators.list.length}`);
@@ -1015,7 +1100,8 @@ void main(){
   updateSeaMoment(dt) {
     const m = this.seaMoment;
     const fade = document.getElementById('fade');
-    if (!m) { this.panYaw = 0; return; }
+    if (!m) { if (!this.opening?.on) this.panYaw = 0; return; }
+    if (this.input?.looked) { this.panYaw = 0; return; }
     m.t += dt;
     const k = m.t / m.dur;
     if (k >= 1) { this.seaMoment = null; this.panYaw = 0; if (fade) fade.style.opacity = '0'; return; }
@@ -1034,6 +1120,7 @@ void main(){
     m.t += dt;
     const k = m.t / m.dur;
     if (k >= 1) { this.grottoMoment = null; this.panYaw = 0; if (fade) fade.style.opacity = '0'; return; }
+    if (this.input?.looked) { this.panYaw = 0; return; }
     const bell = Math.sin(Math.PI * k);
     const g = this.reef?.grotto, o = this.octopus;
     if (g && o) {
@@ -1048,6 +1135,7 @@ void main(){
 
   updateCamera(dt, snap = false) {
     const o = this.octopus, C = CONFIG.camera;
+    if (this.input?.looked && this.panYaw) { this.input.yaw += this.panYaw; this.panYaw = 0; }
     const k = o.sz ?? 1;                                          // the camera scales with the octopus: close and low, so the world towers
     const dist = clamp(C.distance + this.input.zoom, C.minDistance, C.maxDistance) * k;
     const yaw = this.input.yaw + (this.panYaw || 0), pitch = this.input.pitch;
@@ -1362,6 +1450,15 @@ void main(){
     if (this.dev?.busy) { if (this.dev.fly) this.dev.update(dt); this.render(); this.frame++; this.raf = requestAnimationFrame(this.tick); return; }   // typing a dev command or flying: the world waits
     if (!this.paused) this.update(dt);
     else {
+      if (this.input._menuEdge) {
+        this.input._menuEdge = false;
+        if (this.satchelOpen) this.closeSatchel();
+        if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; }
+        this.setPaused(false);
+      } else if (this.input._bagEdge) {
+        this.input._bagEdge = false;
+        if (this.state === 'playing' && !this.satchelOpen) this.openSatchel();
+      }
       const gp = this.input.pad.poll(dt);
       if (gp && this.state === 'playing') {
         if (this.satchelOpen) {

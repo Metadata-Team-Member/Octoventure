@@ -65,28 +65,43 @@ export class Nooks {
 
   place(id, x, z) {
     const mesh = new THREE.Group();
+    const dir = this.game.world?.dir || { x: 0, z: 1 };
     if (id === 'shell') {
-      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), this.shell);
-      bowl.scale.y = 0.45;
-      bowl.position.y = 0.06;
-      mesh.add(bowl);
+      // open upward cradle (southern hemisphere), bottom sitting on the sand
+      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.shell);
+      bowl.scale.y = 0.55;
+      bowl.position.y = 0.36 * 0.55;
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 6, 14), this.shell);
+      lip.rotation.x = Math.PI / 2;
+      lip.position.y = bowl.position.y;
+      mesh.add(bowl, lip);
     } else if (id === 'jetty') {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.34), this.wood);
-      plank.position.y = 0.42;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.4, 5), this.wood);
-      post.position.y = 0.2;
-      mesh.add(plank, post);
+      // landward end is the dry nook; the deck runs a few metres seaward
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 3.2), this.wood);
+      deck.position.set(0, 0.28, 1.45);
+      mesh.add(deck);
+      for (let i = 0; i < 4; i++) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.72, 5), this.wood);
+        post.position.set(i % 2 ? 0.26 : -0.26, -0.02, 0.35 + i * 0.85);
+        mesh.add(post);
+      }
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.6), this.wood);
+      railL.position.set(-0.32, 0.42, 1.5);
+      const railR = railL.clone();
+      railR.position.x = 0.32;
+      mesh.add(railL, railR);
+      mesh.rotation.y = Math.atan2(dir.x, dir.z);
     } else {
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), this.rock);
-      stone.position.y = 0.1;
-      const beam = new THREE.Mesh(new THREE.CircleGeometry(0.34, 8), this.warm);
-      beam.rotation.x = -Math.PI / 2;
-      beam.position.y = 0.03;
-      mesh.add(stone, beam);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.52), this.rock);
+      slab.position.y = 0.08;
+      const warm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.035, 0.44), this.warm);
+      warm.position.y = 0.175;
+      mesh.add(slab, warm);
     }
     mesh.frustumCulled = false;
     this.root.add(mesh);
-    const nook = { id, x, z, r: 0.62, mesh };
+    const seatY = id === 'jetty' ? 0.32 : id === 'shell' ? 0.03 : 0.195;
+    const nook = { id, x, z, r: 0.62, seatY, mesh };
     this.list.push(nook);
     this.seat(nook);
     return nook;
@@ -94,7 +109,7 @@ export class Nooks {
 
   seat(n) {
     const w = this.game.world;
-    const y = w ? Math.max(w.heightAt(n.x, n.z), w.seaLevel || 0) : 0;
+    const y = w ? w.heightAt(n.x, n.z) : 0;
     n.mesh.position.set(n.x, y, n.z);
   }
 

@@ -539,7 +539,15 @@ export class Octopus {
       target = lerp(surfaceY, deepY, this.dive);
     } else this.dive = damp(this.dive, 0, 5, dt);
     if (this.carryY != null && this.carried) target = this.carryY;
-    this.y = this.swim > 0.02 || this.carried ? damp(this.y, target, this.carried ? 20 : 5, dt) : target;
+    const depthLeft = world.seaLevel - floor;
+    const leaving = !sea && !this.carried && !this.climb && this.swim > 0.02 && depthLeft < 1.35;
+    if (leaving) {
+      // the shore is a low step, not a launch: sit on the sand and keep walking
+      this.swim = 0;
+      this.dive = 0;
+      this.y = floor;
+    } else this.y = this.swim > 0.02 || this.carried ? damp(this.y, target, this.carried ? 20 : 5, dt) : target;
+    if (!sea && !this.carried && !this.climb && !this.tunnel && this.nookLift) this.y = floor + this.nookLift;
     if (this.climb) this.y = floor + (this.climbLift || 0);
     if (this.tunnel) this.y = floor - 0.2;
   }
@@ -655,8 +663,12 @@ export class Octopus {
       this.pollenMesh.visible = false;
       this._tipOn = false;
     }
-    // outlines fade with camouflage (an outline would give the hiding octopus away)
-    const showLine = camo < 0.45 && this.hideBlend < 0.5;
+    // outlines fade with camouflage (an outline would give the hiding octopus away).
+    // in the water a darker rim stays until the octopus is deeply camouflaged, so it does not vanish into the teal.
+    const wet = !!this.waterKind;
+    const showLine = this.hideBlend < 0.5 && (wet ? camo < 0.8 : camo < 0.45);
+    if (wet && showLine) this.outlineMat.color.setHex(0x041018);
+    else this.outlineMat.color.setHex(0x2a1a14);
     for (const h of this.outlines) h.visible = showLine;
 
     // invisible inside a pipe; the shrink above tucks the whole body into a shell

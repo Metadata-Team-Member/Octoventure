@@ -169,13 +169,17 @@ export class NpcManager {
         const mark = this.game.npcMark?.(n.id) || '';
         kind = mark;
       }
+      const welcome = (this.game._welcome || 0) > 0 && n.id === 'sea' && this.talking !== n;
+      if (!kind && welcome) kind = '!';
+      if (welcome) this.face(n, px, pz);
       if (kind) {
         if (n.mark.userData.kind !== kind) {
           n.mark.material.map = this._markTex[kind] || this._markTex['!'];
           n.mark.userData.kind = kind;
         }
         n.mark.visible = true;
-      } else n.mark.visible = false;
+        n.mark.scale.setScalar(welcome ? 0.46 : 0.28);
+      } else { n.mark.visible = false; n.mark.scale.setScalar(0.28); }
     }
     this.stepRings(dt, player);
     this.stepRainbow(dt, player);

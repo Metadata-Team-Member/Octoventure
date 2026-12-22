@@ -36,8 +36,16 @@ button.link { display: block; margin: 14px auto 0; background: none; border: 0; 
 
 .pause-title { font-size: 24px; margin: 0; }
 #pause { background: rgba(6, 30, 38, 0.35); }
-#start { background: rgba(6, 30, 38, 0.35); }
+#start { background: rgba(6, 30, 38, 0.45); }
 #start, #pause { cursor: pointer; }
+.title-card { width: min(440px, 92vw); padding: 26px 26px 22px; text-align: center; color: #f2fbff; background: linear-gradient(180deg, rgba(14,60,70,0.97), rgba(9,38,48,0.97)); border: 1px solid rgba(242,251,255,0.28); border-radius: 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.45); }
+.wordmark { margin: 0; font: 800 34px/1.05 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.04em; color: #f2fbff; }
+.premise { margin: 10px 0 14px; font: 500 15px/1.45 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.title-keys { list-style: none; margin: 0 0 16px; padding: 10px 12px; display: grid; gap: 6px; text-align: left; border: 1px solid rgba(242,251,255,0.28); border-radius: 14px; background: rgba(6, 24, 32, 0.45); }
+.title-keys li { display: flex; align-items: center; gap: 6px; font: 600 13px/1.2 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.title-keys kbd { font: 700 11px/1 "Segoe UI", system-ui, sans-serif; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(242,251,255,0.45); background: rgba(242,251,255,0.08); color: #f2fbff; }
+#whisper { position: fixed; left: 50%; bottom: 11%; transform: translateX(-50%); z-index: 6; pointer-events: none; }
+#whisper[hidden] { display: none !important; }
 canvas#game.locked { cursor: none; }
 
 #fade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #dff6ff; transition: opacity 0.25s linear; z-index: 5; }
@@ -181,9 +189,11 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .sat-keeps .keep i { display: block; width: 100%; height: 100%; }
 .sat-keeps .keep svg { width: 100%; height: 100%; display: block; }
 .sat-tabs { display: flex; gap: 6px; margin-left: auto; }
-.sat-tab { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: inherit; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.sat-tab i { display: block; width: 20px; height: 20px; }
+.sat-tab { width: auto; min-width: 46px; height: auto; min-height: 42px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: inherit; padding: 3px 6px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.sat-tab i { display: block; width: 18px; height: 18px; }
+.sat-tab span { font: 700 9px/1.1 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
 .sat-tab svg { width: 100%; height: 100%; display: block; }
+.sat-close { display: none; }
 .sat-tab.on { background: rgba(255,154,99,0.7); border-color: transparent; }
 .sat-tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
@@ -243,7 +253,7 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mkt-top strong { font: 700 16px/1.2 "Segoe UI", system-ui, sans-serif; }
 .mkt-top button, .mkt-row button { border: 1px solid rgba(255,255,255,0.45); border-radius: 10px; padding: 7px 10px; background: #1f6f8b; color: #fff; font: 700 13px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 .mkt-top button { background: #123642; }
-.mkt-row button:disabled { background: #3a4a50; color: #9aa8ae; border-style: dashed; cursor: default; }
+.mkt-row button:disabled { background: #24383f; color: #f2fbff; border: 1px dashed #e7c36a; cursor: default; }
 .mkt-row button:focus-visible, .mkt-top button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mkt-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.12); }
 .mkt-ico, .mkt-cost i { display: block; width: 28px; height: 28px; flex: none; }
@@ -253,7 +263,8 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mkt-meta small { display: block; opacity: 0.78; font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif; }
 .mkt-costs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .mkt-cost { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 1px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.06); font: 700 12px/1 "Segoe UI", system-ui, sans-serif; }
-.mkt-cost.short { opacity: 0.55; border-style: dashed; }
+.mkt-cost.short { opacity: 1; border: 1px dashed #e7c36a; color: #f2fbff; }
+.mkt-mark { font: 700 10px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.04em; color: #f2fbff; }
 .mkt-cost i { width: 18px; height: 18px; }
 #mission-toast { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.24); background: rgba(9,38,48,0.94); color: #f2fbff; font: 700 14px/1.3 "Segoe UI", system-ui, sans-serif; z-index: 7; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
 #mission-toast[hidden] { display: none; }
@@ -303,7 +314,7 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .rec.drop { outline: 2px solid #fff; background: rgba(255,255,255,0.22); }
 
 /* tide-and-sun dial (the one in-play UI) */
-.tide-clock { position: fixed; right: 16px; bottom: 16px; z-index: 4; pointer-events: none; filter: drop-shadow(0 2px 6px rgba(0,20,30,0.35)); }
+.tide-clock { position: fixed; right: 16px; bottom: 16px; z-index: 4; pointer-events: none; filter: drop-shadow(0 2px 6px rgba(0,20,30,0.35)); display: flex; align-items: flex-end; gap: 4px; }
 .tide-clock[hidden] { display: none !important; }
 .tide-clock .tc-shell { fill: #f3dcc9; stroke: #c9a484; stroke-width: 1.4; }
 .tide-clock .tc-arc { fill: none; stroke: #b08968; stroke-width: 1.1; stroke-dasharray: 2 3; opacity: 0.7; }
@@ -323,6 +334,23 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 }
 body.is-mobile #minimap { width: 84px; height: 84px; bottom: 230px; right: 16px; }
 
-@media (max-width: 700px) {
+.sat-empty { margin: 8px 14px 0; color: #f2fbff; font: 600 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+
+@media (max-width: 720px) {
+  .tide-clock { right: auto; left: 12px; bottom: auto; top: 12px; }
+  #whisper { bottom: 164px; max-width: calc(100vw - 24px); }
+  #minimap, body.is-mobile #minimap { width: 72px; height: 72px; right: 16px; bottom: auto; top: 78px; }
+  #touch #btn-bag, #touch #btn-menu { left: 156px; right: auto; width: 58px; height: 52px; border-radius: 14px; font-size: 11px; background: rgba(14,60,70,0.9); }
+  #touch #btn-bag { bottom: 36px; }
+  #touch #btn-menu { bottom: 96px; }
+  .sat-head { gap: 5px; padding: 8px 8px 6px; }
+  .sat-portrait { width: 36px; height: 36px; flex-shrink: 0; }
+  .sat-portrait .por-svg { width: 36px; height: 36px; }
+  .sat-portrait .sat-level { width: 16px; height: 16px; font-size: 10px; right: -2px; bottom: -2px; }
+  .sat-tabs { gap: 3px; margin-left: 0; flex: 1; min-width: 0; justify-content: center; }
+  .sat-tab { min-width: 0; flex: 1; padding: 3px 2px 4px; min-height: 38px; }
+  .sat-tab i { width: 16px; height: 16px; }
+  .sat-tab span { font-size: 8px; }
+  .sat-close { display: grid; place-items: center; position: static; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(242,251,255,0.55); background: rgba(9,38,48,0.92); color: #f2fbff; font: 700 20px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
   .sat-page-bag:not([hidden]) { display: flex; flex-direction: column; overflow: auto; }
 }

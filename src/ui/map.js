@@ -127,6 +127,15 @@ export function placeLabels(items, W, H, blocked = []) {
   return out;
 }
 
+function markHere(ctx, x, y) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#3d8fe0'; ctx.strokeStyle = '#1d4f86'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(0, -1, 5, 4.4, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const ax = -3.6 + i * 2.4; ctx.beginPath(); ctx.moveTo(ax, 2.5); ctx.quadraticCurveTo(ax + (i % 2 ? 1.2 : -1.2), 5.5, ax, 7.5); ctx.stroke(); }
+  ctx.restore();
+}
+
 /**
  * draw the map
  * @param ctx 2D context, W/H canvas size
@@ -135,9 +144,14 @@ export function placeLabels(items, W, H, blocked = []) {
 export function drawMap(ctx, W, H, d) {
   paper(ctx, W, H);
   const cells = d.cells.filter((q) => d.seaOk || d.biomeAt(q.x, q.z) !== 'sea');
-  if (!cells.length) { compass(ctx, W - 54, H - 64, 26); return { labels: [] }; }
+  if (!cells.length) {
+    compass(ctx, W - 54, H - 64, 26);
+    if (d.me) markHere(ctx, W / 2, H / 2);
+    return { labels: [] };
+  }
   let minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
   for (const q of cells) { minX = Math.min(minX, q.x); minZ = Math.min(minZ, q.z); maxX = Math.max(maxX, q.x); maxZ = Math.max(maxZ, q.z); }
+  if (d.me) { minX = Math.min(minX, d.me.x); minZ = Math.min(minZ, d.me.z); maxX = Math.max(maxX, d.me.x); maxZ = Math.max(maxZ, d.me.z); }
   const pad = 170; minX -= pad; minZ -= pad; maxX += pad; maxZ += pad;
   const sc = Math.min(W / (maxX - minX), H / (maxZ - minZ));
   const ox = (W - (maxX - minX) * sc) / 2, oz = (H - (maxZ - minZ) * sc) / 2;
@@ -244,15 +258,7 @@ export function drawMap(ctx, W, H, d) {
   ctx.restore();
 
   // ---- 6. you-are-here: a little octopus head in blue ink with a heading tick
-  if (d.me) {
-    const [x, y] = to(d.me.x, d.me.z);
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 6.28); ctx.fill();
-    ctx.fillStyle = '#3d8fe0'; ctx.strokeStyle = '#1d4f86'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.ellipse(0, -1, 5, 4.4, 0, 0, 6.28); ctx.fill(); ctx.stroke();
-    for (let i = 0; i < 4; i++) { const ax = -3.6 + i * 2.4; ctx.beginPath(); ctx.moveTo(ax, 2.5); ctx.quadraticCurveTo(ax + (i % 2 ? 1.2 : -1.2), 5.5, ax, 7.5); ctx.stroke(); }
-    ctx.restore();
-  }
+  if (d.me) markHere(ctx, ...to(d.me.x, d.me.z));
   compass(ctx, W - 56, H - 66, 30);
   return { labels };
 }
