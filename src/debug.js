@@ -137,6 +137,7 @@ export function installDebugHooks(game) {
     carryNow() { return game.tryCarry(); },
     hold(id) { return game.haul?.hold(id) || false; },
     toy(kind, x, z) { return game.toys?.place(kind, x, z) || null; },
+    nook(id = 'sun') { const o = game.octopus; return game.nooks?.place(id, o.x, o.z) || null; },
     get clinks() { return game.clinkN || 0; },
     get clinkWhy() { return game.clinkWhy || ''; },
     biteNow() { return game.tryBite(); },

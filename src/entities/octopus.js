@@ -222,6 +222,7 @@ export class Octopus {
     this.buff = { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 };
     this.shieldClosed = 0; this.jarF = 0; this.kelpF = 0; this.mimicF = 0; this.feastF = 0; this.restF = 0; this.restT = 0; this.restEvent = false;
     this.moistRun = 0; this.spongeHeld = false; this._wasWater = false; this.clinkEvent = null; this._shut = false; this._bottled = false;
+    this.nookRest = false; this.nookId = ''; this.nookRain = false; this.nookT = 0; this.nookEvent = null; this._nookNoted = false;
     this.inkCharges = 0; this.venomReady = false; this.moveMult = 1;
     this.pop = 0; this.blinkT = 0; this.blinkHold = 0; this.blinkGap = 2.4; this.reducedMotion = false;
     this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
@@ -405,12 +406,21 @@ export class Octopus {
     const inDen = this.hiddenIn?.kind === 'den' && still && !this.waterKind;
     this.restT = inDen ? this.restT + dt : 0;
     const resting = inDen && this.restT > 2;
-    this.restF = damp(this.restF, resting ? 1 : 0, 3, dt);
+    const nook = !!this.nookRest && still && !this.waterKind && !this.hiddenIn && !this.tunnel;
+    this.nookT = nook ? (this.nookT || 0) + dt : 0;
+    const napping = nook && this.nookT > 1.2;
+    this.restF = damp(this.restF, (resting || napping) ? 1 : 0, 3, dt);
     if (resting) {
       this.health = Math.min(CONFIG.octopus.maxHealth, this.health + FX.denRest * dt);
       this._restSave = (this._restSave ?? 0) - dt;
       if (this._restSave <= 0) { this._restSave = 10; this.restEvent = true; }      // the game saves here (the den is a save point)
     } else this._restSave = 0;
+    if (napping) {
+      const rate = this.nookId === 'jetty' && this.nookRain ? 1.7 : 1.05;
+      this.health = Math.min(CONFIG.octopus.maxHealth, this.health + rate * dt);
+      if (!this._nookNoted) { this._nookNoted = true; this.nookEvent = this.nookId || 'sun'; }
+    }
+    if (!nook) this._nookNoted = false;
   }
 
   // ------------------------------------------------------------ abilities
@@ -682,11 +692,12 @@ export class Octopus {
     const blink = this.blinkHold > 0 ? 1 : 0;
     const pop = this.pop || 0;
     const flat = this.squeezeHeld ? 0.22 : 0;
-    const sy = base * (1 - press * 0.55 + pop * 0.07 - flat);
+    const curl = this.restF > 0.5 && !this.squeezeHeld ? 0.12 * this.restF : 0;
+    const sy = base * (1 - press * 0.55 + pop * 0.07 - flat - curl);
     const sx = base * (1 + press * 0.28 + pop * 0.05 + flat * 0.45);
     this.meshRoot.scale.set(sx, sy, sx);
     this.meshRoot.position.y = bob + pop * 0.015;
-    this.meshRoot.rotation.x = lean;
+    this.meshRoot.rotation.x = lean - curl * 1.4;
     if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase).multiplyScalar(blink ? 0.2 : 1);
     this.juice = { press, bob, lean, blink, pop };
   }

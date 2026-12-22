@@ -47,6 +47,7 @@ import { OpeningBeat } from './systems/opening.js';
 import { InkDecoy } from './systems/decoy.js';
 import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
+import { Nooks } from './systems/nooks.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
@@ -127,6 +128,7 @@ export class Game {
     this.decoy = new InkDecoy(this.scene);
     this.haul = new Haul(this);
     this.toys = new Toys(this);
+    this.nooks = new Nooks(this);
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     // saves are for the real game: a fixed ?seed= / ?daily world (tests, sharing a link) never reads or overwrites the one in the browser
     this.saveEnabled = !params.has('seed') && !params.has('daily') && !params.has('nosave');
@@ -351,11 +353,16 @@ void main(){
     this.decoy?.reset(this.world);
     this.haul?.reset();
     this.toys?.reset(this.world);
+    this.nooks?.reset(this.world);
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
     this._shells0 = this.progress?.shells || 0;
     this._reefT = 0;
+    this._seenN = this.journal?.seen?.size || 0;
+    this.stampN = 0;
+    this.nookN = 0;
+    this.nookWhy = '';
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
@@ -535,6 +542,10 @@ void main(){
     o.reducedMotion = !!this.reduced;
     o.squeezeHeld = !!inp.squeeze;
     o.spongeHeld = this.haul?.id === 'sponge';
+    const nook = playing && this.nooks?.near(o);
+    o.nookRest = !!nook;
+    o.nookId = nook?.id || '';
+    o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
@@ -612,6 +623,7 @@ void main(){
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
       if (o.clinkEvent) { const why = o.clinkEvent; o.clinkEvent = null; this.noteClink(why); }
+      if (o.nookEvent) { const why = o.nookEvent; o.nookEvent = null; this.noteNook(why); }
       this.haul?.update();
       this.toys?.update(dt, o);
       if (o.tunnelEvent) {
@@ -660,7 +672,7 @@ void main(){
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
-    if (playing) { this.updateJournal(); this.tickGuide(); }
+    if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) this.village?.update(dt, world, o);
     if (playing && !this.places?.indoor) this.tickEvents(dt);
@@ -1111,6 +1123,39 @@ void main(){
     if (!this.guideState) this.guideState = { landmarks: [], photos: 0 };
     if (!this.guideState.landmarks.includes(id)) this.guideState.landmarks.push(id);
     this.journal?.seeHow('landmark:' + id);
+  }
+
+  /** a photograph counts as meeting whatever is in front of the lens, a little further off than a walk-up */
+  photoDiscover() {
+    const o = this.octopus;
+    if (!o || !this.journal) return 0;
+    const reach = 30;
+    for (const id of this.critters?.kindsNear(o, reach) || []) this.journal.seeCritter(id);
+    for (const p of this.predators?.list || []) {
+      if (!p.dead && Math.hypot(p.x - o.x, p.z - o.z) < reach) this.journal.seePred(p.kind);
+    }
+    this.tickGuide();
+    return this.noteDiscoveries();
+  }
+
+  /** first sights get a stamp in the journal and a soft chime. Nothing is written on the screen. */
+  noteDiscoveries() {
+    const n = this.journal?.seen?.size || 0;
+    if (this._seenN == null) { this._seenN = n; return 0; }
+    const added = n - this._seenN;
+    if (added > 0) {
+      this._seenN = n;
+      this.stampN = (this.stampN || 0) + added;
+      if (!this.reduced) this.audio?.stamp?.();
+    }
+    return Math.max(0, added);
+  }
+
+  /** curling up in a sunbeam, a shell bed, or under a jetty */
+  noteNook(why) {
+    this.nookN = (this.nookN || 0) + 1;
+    this.nookWhy = why || '';
+    if (!this.reduced) this.audio?.breathe?.();
   }
 
   /** kelp, clam hall, porch gusts and tin-roof rain. Rate-limited so the notes stay sparse. */

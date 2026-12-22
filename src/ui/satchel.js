@@ -303,7 +303,7 @@ export class Satchel {
     for (const e of ENTRIES) {
       if (e.group !== last) { last = e.group; list.append(el('div', 'sat-jrule')); }
       const got = J?.has(e.id);
-      const b = el(got ? 'button' : 'span', 'j-ent' + (got ? ' got' : ''), `<i>${icon(e.glyph)}</i>`);
+      const b = el(got ? 'button' : 'span', 'j-ent' + (got ? ' got stamped' : ''), `<i>${icon(e.glyph)}</i>`);
       b.dataset.ent = e.id;
       if (got) { b.type = 'button'; b.dataset.tip = 'entry:' + e.id; b.dataset.act = 'entry'; b.dataset.id = e.id; }
       list.append(b);
@@ -317,7 +317,7 @@ export class Satchel {
     if (!e || !this.game.journal?.has(id)) return;
     this.jpage.hidden = false;
     this.jpage.classList.remove('flip'); void this.jpage.offsetWidth; this.jpage.classList.add('flip');
-    this.jpage.innerHTML = `<strong>${esc(e.title)}</strong><small>${esc(e.note)}</small>`;
+    this.jpage.innerHTML = `<strong>${esc(e.title)}</strong><small>${esc(e.note)}${e.aside ? ' ' + esc(e.aside) : ''}</small>`;
     this.game.audio?.pageFlip?.();
   }
 
@@ -466,7 +466,7 @@ export class Satchel {
     } else if (kind === 'entry') {
       const e = ENTRIES.find((q) => q.id === id);
       if (!e || !this.game.journal?.has(id)) { this.hideTip(); return; }
-      title = e.title; note = e.note;
+      title = e.title; note = e.aside ? e.note + ' ' + e.aside : e.note;
     } else { this.hideTip(); return; }
     this._tipId = key;
     this.tip.innerHTML = `<strong>${esc(title)}</strong>` + (note ? `<small>${esc(note)}</small>` : '');

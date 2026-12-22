@@ -186,6 +186,7 @@ export class PhotoMode {
     a.remove();
     if (!g.guideState) g.guideState = { landmarks: [], photos: 0 };
     g.guideState.photos = Math.min(9999, (g.guideState.photos || 0) + 1);
+    g.photoDiscover?.();
     return true;
   }
 }

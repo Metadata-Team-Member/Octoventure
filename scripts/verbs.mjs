@@ -7,6 +7,7 @@ import { GameAudio, SCOOP_NOTES, SCOOP_WINDOW } from '../src/audio.js';
 import { readSaveText, validateSave, SAVE_VERSION } from '../src/systems/save.js';
 import { HAUL_KINDS } from '../src/systems/haul.js';
 import { FAVOURS, favourFor, stampDay } from '../src/systems/tide.js';
+import { NOOK_IDS } from '../src/systems/nooks.js';
 import { MISSIONS } from '../src/systems/missions.js';
 
 let failed = 0;
@@ -21,6 +22,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   const once = stampDay(stampDay({ days: [] }, '2026-12-22', 'visit'), '2026-12-22', 'visit');
   const gap = stampDay(once, '2026-12-24', 'favour');
   ok(once.days.length === 1 && once.days[0].marks.join() === 'visit' && gap.days.length === 2 && !JSON.stringify(gap).includes('miss'), 'a visit is stamped once and a skipped day is only a gap');
+  ok(NOOK_IDS.join() === 'sun,shell,jetty', 'a sunbeam, a shell bed and a jetty are places to rest');
   const audio = new GameAudio();
   const a = audio.scoopChain(1);
   const b = audio.scoopChain(1.4);
@@ -463,6 +465,65 @@ const tide = await page.evaluate(() => {
 });
 ok(tide.text && tide.who && tide.stamps >= 1 && !tide.banner, `the favour lives in the satchel, not a banner (${tide.stamps} stamps)`);
 ok(tide.done && tide.marks.includes('favour') && /night reef|tight crack/.test(tide.line) && tide.before === tide.after, `watching the night reef keeps the favour and does not add a mission (${tide.marks})`);
+
+const rest = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+  G.clearPredators();
+  g.closeTalk?.();
+  g.photo?.exit?.();
+  if (g.paused) g.setPaused(false);
+  g.input.keys.clear();
+  G.teleportNearOcean(16);
+  let land = null;
+  for (let d = 0; d < 90 && !land; d += 3) {
+    const x = o.x - w.dir.x * d, z = o.z - w.dir.z * d;
+    if (!w.isSea(x, z) && !w.waterAt(x, z) && !w.isShallow(x, z) && !w.isRoad(x, z, 2) && w.heightAt(x, z) > 0.55) land = { x, z };
+  }
+  if (!land) return { land: false };
+  G.teleport(land.x + 3, land.z);
+  if (w.isSea(o.x, o.z) || w.waterAt(o.x, o.z) || w.isShallow(o.x, o.z)) G.teleport(land.x, land.z);
+  o.speed = 0;
+  G.advance(0.35);
+  G.nook('sun');
+  o.speed = 0;
+  o.health = 50;
+  G.advance(5);
+  const toast = document.getElementById('mission-toast');
+  return { land: true, rose: o.health > 51.5, health: o.health, why: g.nookWhy, n: g.nookN || 0, curl: o.restF, banner: !!(toast && !toast.hidden), water: o.waterKind || '' };
+});
+ok(rest.land && rest.rose && rest.n >= 1 && rest.why === 'sun' && rest.curl > 0.5 && !rest.banner, `standing still on a warm rock curls the octopus up and wets it a little (${rest.health?.toFixed?.(1)}, ${rest.why}, ${rest.water})`);
+
+const shot = await page.evaluate(() => {
+  const G = window.__game, g = G.game;
+  if (g.paused) g.setPaused(false);
+  G.clearPredators();
+  const had = g.journal.has('gull');
+  const stamps0 = g.stampN || 0;
+  G.spawnPredator('gull', 10, 0);
+  const entered = g.photo.enter();
+  const saved = entered && g.photo.save();
+  const seen = g.journal.has('gull');
+  g.satchel.renderJournal();
+  const el = g.satchel.journalPage.querySelector('[data-ent="gull"]');
+  const toast = document.getElementById('mission-toast');
+  g.photo.exit();
+  return { had, entered, saved: !!saved, seen, stamp: el ? el.className : '', stamps: (g.stampN || 0) - stamps0, banner: !!(toast && !toast.hidden), aside: /chip/.test(el ? '' : '') };
+});
+const gullTip = await page.evaluate(() => {
+  const g = window.__game.game;
+  g.openSatchel();
+  g.satchel.setTab('journal');
+  g.satchel.render();
+  const el = document.querySelector('#satchel [data-ent="gull"]');
+  g.satchel.tipFor(el);
+  const text = document.querySelector('.sat-tip')?.innerText || '';
+  const cls = el ? el.className : '';
+  g.closeSatchel();
+  if (g.paused) g.setPaused(false);
+  return { text, cls };
+});
+ok(shot.entered && shot.saved && !shot.had && shot.seen && shot.stamps >= 1 && !shot.banner, `a photo of a gull is a first discovery, not a banner (${shot.stamps})`);
+ok(/stamped/.test(gullTip.cls) && /chip/i.test(gullTip.text) && /seagull/i.test(gullTip.text), 'the journal stamp is a shape and the note stays');
 
 const chip = await page.evaluate(() => {
   const g = window.__game.game;

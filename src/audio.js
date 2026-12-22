@@ -261,6 +261,20 @@ export class GameAudio {
   }
   plop() { if (!this.ctx) return; this.tone(280, 0.12, 'sine', 0.06, -160, 0); this.noise(0.12, 900, 0.04, null, 0.8, 0.02); }
   clink() { if (!this.ctx || this.muted) return; this.tone(980, 0.07, 'sine', 0.05, -420); this.tone(1480, 0.1, 'triangle', 0.028, -180, 0.045); }
+  /** a slow breath when the octopus curls up somewhere safe */
+  breathe() {
+    this.breaths = (this.breaths || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.tone(196, 0.45, 'sine', 0.018, -30);
+    this.tone(247, 0.5, 'sine', 0.012, -10, 0.4);
+  }
+  /** a tiny stamp chime for a first discovery. No banner. */
+  stamp() {
+    this.stampHits = (this.stampHits || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.tone(880, 0.12, 'sine', 0.03, 0);
+    this.tone(1175, 0.16, 'triangle', 0.02, 0, 0.06);
+  }
   pageFlip() { if (!this.ctx) return; this.noise(0.18, 2600, 0.03, null, 0.9); this.tone(740, 0.08, 'sine', 0.02, -200, 0.02); }
 
   /** place ambience: counted even when the audio device is missing, so a quiet browser still proves the call */
