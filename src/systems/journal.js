@@ -26,7 +26,7 @@ export const ENTRIES = [
   // ---- creatures
   { id: 'octo-baby',  group: 'creature', glyph: 'b_baby',    title: 'A little one',     note: 'A tiny octopus, lost on the land. It follows when it sees you, and hurries to water.', how: 'baby' },
   { id: 'grotto',     group: 'creature', glyph: 'b_grotto',  title: 'The quiet cave',   note: 'A still cave under the reef. The little ones wait there, once they have found the water.', how: 'grotto' },
-  { id: 'gull',       group: 'creature', glyph: 'j_gull',    title: 'Seagull',          note: 'A noisy white bird. It hops close, then comes at you with an open beak.', how: 'pred:gull' },
+  { id: 'gull',       group: 'creature', glyph: 'j_gull',    title: 'Seagull',          note: 'A noisy white bird. It hops close, then comes at you with an open beak.', aside: 'It will fight you for a chip. You do not have a chip.', how: 'pred:gull' },
   { id: 'magpie',     group: 'creature', glyph: 'j_magpie',  title: 'Magpie',           note: 'Black and white, watching from a tree. It swoops when you pass underneath.', how: 'pred:magpie' },
   { id: 'kookaburra', group: 'creature', glyph: 'j_kooka',   title: 'Kookaburra',       note: 'A brown bird with a big laugh. It waits, then drops like a stone.', how: 'pred:kookaburra' },
   { id: 'eagle',      group: 'creature', glyph: 'j_eagle',   title: 'Eagle',            note: 'A wide shadow. It circles high, then dives.', how: 'pred:eagle' },
@@ -43,7 +43,7 @@ export const ENTRIES = [
   { id: 'dragonfly',  group: 'creature', glyph: 'j_fly',     title: 'Dragonfly',        note: 'A jewel that hovers over damp places, then zips away.', how: 'critter:dragonfly' },
   { id: 'ghostcrab',  group: 'creature', glyph: 'j_gcrab',   title: 'Ghost crab',       note: 'Pale as the sand. It sidles, then pops down a hole when you come close.', how: 'critter:ghostcrab' },
   { id: 'frog',       group: 'creature', glyph: 'j_frog',    title: 'Frog',             note: 'A damp singer in the reeds. It hops into the water when startled.', how: 'critter:frog' },
-  { id: 'hermit',     group: 'creature', glyph: 'j_hermit',  title: 'Hermit crab',      note: 'A borrowed shell walking on the beach, pausing to choose a new home.', how: 'critter:hermit' },
+  { id: 'hermit',     group: 'creature', glyph: 'j_hermit',  title: 'Hermit crab',      note: 'A borrowed shell walking on the beach, pausing to choose a new home.', aside: 'Always moving house. A kindred spirit, really.', how: 'critter:hermit' },
   { id: 'butterfly',  group: 'creature', glyph: 'j_butter',  title: 'Butterfly',        note: 'Soft wings over flowers and grass. It flutters off if you brush past.', how: 'critter:butterfly' },
   { id: 'wren',       group: 'creature', glyph: 'j_wren',    title: 'Fairy-wren',       note: 'A tiny bird hopping through the undergrowth, too small to hunt you.', how: 'critter:wren' },
   { id: 'wader',      group: 'creature', glyph: 'j_heron',   title: 'Wading bird',      note: 'A small grey bird in the mud, picking between the puddles.', how: 'critter:wader' },
@@ -51,7 +51,7 @@ export const ENTRIES = [
   { id: 'fly',        group: 'creature', glyph: 'j_fly',     title: 'Fly',              note: 'A small dark fly buzzing over the waste. Not the jewel of the wetlands.', how: 'critter:fly' },
   { id: 'cockroach',  group: 'creature', glyph: 'j_gcrab',   title: 'Cockroach',        note: 'A flat brown scuttle. It runs when the light finds it.', how: 'critter:cockroach' },
   // ---- plants (gathered plus flowers)
-  { id: 'flower',     group: 'plant',    glyph: 'j_flower',  title: 'Flower',           note: 'A bright face in the grass. Brush it and the petals curl; sometimes a sip of dew.', how: 'flower' },
+  { id: 'flower',     group: 'plant',    glyph: 'j_flower',  title: 'Flower',           note: 'A bright face in the grass. Brush it and the petals curl; sometimes a sip of dew.', aside: 'Brush past and it shuts, like a shy neighbour.', how: 'flower' },
   { id: 'kelp',       group: 'plant',    glyph: 'kelp',      title: 'Kelp',             note: loreOf('kelp').note, how: 'item:kelp' },
   { id: 'lettuce',    group: 'plant',    glyph: 'lettuce',   title: 'Sea lettuce',      note: loreOf('lettuce').note, how: 'item:lettuce' },
   { id: 'moss',       group: 'plant',    glyph: 'moss',      title: 'Dew moss',         note: loreOf('moss').note, how: 'item:moss' },

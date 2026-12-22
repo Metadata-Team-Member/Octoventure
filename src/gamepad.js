@@ -29,6 +29,7 @@ export class GamepadInput {
     const val = (i) => { const x = p.buttons[i]; return !x ? 0 : typeof x === 'object' ? x.value ?? (x.pressed ? 1 : 0) : (x ? 1 : 0); };
     const edge = (i) => { const now = b(i), was = this.prev[i]; this.prev[i] = now; return now && !was; };
     const ax = (i) => p.axes[i] || 0;
+    const lb = b(4), rb = b(5);
     const out = {
       r: dz(ax(0)), f: -dz(ax(1)),
       lookX: dz(ax(2)) * dt * 2.7, lookY: dz(ax(3)) * dt * 1.7,
@@ -37,6 +38,7 @@ export class GamepadInput {
       ink: edge(1), nip: edge(2), bite: edge(7), pause: edge(9),
       // satchel: View / Back opens it; LB = shell / jar, RB = quick use; d-pad or left stick moves around it, A uses, B closes (= ink)
       back: edge(8), shelter: edge(4), boost: edge(5), a: edge(0), talk: edge(11),   // R3 (right stick click) talks to a nearby biome octopus
+      lb, rb,
       navX: this.stickEdge(0, ax(0), b(14), b(15)), navY: this.stickEdge(1, ax(1), b(12), b(13)),
     };
     edge(3); edge(6);

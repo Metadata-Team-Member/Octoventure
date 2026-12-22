@@ -127,6 +127,8 @@ export class Octopus {
     this.pollenMesh.userData.noOutline = true;
     this.meshRoot.add(this.pollenMesh);
     this.pollenT = 0; this.pollenCol = new THREE.Color(0xffe066); this._tipOn = false;
+    this.eyeMat = tpl.mats.eye || null;
+    this.eyeBase = this.eyeMat ? this.eyeMat.color.clone() : null;
     if (!CONFIG.graphics.shadows) {      // phones / ?shadows=0: a soft blob shadow under the octopus instead of the shadow map
       this.blob = new THREE.Mesh(new THREE.CircleGeometry(1.05, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       this.blob.position.y = 0.04; this.blob.renderOrder = 3; this.group.add(this.blob);
@@ -219,7 +221,13 @@ export class Octopus {
     // satchel effects (t236u): seconds left of each buff, plus smoothed 0..1 blends for the visuals
     this.buff = { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 };
     this.shieldClosed = 0; this.jarF = 0; this.kelpF = 0; this.mimicF = 0; this.feastF = 0; this.restF = 0; this.restT = 0; this.restEvent = false;
+    this.moistRun = 0; this.spongeHeld = false; this._wasWater = false; this.clinkEvent = null; this._shut = false; this._bottled = false;
+    this.nookRest = false; this.nookId = ''; this.nookRain = false; this.nookT = 0; this.nookEvent = null; this._nookNoted = false;
     this.inkCharges = 0; this.venomReady = false; this.moveMult = 1;
+    this.pop = 0; this.blinkT = 0; this.blinkHold = 0; this.blinkGap = 2.4; this.reducedMotion = false;
+    this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
+    if (this.meshRoot) { this.meshRoot.scale.setScalar(1 / this.sz); this.meshRoot.position.y = 0; this.meshRoot.rotation.x = 0; }
+    if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase);
   }
 
   greyOf(c, out = new THREE.Color()) { const l = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; return out.setRGB(l * 0.95 + 0.06, l * 0.95 + 0.06, l * 0.95 + 0.06); }
@@ -340,6 +348,11 @@ export class Octopus {
 
       this.updateHideAndTunnels(dt, mag, world);
       this.updateSatchelState(dt, mag);
+      const wetNow = !!water;
+      if (this._wasWater && !wetNow) this.moistRun = 7;
+      if (wetNow) this.moistRun = 0;
+      else if (this.moistRun > 0) this.moistRun = Math.max(0, this.moistRun - dt);
+      this._wasWater = wetNow;
       // ---- drying / water -----------------------------------------------------------
       if (this.dialogueSafe) {
         // a conversation holds the moisture where it is
@@ -357,6 +370,8 @@ export class Octopus {
         rate *= this.dryScale;
         if (this.sprinting) rate *= O.sprintDryMult;
         if (this.camoWanted) rate *= C.dryMult;
+        if (this.moistRun > 0) rate *= 0.42;
+        if (this.spongeHeld) rate *= 0.5;
         this.health = Math.max(0, this.health - rate * dt);
         this.wetness = Math.max(0, this.wetness - dt * 0.03 * T.dry);
         if (this.health <= 0) { this.lastDamage = 'dry'; }
@@ -379,18 +394,33 @@ export class Octopus {
     const still = mag < 0.1 && this.speed < 0.6 * this.sz;
     this.shieldClosed = damp(this.shieldClosed, this.buff.shield > 0 && still && !this.carried ? 1 : 0, 5, dt);
     this.jarF = damp(this.jarF, this.buff.jar > 0 ? 1 : 0, 6, dt);
+    const shut = this.shieldClosed > 0.82;
+    if (shut && !this._shut) this.clinkEvent = 'shield';
+    this._shut = shut;
+    const bottled = this.jarF > 0.62;
+    if (bottled && !this._bottled) this.clinkEvent = 'jar';
+    this._bottled = bottled;
     this.kelpF = damp(this.kelpF, this.buff.kelp > 0 ? 1 : 0, 2.5, dt);
     this.mimicF = damp(this.mimicF, this.buff.mimic > 0 ? 1 : 0, 2.5, dt);
     this.feastF = damp(this.feastF, this.buff.feast > 0 ? 1 : 0, 2.5, dt);
     const inDen = this.hiddenIn?.kind === 'den' && still && !this.waterKind;
     this.restT = inDen ? this.restT + dt : 0;
     const resting = inDen && this.restT > 2;
-    this.restF = damp(this.restF, resting ? 1 : 0, 3, dt);
+    const nook = !!this.nookRest && still && !this.waterKind && !this.hiddenIn && !this.tunnel;
+    this.nookT = nook ? (this.nookT || 0) + dt : 0;
+    const napping = nook && this.nookT > 1.2;
+    this.restF = damp(this.restF, (resting || napping) ? 1 : 0, 3, dt);
     if (resting) {
       this.health = Math.min(CONFIG.octopus.maxHealth, this.health + FX.denRest * dt);
       this._restSave = (this._restSave ?? 0) - dt;
       if (this._restSave <= 0) { this._restSave = 10; this.restEvent = true; }      // the game saves here (the den is a save point)
     } else this._restSave = 0;
+    if (napping) {
+      const rate = this.nookId === 'jetty' && this.nookRain ? 1.7 : 1.05;
+      this.health = Math.min(CONFIG.octopus.maxHealth, this.health + rate * dt);
+      if (!this._nookNoted) { this._nookNoted = true; this.nookEvent = this.nookId || 'sun'; }
+    }
+    if (!nook) this._nookNoted = false;
   }
 
   // ------------------------------------------------------------ abilities
@@ -407,17 +437,20 @@ export class Octopus {
       }
     }
     this.hideBlend = damp(this.hideBlend, this.hiddenIn ? 1 : 0, 7, dt);
-    // tunnels: walking into a mouth squeezes through to the other end
+    // tunnels: walking into a mouth squeezes through to the other end.
+    // A tight crack is one size smaller, and only opens while squeeze is held.
     if (!this.tunnel && mag > 0.1) {
       const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
       for (const t of world.tunnels) {
+        const reach = (t.tight ? 0.95 : 1.5) * this.sz * 1.3;
+        if (t.tight && !this.squeezeHeld) continue;
         for (let e = 0; e < 2; e++) {
           const m = e ? t.b : t.a, o = e ? t.a : t.b;
           const dx = m.x - this.x, dz = m.z - this.z;
-          if (dx * dx + dz * dz > (1.5 * this.sz * 1.3) ** 2) continue;
+          if (dx * dx + dz * dz > reach * reach) continue;
           const ex = o.x - m.x, ez = o.z - m.z, el = Math.hypot(ex, ez) || 1;
           if ((fx * ex + fz * ez) / el < -0.2) continue;             // must be heading into the mouth, not away from it
-          this.tunnel = { t, from: m, to: o, k: 0, len: el, wet: t.wet };
+          this.tunnel = { t, from: m, to: o, k: 0, len: el, wet: t.wet, tight: !!t.tight };
           this.tunnelEvent = t; this.hiddenIn = null;
           return;
         }
@@ -470,9 +503,11 @@ export class Octopus {
       else this.health = Math.max(0, this.health - CONFIG.octopus.baseDryRate * 0.5 * dt);
       this.wetness = T.wet ? 1 : this.wetness;
       if (T.k >= 1) {
+        const tight = !!T.tight;
         this.tunnel = null; this.invuln = 0.6;
         const dx = T.to.x - T.from.x, dz = T.to.z - T.from.z, l = Math.hypot(dx, dz) || 1;
         this.x = T.to.x + dx / l * 1.4 * this.sz; this.z = T.to.z + dz / l * 1.4 * this.sz;
+        if (tight && !this.reducedMotion) this.pop = 1;
       }
     } else if (this.climb) {
       const C = this.climb;
@@ -626,5 +661,44 @@ export class Octopus {
 
     // invisible inside a pipe; the shrink above tucks the whole body into a shell
     this.group.visible = !this.tunnel;
+    this.applyJuice(dt);
+  }
+
+  /** modest foot press, head bob, current lean, blink and a happy pop. Reduced motion holds the mesh still. */
+  applyJuice(dt) {
+    const base = 1 / this.sz;
+    const reduced = !!this.reducedMotion;
+    this.pop = Math.max(0, (this.pop || 0) - dt * 2.4);
+    if (reduced) {
+      this.meshRoot.scale.setScalar(base);
+      this.meshRoot.position.y = 0;
+      this.meshRoot.rotation.x = 0;
+      if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase);
+      this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
+      return;
+    }
+    const moving = this.alive && this.moving ? 1 : 0;
+    const step = moving ? Math.abs(Math.sin(this.walkPhase * 2)) : 0;
+    const press = step * 0.045;
+    const bob = moving * Math.sin(this.walkPhase * 2) * 0.012;
+    const lean = (this.swim > 0.25 ? 0.1 : 0.045) * moving * Math.min(1, this.speed / 1.6);
+    this.blinkT = (this.blinkT || 0) + dt;
+    if (this.blinkT > (this.blinkGap || 2.4)) {
+      this.blinkT = 0;
+      this.blinkHold = 0.09;
+      this.blinkGap = 1.5 + 2.1 * (0.5 + 0.5 * Math.sin((this.distance || 0) * 0.31 + this.walkPhase * 0.17));
+    }
+    this.blinkHold = Math.max(0, (this.blinkHold || 0) - dt);
+    const blink = this.blinkHold > 0 ? 1 : 0;
+    const pop = this.pop || 0;
+    const flat = this.squeezeHeld ? 0.22 : 0;
+    const curl = this.restF > 0.5 && !this.squeezeHeld ? 0.12 * this.restF : 0;
+    const sy = base * (1 - press * 0.55 + pop * 0.07 - flat - curl);
+    const sx = base * (1 + press * 0.28 + pop * 0.05 + flat * 0.45);
+    this.meshRoot.scale.set(sx, sy, sx);
+    this.meshRoot.position.y = bob + pop * 0.015;
+    this.meshRoot.rotation.x = lean - curl * 1.4;
+    if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase).multiplyScalar(blink ? 0.2 : 1);
+    this.juice = { press, bob, lean, blink, pop };
   }
 }

@@ -43,6 +43,12 @@ import { TIER, PEOPLE, BITE, killTier, nipsFor, killXP, lethal } from './systems
 import { BIOMES } from './world/biomes.js';
 import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
+import { OpeningBeat } from './systems/opening.js';
+import { InkDecoy } from './systems/decoy.js';
+import { Haul } from './systems/haul.js';
+import { Toys } from './systems/toys.js';
+import { Nooks } from './systems/nooks.js';
+import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
@@ -118,6 +124,11 @@ export class Game {
     this.journal = new Journal();
     this.shimmer = new Shimmer(this.scene);
     this.seaBeat = new SeaBeat(this.scene);
+    this.opening = new OpeningBeat(this.scene);
+    this.decoy = new InkDecoy(this.scene);
+    this.haul = new Haul(this);
+    this.toys = new Toys(this);
+    this.nooks = new Nooks(this);
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     // saves are for the real game: a fixed ?seed= / ?daily world (tests, sharing a link) never reads or overwrites the one in the browser
     this.saveEnabled = !params.has('seed') && !params.has('daily') && !params.has('nosave');
@@ -158,6 +169,7 @@ export class Game {
     this.input.onLockChange = (locked) => this.onLockChange(locked);
     this.dev = new DevTools(this);
     this.photo = new PhotoMode(this);
+    this.onFirstDen = () => { if (this.markFirst('den')) this.feelPop(); };
     this.hud.el.pause.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#keys')) return; this.input.requestLock(); });   // the controls list is for reading, not clicking
     this.input.onKey = (e) => {
       if (this.dev?.key(e)) return;                 // dev tools: Enter opens the command box; while flying they take every key
@@ -192,6 +204,11 @@ export class Game {
       else if (b === this.hud.el.newWorld) this.newRun();
       else if (b === this.hud.el.copy) this.copyCode();
       else if (b === this.hud.el.paste) this.togglePaste();
+    });
+    this.hud.el.motion?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.reduced = !this.reduced;
+      this.saveSettings();
     });
     this.hud.el.restart.addEventListener('click', () => this.restart());
     const ci = this.hud.el.codeIn;
@@ -242,12 +259,15 @@ void main(){
     CONFIG.difficulty = CONFIG.difficulties[d] ? d : 'normal';
     this.daily = this.params.has('daily') ? this.params.get('daily') !== '0' : !!st.daily;
     this.minimapOn = st.minimap === true;
-    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily });
+    let preferStill = false;
+    try { preferStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no matchMedia */ }
+    this.reduced = typeof st.reduced === 'boolean' ? st.reduced : preferStill;
+    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily, reduced: this.reduced });
     this.minimap?.setOn(this.minimapOn);
   }
   saveSettings() {
-    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily });
-    try { localStorage.setItem('octo.settings', JSON.stringify({ difficulty: CONFIG.difficulty, daily: this.daily, minimap: !!this.minimapOn })); } catch { /* ignore */ }
+    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily, reduced: this.reduced });
+    try { localStorage.setItem('octo.settings', JSON.stringify({ difficulty: CONFIG.difficulty, daily: this.daily, minimap: !!this.minimapOn, reduced: !!this.reduced })); } catch { /* ignore */ }
   }
   toggleMini() {
     this.minimapOn = !this.minimapOn;
@@ -291,7 +311,14 @@ void main(){
     this.flowers.onPollen = (id, hex, x, y, z) => this.collectPollen(id, hex, x, y, z);
     this.inv.reset();
     this.gather = new Gatherer(this.world, this.scene, this.audio, this.mobile);
-    this.gather.onPick = (g) => { this.inv.add(g.kind); this.audio.gather(g.x, g.y, g.z); this.levels.did('gather'); this.journal.seeItem(g.kind); };
+    this.gather.onPick = (g) => {
+      this.inv.add(g.kind);
+      this.audio.scoopChain(this.runTime);
+      if (!this.reduced && this.octopus) this.octopus.pop = Math.min(1, 0.22 + (this.audio.scoopN || 1) * 0.07);
+      this.audio.gather(g.x, g.y, g.z);
+      this.levels.did('gather');
+      this.journal.seeItem(g.kind);
+    };
     this.abilities = new Abilities(this, this.gather);
     this.critters = new Critters(this.world, this.scene, this.mobile);
     this.world.scent = []; this.lastScent = null;
@@ -303,6 +330,10 @@ void main(){
     this.stalls = emptyMarket();
     this.eventLog = { seen: [] };
     this.guideState = { landmarks: [], photos: 0 };
+    this.feelState = { firsts: [], intro: false };
+    this.verbsState = { squeeze: false, inkDecoy: false, carry: false };
+    this.dailyRequest = { lastKey: '', request: '', done: false };
+    this.calendarState = { days: [] };
     this.marketOpen = false;
     this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;
@@ -317,6 +348,21 @@ void main(){
     this.places = new Places(this);
     this.places.applyDebug(this.params);
     this.lv.babies = this.progress.babies; this.lv.shells = this.progress.shells; this.applyPerks();
+    this.opening?.reset();
+    if ((!save || save.fresh) && !this.feelState?.intro) this.opening?.begin(this);
+    this.decoy?.reset(this.world);
+    this.haul?.reset();
+    this.toys?.reset(this.world);
+    this.nooks?.reset(this.world);
+    this.clinkN = 0;
+    this.clinkWhy = '';
+    this.placeTightGap();
+    this._shells0 = this.progress?.shells || 0;
+    this._reefT = 0;
+    this._seenN = this.journal?.seen?.size || 0;
+    this.stampN = 0;
+    this.nookN = 0;
+    this.nookWhy = '';
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
@@ -493,6 +539,13 @@ void main(){
     if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
+    o.reducedMotion = !!this.reduced;
+    o.squeezeHeld = !!inp.squeeze;
+    o.spongeHeld = this.haul?.id === 'sponge';
+    const nook = playing && this.nooks?.near(o);
+    o.nookRest = !!nook;
+    o.nookId = nook?.id || '';
+    o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
@@ -505,6 +558,7 @@ void main(){
 
     if (playing) {
       this.runTime += dt;
+      this.tickFavour(dt);
       this.places?.update(dt, o);
       const away = !!this.places?.indoor;
       if (!away) {
@@ -519,7 +573,7 @@ void main(){
       this.env.updatePuddles(dt, o);
       // abilities: ink (water only) and the venom bite (last resort)
       if (o.alive && !talking && !marketing) {
-        if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact()) this.tryNip();
+        if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact() && !this.tryCarry()) this.tryNip();
         if (inp.shelter) this.abilities.quickShelter(); if (inp.boost) this.abilities.quickBoost(); if (inp.den) this.abilities.use('den');
       } else if (talking && !justOpened) {
         if (inp.ink) this.dialogueAct('close');
@@ -541,6 +595,7 @@ void main(){
       this.fx.update(dt, o, { step: (wet, spd) => this.audio.step(wet, spd) });
       this.collect.update(dt, o, this.runTime);
       if (this.world.bait) { this.world.bait.t -= dt; if (this.world.bait.t <= 0) this.world.bait = null; }
+      if (this.world.clink) { this.world.clink.t -= dt; if (this.world.clink.t <= 0) this.world.clink = null; }
       const flowerTouches = this.flowers.touches;
       this.flowers.update(dt, o, this.runTime);
       if (this.flowers.touches > flowerTouches) this.journal.seeHow('flower');
@@ -567,7 +622,16 @@ void main(){
       this.gather.update(dt, o);
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
-      if (o.tunnelEvent) { o.tunnelEvent = null; this.audio.squeeze(); }
+      if (o.clinkEvent) { const why = o.clinkEvent; o.clinkEvent = null; this.noteClink(why); }
+      if (o.nookEvent) { const why = o.nookEvent; o.nookEvent = null; this.noteNook(why); }
+      this.haul?.update();
+      this.toys?.update(dt, o);
+      if (o.tunnelEvent) {
+        const tight = !!o.tunnelEvent.tight;
+        o.tunnelEvent = null;
+        this.audio.squeeze();
+        if (tight && this.verbsState) this.verbsState.squeeze = true;
+      }
       if (o.climbEvent) { o.climbEvent = null; this.audio.climb(); }
       if (o.hideEvent) o.hideEvent = null;
       this.threat = damp(this.threat ?? 0, ev.threat, 4, dt);
@@ -602,11 +666,13 @@ void main(){
 
     this.updateSeaMoment(dt);
     this.updateGrottoMoment(dt);
+    if (playing) this.opening?.update(dt, this);
+    if (playing) this.decoy?.update(dt, world);
     this.shimmer.update(dt, o);
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
-    if (playing) { this.updateJournal(); this.tickGuide(); }
+    if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) this.village?.update(dt, world, o);
     if (playing && !this.places?.indoor) this.tickEvents(dt);
@@ -685,8 +751,18 @@ void main(){
   }
   updateLevels(dt) {
     const o = this.octopus, w = this.world, L = this.levels, S = this.lv, p = this.progress;
-    if (p.babies > S.babies) { for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); } S.babies = p.babies; this.journal.seeHow('baby'); }
-    if (p.shells > S.shells) { for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); } S.shells = p.shells; }
+    if (p.babies > S.babies) {
+      const firstBaby = S.babies === 0;
+      for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); }
+      S.babies = p.babies; this.journal.seeHow('baby');
+      if (firstBaby && this.markFirst('baby')) this.feelPop();
+    }
+    if (p.shells > S.shells) {
+      const firstShell = S.shells === 0;
+      for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); }
+      S.shells = p.shells;
+      if (firstShell && this.markFirst('shell')) this.feelPop();
+    }
     S.biomeT -= dt;
     if (S.biomeT <= 0 && !this.places?.indoor) { S.biomeT = 0.5; const b = w.biomeAt(o.x, o.z); L.did('biome', b); this.quest('biome', { id: b }); }
     if (!this.places?.indoor && o.waterKind && w.night > 0.7) L.did('night');
@@ -696,22 +772,128 @@ void main(){
     if (this.threat > 0.5) { S.chased = true; S.calmT = 0; }
     else if (S.chased && this.threat < 0.04) { S.calmT += dt; if (S.calmT > 3) { S.chased = false; S.calmT = 0; L.did('escape'); } }
     for (const e of L.drain()) {
-      if (e.type === 'level') { this.shimmer.burst('level'); this.octopus.playOnce('celebrate'); this.audio.levelUp(); this.applyPerks(); }
-      else if (e.type === 'badge') { this.freshBadges.add(e.id); this.shimmer.burst('badge'); this.audio.badge(); }
+      if (e.type === 'level') {
+        if (!this.reduced) { this.shimmer.burst('level'); this.octopus.playOnce('celebrate'); this.octopus.pop = 1; this.audio.levelUp(); }
+        this.applyPerks();
+        if (e.level % 5 === 0) this.markFirst('lv' + e.level);
+      }
+      else if (e.type === 'badge') { this.freshBadges.add(e.id); if (!this.reduced) { this.shimmer.burst('badge'); this.audio.badge(); } }
     }
+  }
+  /** remember a milestone once. No words and no numbers: the world just notices. */
+  markFirst(id) {
+    if (!this.feelState) this.feelState = { firsts: [], intro: false };
+    if (this.feelState.firsts.includes(id)) return false;
+    this.feelState.firsts.push(id);
+    return true;
+  }
+  /** a soft in-world pop. Reduced motion records the milestone and skips the show. */
+  feelPop() {
+    if (this.reduced) return;
+    if (this.octopus) { this.octopus.pop = 1; this.octopus.playOnce('celebrate'); }
+    this.shimmer?.burst('level');
+    this.audio?.milestone();
+  }
+
+  /** a crack near the big shell, one size tighter than a pipe. Walk in only while squeezing. */
+  placeTightGap() {
+    const w = this.world, s = w?.shell;
+    if (!w || !s || w.tunnels.some((t) => t.tight)) return;
+    const a = { x: s.x + 3.4, z: s.z + 9 };
+    const b = { x: a.x, z: a.z + 6.5 };
+    w.tunnels.push({ a, b, kind: 'crack', wet: true, tight: true });
+  }
+
+  /** one elder favour for this Perth day. Skipping a day leaves an empty stamp, never a scolding. */
+  tickFavour(dt) {
+    const key = todayKey();
+    const cur = this.dailyRequest || { lastKey: '', request: '', done: false };
+    if (cur.lastKey !== key) {
+      const f = favourFor(key);
+      this.dailyRequest = { lastKey: key, request: f.id, done: false };
+      this._shells0 = this.progress?.shells || 0;
+      this._reefT = 0;
+    }
+    this.calendarState = stampDay(this.calendarState, key, 'visit');
+    const d = this.dailyRequest;
+    if (!d || d.done || !this.octopus?.alive) return;
+    const o = this.octopus, w = this.world;
+    if (!w) return;
+    if (d.request === 'cowrie' && (this.progress?.shells || 0) > (this._shells0 || 0)) this.finishFavour();
+    else if (d.request === 'reef' && w.night > 0.55 && w.isSea(o.x, o.z)) {
+      this._reefT = (this._reefT || 0) + dt;
+      if (this._reefT >= 1) this.finishFavour();
+    } else if (d.request === 'tide' && w.bandAt(o.x, o.z) === 1 && (this.env?.tide ?? 0) < -0.2) this.finishFavour();
+  }
+  finishFavour() {
+    const d = this.dailyRequest;
+    if (!d || d.done) return false;
+    d.done = true;
+    this.calendarState = stampDay(this.calendarState, d.lastKey, 'favour');
+    if (!this.reduced) this.audio?.milestone?.();
+    this.saveSoon?.('favour');
+    return true;
+  }
+  favourLine(npcId) {
+    const f = favourById(this.dailyRequest?.request);
+    if (!f || f.npc !== npcId) return '';
+    const noticed = this.verbsState?.squeeze
+      ? 'I saw you slip a tight crack. Clever arms. '
+      : (this.eventLog?.seen?.length ? 'The world put on a show, and you were there. ' : '');
+    return noticed + (this.dailyRequest.done ? f.thanks : f.ask);
+  }
+  favourView() {
+    const key = this.dailyRequest?.lastKey || todayKey();
+    const f = favourById(this.dailyRequest?.request) || favourFor(key);
+    const days = this.calendarState?.days || [];
+    return {
+      who: f.who,
+      line: this.dailyRequest?.done ? f.thanks : f.ask,
+      done: !!this.dailyRequest?.done,
+      days: days.map((d) => ({ key: d.key, marks: d.marks || [] })),
+    };
+  }
+
+  /** a soft clink: a tossed stone, a shell closing, or a jar settling */
+  noteClink(why) {
+    this.clinkN = (this.clinkN || 0) + 1;
+    this.clinkWhy = why || '';
+    this.audio?.clink?.();
+  }
+  /**
+   * Nip near a pebble, shell half, crab or sponge picks it up.
+   * Nip again clinks the stone down, or puts the sponge back.
+   * A predator in reach still gets the bite.
+   */
+  tryCarry() {
+    const o = this.octopus;
+    if (!o?.alive || o.tunnel || o.carried || o.dialogueSafe || !this.haul) return false;
+    if (this.decor?.carry) return false;
+    if (this.haul.id) return this.haul.release(o);
+    if (this.predators?.nearest(o, BITE.nipRange)) return false;
+    return this.haul.pickNear(o);
   }
 
   // ------------------------------------------------------------------ abilities
-  /** ink cloud: only works in water (or from a crafted ink sac). Predators in or near it lose the octopus and back off; birds lose sight if the octopus is under the cloud. */
+  /** ink cloud: only works in water (or from a crafted ink sac). A second tap, quickly, leaves a blob instead of spending another squirt. */
   tryInk() {
     const o = this.octopus, w = this.world, A = CONFIG.abilities;
     if (o.tunnel || o.carried) return false;
+    const now = this.runTime || 0;
+    const since = now - (this._inkAt ?? -10);
+    if (since > 0.05 && since < 0.48 && this._inkOk) {
+      this._inkOk = false;
+      this._inkAt = -10;
+      return this.leaveDecoy();
+    }
     const charge = o.inkCharges > 0;                                   // a full ink sac: squirt anywhere, as often as it holds
     if (!charge && (o.inkCool > 0 || !(o.waterKind || w.isShallow(o.x, o.z)))) return false;
     if (charge) o.inkCharges--; else o.inkCool = A.inkCooldown;
     o.playOnce('ink');
     this.fx.ink(o.x, o.y + 0.3, o.z);
     this.audio.ink();
+    this._inkAt = now;
+    this._inkOk = true;
     const band = w.bandAt(o.x, o.z);
     const list = this.predators?.list || [];
     for (let i = 0; i < list.length; i++) {
@@ -720,6 +902,14 @@ void main(){
       if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 81) this.quest('combat', { band, kind: p.kind, tier: TIER[p.kind] ?? 2, method: 'ink', key: 'ink' + i });
     }
     return true;
+  }
+  /** the blob stays put. Ink charge and cooldown are left as the first tap set them. */
+  leaveDecoy() {
+    const o = this.octopus;
+    this.decoy?.place(o.x, o.y + 0.2, o.z, this.world);
+    if (this.verbsState) this.verbsState.inkDecoy = true;
+    this.audio?.plop?.();
+    return 'decoy';
   }
   /**
    * Beak bite (t250u, left click / X / pad X): a quick nip at whatever is right in front. The octopus lunges either way (a snap of
@@ -935,6 +1125,39 @@ void main(){
     this.journal?.seeHow('landmark:' + id);
   }
 
+  /** a photograph counts as meeting whatever is in front of the lens, a little further off than a walk-up */
+  photoDiscover() {
+    const o = this.octopus;
+    if (!o || !this.journal) return 0;
+    const reach = 30;
+    for (const id of this.critters?.kindsNear(o, reach) || []) this.journal.seeCritter(id);
+    for (const p of this.predators?.list || []) {
+      if (!p.dead && Math.hypot(p.x - o.x, p.z - o.z) < reach) this.journal.seePred(p.kind);
+    }
+    this.tickGuide();
+    return this.noteDiscoveries();
+  }
+
+  /** first sights get a stamp in the journal and a soft chime. Nothing is written on the screen. */
+  noteDiscoveries() {
+    const n = this.journal?.seen?.size || 0;
+    if (this._seenN == null) { this._seenN = n; return 0; }
+    const added = n - this._seenN;
+    if (added > 0) {
+      this._seenN = n;
+      this.stampN = (this.stampN || 0) + added;
+      if (!this.reduced) this.audio?.stamp?.();
+    }
+    return Math.max(0, added);
+  }
+
+  /** curling up in a sunbeam, a shell bed, or under a jetty */
+  noteNook(why) {
+    this.nookN = (this.nookN || 0) + 1;
+    this.nookWhy = why || '';
+    if (!this.reduced) this.audio?.breathe?.();
+  }
+
   /** kelp, clam hall, porch gusts and tin-roof rain. Rate-limited so the notes stay sparse. */
   updateAmbient(dt) {
     const a = this.audio;
@@ -1025,6 +1248,8 @@ void main(){
   openTalk(npcId) {
     if (!this.missions) return;
     const session = beginTalk(npcId, this.missions);
+    const extra = this.favourLine(npcId);
+    if (extra) session.lines.push(extra);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;
@@ -1073,6 +1298,7 @@ void main(){
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);
       if (n) this.npcs.play(n, 'celebrate', true);
+      if (!this.reduced && this.octopus) this.octopus.pop = 1;
     }
     if (res.closed || this.session.closed) this.closeTalk();
     else this.dialogue?.show(this.session);

@@ -654,7 +654,8 @@ export class Predator {
       this.idleMode = (this.idleMode + 1 + (Math.floor(this.seed) % 3)) % (near ? 4 : 2);
       this.idleT = 1.15 + ((this.seed * 1.7 + this.idleMode * 0.37) % 1.6);
     }
-    const look = Math.sin(this.phase * (0.42 + (this.seed % 0.15)) + this.seed) * (this.idleMode === 0 ? 0.95 : 0.28);
+    const glance = this.idleMode === 0 ? 0.95 : 0.62;
+    const look = Math.sin(this.phase * (0.85 + (this.seed % 0.2)) + this.seed) * glance;
     this.idleHead = damp(this.idleHead, near ? look : look * 0.45, 2.4, dt);
     this.preen = near && this.idleMode === 1 ? 1 : 0;
     this.hopShift = damp(this.hopShift, near && this.idleMode === 2 ? Math.sin(this.seed) * 0.22 : 0, 3, dt);
@@ -799,6 +800,18 @@ export class Predator {
     const bait = world.bait;
     if (bait && bait.t > 0 && !fooled && alive && (this.state === 'wander' || this.state === 'alert' || this.state === 'stalk' || this.state === 'chase' || this.state === 'wiggle')) {
       if (Math.hypot(bait.x - this.x, bait.z - this.z) < 16) { this.state = 'sniff'; this.sniff = bait; }
+    }
+    const clink = world.clink;
+    if (clink && clink.t > 0 && !fooled && alive && (this.state === 'wander' || this.state === 'alert' || this.state === 'stalk' || this.state === 'chase' || this.state === 'track' || this.state === 'search' || this.state === 'wiggle' || this.state === 'sniff')) {
+      if (Math.hypot(clink.x - this.x, clink.z - this.z) < 16) { this.state = 'sniff'; this.sniff = clink; }
+    }
+    // an ink blob is sniffed before the real octopus, once the hunter is not already lost in a cloud
+    const decoy = this.blind <= 0 ? world.decoy : null;
+    if (decoy && decoy.life > decoy.t && !fooled && alive && this.state !== 'carry' && this.state !== 'dead') {
+      const dd = Math.hypot(decoy.x - this.x, decoy.z - this.z);
+      if (dd < 18 && (this.state === 'wander' || this.state === 'alert' || this.state === 'stalk' || this.state === 'chase' || this.state === 'track' || this.state === 'search' || this.state === 'wiggle' || this.state === 'sniff')) {
+        this.state = 'sniff'; this.sniff = decoy;
+      }
     }
 
     switch (this.state) {

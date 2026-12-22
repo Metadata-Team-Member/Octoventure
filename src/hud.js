@@ -6,13 +6,14 @@ export class Hud {
   constructor() {
     this.el = {
       hurt: $('hurt'), debug: $('debug'), start: $('start'), pause: $('pause'), end: $('end'), endTitle: $('end-title'),
-      loading: $('loading'), satchel: $('satchel'), clock: $('clock'), minimap: $('minimap'), copy: $('chip-copy'), paste: $('chip-paste'), codeIn: $('code-in'), play: $('play'), restart: $('restart'), opts: $('opts'), daily: $('chip-daily'), newWorld: $('chip-new'),
+      loading: $('loading'), satchel: $('satchel'), clock: $('clock'), minimap: $('minimap'), copy: $('chip-copy'), paste: $('chip-paste'), codeIn: $('code-in'), play: $('play'), restart: $('restart'), opts: $('opts'), daily: $('chip-daily'), newWorld: $('chip-new'), motion: $('chip-motion'),
     };
   }
   /** reflect the current difficulty / daily setting on the pause-menu chips */
-  setOptions({ difficulty, daily }) {
+  setOptions({ difficulty, daily, reduced }) {
     for (const b of this.el.opts.querySelectorAll('[data-diff]')) b.classList.toggle('on', b.dataset.diff === difficulty);
     this.el.daily.classList.toggle('on', !!daily);
+    if (this.el.motion) this.el.motion.classList.toggle('on', !!reduced);
   }
   setLoading(on) { this.el.loading.hidden = !on; }
   setStartVisible(on) { this.el.start.hidden = !on; }
