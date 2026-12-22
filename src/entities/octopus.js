@@ -127,6 +127,8 @@ export class Octopus {
     this.pollenMesh.userData.noOutline = true;
     this.meshRoot.add(this.pollenMesh);
     this.pollenT = 0; this.pollenCol = new THREE.Color(0xffe066); this._tipOn = false;
+    this.eyeMat = tpl.mats.eye || null;
+    this.eyeBase = this.eyeMat ? this.eyeMat.color.clone() : null;
     if (!CONFIG.graphics.shadows) {      // phones / ?shadows=0: a soft blob shadow under the octopus instead of the shadow map
       this.blob = new THREE.Mesh(new THREE.CircleGeometry(1.05, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       this.blob.position.y = 0.04; this.blob.renderOrder = 3; this.group.add(this.blob);
@@ -220,6 +222,10 @@ export class Octopus {
     this.buff = { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 };
     this.shieldClosed = 0; this.jarF = 0; this.kelpF = 0; this.mimicF = 0; this.feastF = 0; this.restF = 0; this.restT = 0; this.restEvent = false;
     this.inkCharges = 0; this.venomReady = false; this.moveMult = 1;
+    this.pop = 0; this.blinkT = 0; this.blinkHold = 0; this.blinkGap = 2.4; this.reducedMotion = false;
+    this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
+    if (this.meshRoot) { this.meshRoot.scale.setScalar(1 / this.sz); this.meshRoot.position.y = 0; this.meshRoot.rotation.x = 0; }
+    if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase);
   }
 
   greyOf(c, out = new THREE.Color()) { const l = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; return out.setRGB(l * 0.95 + 0.06, l * 0.95 + 0.06, l * 0.95 + 0.06); }
@@ -626,5 +632,42 @@ export class Octopus {
 
     // invisible inside a pipe; the shrink above tucks the whole body into a shell
     this.group.visible = !this.tunnel;
+    this.applyJuice(dt);
+  }
+
+  /** modest foot press, head bob, current lean, blink and a happy pop. Reduced motion holds the mesh still. */
+  applyJuice(dt) {
+    const base = 1 / this.sz;
+    const reduced = !!this.reducedMotion;
+    this.pop = Math.max(0, (this.pop || 0) - dt * 2.4);
+    if (reduced) {
+      this.meshRoot.scale.setScalar(base);
+      this.meshRoot.position.y = 0;
+      this.meshRoot.rotation.x = 0;
+      if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase);
+      this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
+      return;
+    }
+    const moving = this.alive && this.moving ? 1 : 0;
+    const step = moving ? Math.abs(Math.sin(this.walkPhase * 2)) : 0;
+    const press = step * 0.045;
+    const bob = moving * Math.sin(this.walkPhase * 2) * 0.012;
+    const lean = (this.swim > 0.25 ? 0.1 : 0.045) * moving * Math.min(1, this.speed / 1.6);
+    this.blinkT = (this.blinkT || 0) + dt;
+    if (this.blinkT > (this.blinkGap || 2.4)) {
+      this.blinkT = 0;
+      this.blinkHold = 0.09;
+      this.blinkGap = 1.5 + 2.1 * (0.5 + 0.5 * Math.sin((this.distance || 0) * 0.31 + this.walkPhase * 0.17));
+    }
+    this.blinkHold = Math.max(0, (this.blinkHold || 0) - dt);
+    const blink = this.blinkHold > 0 ? 1 : 0;
+    const pop = this.pop || 0;
+    const sy = base * (1 - press * 0.55 + pop * 0.07);
+    const sx = base * (1 + press * 0.28 + pop * 0.05);
+    this.meshRoot.scale.set(sx, sy, sx);
+    this.meshRoot.position.y = bob + pop * 0.015;
+    this.meshRoot.rotation.x = lean;
+    if (this.eyeMat && this.eyeBase) this.eyeMat.color.copy(this.eyeBase).multiplyScalar(blink ? 0.2 : 1);
+    this.juice = { press, bob, lean, blink, pop };
   }
 }

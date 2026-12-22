@@ -142,6 +142,7 @@ export class Abilities {
     if (w.waterAt(x, z) || o.inWater || w.isRoad(x, z, 0.5) || w.heightAt(x, z) < 0.1) return false;
     for (const d of this.dens) if (Math.hypot(d.x - x, d.z - z) < 2.4) return false;
     this.addDen(x, z, true);
+    if (this.dens.length === 1) this.game.onFirstDen?.();
     return true;
   }
   addDen(x, z, enter) {

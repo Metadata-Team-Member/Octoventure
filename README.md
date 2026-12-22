@@ -61,7 +61,7 @@ npm test
 | Satchel (pauses the game) | **Tab** (**Esc** or **Tab** again to close) | View / Back |
 | Quick keys for what you carry (listed on the pause screen) | **G**, **H**, **V** | LB, RB |
 | Zoom | mouse wheel | |
-| Pause / release the mouse | **Esc** (pause menu: Resume, difficulty, Daily, New start, and a quiet list of these controls) | Start |
+| Pause / release the mouse | **Esc** (pause menu: Resume, difficulty, Daily, New start, Reduced motion, and a quiet list of these controls) | Start |
 | Map (a sketch of ground you have already crossed; fog everywhere else) | **M** | |
 | Sound (all / effects / off) | **N** | |
 | Photo mode (orbit the octopus and save a picture) | **P** (Esc or Close to leave) | |

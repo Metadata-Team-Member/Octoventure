@@ -7,8 +7,11 @@ import { clamp, lerp } from './util/rng.js';
 
 const R = () => Math.random();      // audio-only randomness: never affects the world
 
+export const SCOOP_NOTES = [392, 440, 494, 587, 659, 784];
+export const SCOOP_WINDOW = 2.6;
+
 export class GameAudio {
-  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 }; }
+  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 }; this.scoopN = 0; this.scoopAt = -10; this.scoopNotes = []; this.milestoneHits = 0; }
 
   start() {
     if (this.ctx || !CONFIG.audio.enabled) return;
@@ -295,6 +298,29 @@ export class GameAudio {
       this.noise(0.16, 2200, 0.02, null, 0.7);
       this.tone(1600, 0.05, 'sine', 0.012, -500, 0.02);
     });
+  }
+  /**
+   * Consecutive scoops within a few seconds climb a pentatonic scale, then the chain rests.
+   * The note is recorded even when the audio device is missing.
+   */
+  scoopChain(now = 0) {
+    const t = typeof now === 'number' && Number.isFinite(now) ? now : 0;
+    if (t - this.scoopAt > SCOOP_WINDOW) this.scoopN = 0;
+    const f = SCOOP_NOTES[Math.min(this.scoopN, SCOOP_NOTES.length - 1)];
+    this.scoopN += 1;
+    this.scoopAt = t;
+    this.scoopNotes.push(f);
+    if (this.scoopNotes.length > 24) this.scoopNotes.shift();
+    if (this.ctx && !this.muted) this.tone(f, 0.18, 'sine', 0.034 + Math.min(5, this.scoopN) * 0.006, 28);
+    return f;
+  }
+  /** a small in-world congratulations: counted even if the device is quiet */
+  milestone() {
+    this.milestoneHits += 1;
+    if (!this.ctx || this.muted) return;
+    this.tone(523, 0.22, 'sine', 0.04, 0);
+    this.tone(659, 0.3, 'sine', 0.032, 0, 0.08);
+    this.tone(784, 0.36, 'triangle', 0.026, 0, 0.16);
   }
 }
 

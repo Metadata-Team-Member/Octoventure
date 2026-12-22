@@ -158,6 +158,7 @@ export class Game {
     this.input.onLockChange = (locked) => this.onLockChange(locked);
     this.dev = new DevTools(this);
     this.photo = new PhotoMode(this);
+    this.onFirstDen = () => { if (this.markFirst('den')) this.feelPop(); };
     this.hud.el.pause.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#keys')) return; this.input.requestLock(); });   // the controls list is for reading, not clicking
     this.input.onKey = (e) => {
       if (this.dev?.key(e)) return;                 // dev tools: Enter opens the command box; while flying they take every key
@@ -192,6 +193,11 @@ export class Game {
       else if (b === this.hud.el.newWorld) this.newRun();
       else if (b === this.hud.el.copy) this.copyCode();
       else if (b === this.hud.el.paste) this.togglePaste();
+    });
+    this.hud.el.motion?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.reduced = !this.reduced;
+      this.saveSettings();
     });
     this.hud.el.restart.addEventListener('click', () => this.restart());
     const ci = this.hud.el.codeIn;
@@ -242,12 +248,15 @@ void main(){
     CONFIG.difficulty = CONFIG.difficulties[d] ? d : 'normal';
     this.daily = this.params.has('daily') ? this.params.get('daily') !== '0' : !!st.daily;
     this.minimapOn = st.minimap === true;
-    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily });
+    let preferStill = false;
+    try { preferStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no matchMedia */ }
+    this.reduced = typeof st.reduced === 'boolean' ? st.reduced : preferStill;
+    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily, reduced: this.reduced });
     this.minimap?.setOn(this.minimapOn);
   }
   saveSettings() {
-    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily });
-    try { localStorage.setItem('octo.settings', JSON.stringify({ difficulty: CONFIG.difficulty, daily: this.daily, minimap: !!this.minimapOn })); } catch { /* ignore */ }
+    this.hud.setOptions({ difficulty: CONFIG.difficulty, daily: this.daily, reduced: this.reduced });
+    try { localStorage.setItem('octo.settings', JSON.stringify({ difficulty: CONFIG.difficulty, daily: this.daily, minimap: !!this.minimapOn, reduced: !!this.reduced })); } catch { /* ignore */ }
   }
   toggleMini() {
     this.minimapOn = !this.minimapOn;
@@ -291,7 +300,14 @@ void main(){
     this.flowers.onPollen = (id, hex, x, y, z) => this.collectPollen(id, hex, x, y, z);
     this.inv.reset();
     this.gather = new Gatherer(this.world, this.scene, this.audio, this.mobile);
-    this.gather.onPick = (g) => { this.inv.add(g.kind); this.audio.gather(g.x, g.y, g.z); this.levels.did('gather'); this.journal.seeItem(g.kind); };
+    this.gather.onPick = (g) => {
+      this.inv.add(g.kind);
+      this.audio.scoopChain(this.runTime);
+      if (!this.reduced && this.octopus) this.octopus.pop = Math.min(1, 0.22 + (this.audio.scoopN || 1) * 0.07);
+      this.audio.gather(g.x, g.y, g.z);
+      this.levels.did('gather');
+      this.journal.seeItem(g.kind);
+    };
     this.abilities = new Abilities(this, this.gather);
     this.critters = new Critters(this.world, this.scene, this.mobile);
     this.world.scent = []; this.lastScent = null;
@@ -303,6 +319,10 @@ void main(){
     this.stalls = emptyMarket();
     this.eventLog = { seen: [] };
     this.guideState = { landmarks: [], photos: 0 };
+    this.feelState = { firsts: [] };
+    this.verbsState = { squeeze: false, inkDecoy: false, carry: false };
+    this.dailyRequest = { lastKey: '', request: '', done: false };
+    this.calendarState = { days: [] };
     this.marketOpen = false;
     this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;
@@ -493,6 +513,7 @@ void main(){
     if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
+    o.reducedMotion = !!this.reduced;
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
@@ -685,8 +706,18 @@ void main(){
   }
   updateLevels(dt) {
     const o = this.octopus, w = this.world, L = this.levels, S = this.lv, p = this.progress;
-    if (p.babies > S.babies) { for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); } S.babies = p.babies; this.journal.seeHow('baby'); }
-    if (p.shells > S.shells) { for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); } S.shells = p.shells; }
+    if (p.babies > S.babies) {
+      const firstBaby = S.babies === 0;
+      for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); }
+      S.babies = p.babies; this.journal.seeHow('baby');
+      if (firstBaby && this.markFirst('baby')) this.feelPop();
+    }
+    if (p.shells > S.shells) {
+      const firstShell = S.shells === 0;
+      for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); }
+      S.shells = p.shells;
+      if (firstShell && this.markFirst('shell')) this.feelPop();
+    }
     S.biomeT -= dt;
     if (S.biomeT <= 0 && !this.places?.indoor) { S.biomeT = 0.5; const b = w.biomeAt(o.x, o.z); L.did('biome', b); this.quest('biome', { id: b }); }
     if (!this.places?.indoor && o.waterKind && w.night > 0.7) L.did('night');
@@ -696,9 +727,27 @@ void main(){
     if (this.threat > 0.5) { S.chased = true; S.calmT = 0; }
     else if (S.chased && this.threat < 0.04) { S.calmT += dt; if (S.calmT > 3) { S.chased = false; S.calmT = 0; L.did('escape'); } }
     for (const e of L.drain()) {
-      if (e.type === 'level') { this.shimmer.burst('level'); this.octopus.playOnce('celebrate'); this.audio.levelUp(); this.applyPerks(); }
-      else if (e.type === 'badge') { this.freshBadges.add(e.id); this.shimmer.burst('badge'); this.audio.badge(); }
+      if (e.type === 'level') {
+        if (!this.reduced) { this.shimmer.burst('level'); this.octopus.playOnce('celebrate'); this.octopus.pop = 1; this.audio.levelUp(); }
+        this.applyPerks();
+        if (e.level % 5 === 0) this.markFirst('lv' + e.level);
+      }
+      else if (e.type === 'badge') { this.freshBadges.add(e.id); if (!this.reduced) { this.shimmer.burst('badge'); this.audio.badge(); } }
     }
+  }
+  /** remember a milestone once. No words and no numbers: the world just notices. */
+  markFirst(id) {
+    if (!this.feelState) this.feelState = { firsts: [] };
+    if (this.feelState.firsts.includes(id)) return false;
+    this.feelState.firsts.push(id);
+    return true;
+  }
+  /** a soft in-world pop. Reduced motion records the milestone and skips the show. */
+  feelPop() {
+    if (this.reduced) return;
+    if (this.octopus) { this.octopus.pop = 1; this.octopus.playOnce('celebrate'); }
+    this.shimmer?.burst('level');
+    this.audio?.milestone();
   }
 
   // ------------------------------------------------------------------ abilities
@@ -1073,6 +1122,7 @@ void main(){
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);
       if (n) this.npcs.play(n, 'celebrate', true);
+      if (!this.reduced && this.octopus) this.octopus.pop = 1;
     }
     if (res.closed || this.session.closed) this.closeTalk();
     else this.dialogue?.show(this.session);

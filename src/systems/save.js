@@ -18,7 +18,7 @@ import { cleanMarket } from './market.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -100,6 +100,14 @@ export const MIGRATIONS = {
     events: o.events && typeof o.events === 'object' ? o.events : { seen: [] },
     guide: o.guide && typeof o.guide === 'object' ? o.guide : { landmarks: [], photos: 0 },
   }),
+  // v13 adds the verb flags, milestone firsts, the daily tide request and the tide calendar. Older saves start empty.
+  12: (o) => ({
+    ...o, v: 13,
+    feel: o.feel && typeof o.feel === 'object' ? o.feel : { firsts: [] },
+    verbs: o.verbs && typeof o.verbs === 'object' ? o.verbs : { squeeze: false, inkDecoy: false, carry: false },
+    daily: o.daily && typeof o.daily === 'object' ? o.daily : { lastKey: '', request: '', done: false },
+    calendar: o.calendar && typeof o.calendar === 'object' ? o.calendar : { days: [] },
+  }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -140,6 +148,44 @@ function cleanGuide(raw) {
     if (landmarks.length >= 16) break;
   }
   return { landmarks, photos: Math.floor(num(raw && raw.photos, 0, 9999, 0)) };
+}
+const FIRST_OK = new Set(['baby', 'shell', 'den', 'lv5', 'lv10', 'lv15', 'lv20', 'lv25', 'lv30']);
+function cleanFeel(raw) {
+  const firsts = [];
+  const src = raw && Array.isArray(raw.firsts) ? raw.firsts : [];
+  for (const id of src) {
+    if (typeof id === 'string' && FIRST_OK.has(id) && !firsts.includes(id)) firsts.push(id);
+    if (firsts.length >= 16) break;
+  }
+  return { firsts };
+}
+function cleanVerbs(raw) {
+  const v = raw && typeof raw === 'object' ? raw : {};
+  return { squeeze: !!v.squeeze, inkDecoy: !!v.inkDecoy, carry: !!v.carry };
+}
+function cleanDailyBlock(raw) {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const key = typeof d.lastKey === 'string' && d.lastKey.length <= 16 && /^[0-9-]*$/.test(d.lastKey) ? d.lastKey : '';
+  const request = typeof d.request === 'string' && d.request.length <= 40 && /^[a-z0-9:-]*$/i.test(d.request) ? d.request : '';
+  return { lastKey: key, request, done: !!d.done };
+}
+function cleanCalendar(raw) {
+  const days = [];
+  const src = raw && Array.isArray(raw.days) ? raw.days : [];
+  for (const day of src) {
+    if (!day || typeof day !== 'object') continue;
+    const key = typeof day.key === 'string' && /^[0-9-]{8,12}$/.test(day.key) ? day.key : '';
+    if (!key || days.some((x) => x.key === key)) continue;
+    const marks = [];
+    const ms = Array.isArray(day.marks) ? day.marks : [];
+    for (const m of ms) {
+      if (typeof m === 'string' && m.length <= 12 && /^[a-z]+$/.test(m) && !marks.includes(m)) marks.push(m);
+      if (marks.length >= 6) break;
+    }
+    days.push({ key, marks });
+    if (days.length >= 7) break;
+  }
+  return { days };
 }
 
 /** carry an old save forward to `target`; null if it is from the future / unreadable. `table` lets tests plug in their own steps. */
@@ -193,6 +239,10 @@ export function validateSave(o) {
     home: cleanHome(o.home),
     events: cleanEventsBlock(o.events),
     guide: cleanGuide(o.guide),
+    feel: cleanFeel(o.feel),
+    verbs: cleanVerbs(o.verbs),
+    daily: cleanDailyBlock(o.daily),
+    calendar: cleanCalendar(o.calendar),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -232,6 +282,10 @@ export function snapshot(game) {
     home: cleanHome(game.stalls),
     events: cleanEventsBlock(game.eventLog),
     guide: cleanGuide(game.guideState),
+    feel: cleanFeel(game.feelState),
+    verbs: cleanVerbs(game.verbsState),
+    daily: cleanDailyBlock(game.dailyRequest),
+    calendar: cleanCalendar(game.calendarState),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -251,6 +305,10 @@ export function applySave(game, s) {
   game.stalls = cleanMarket(s.home);
   game.eventLog = cleanEventsBlock(s.events);
   game.guideState = cleanGuide(s.guide);
+  game.feelState = cleanFeel(s.feel);
+  game.verbsState = cleanVerbs(s.verbs);
+  game.dailyRequest = cleanDailyBlock(s.daily);
+  game.calendarState = cleanCalendar(s.calendar);
   if (game.octopus) game.octopus.polish = game.stalls.polish ? 0.08 : 0;
   game.collect.restore(s.shells.o, s.shells.r, s.babies);
   game.inv.load(s.inv);

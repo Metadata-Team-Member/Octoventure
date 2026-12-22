@@ -50,6 +50,7 @@ button.chip { font: 600 11px/1 system-ui, sans-serif; letter-spacing: .04em; col
 button.chip:hover { background: rgba(255,255,255,0.22); }
 button.chip.on { background: rgba(255,154,99,0.85); border-color: transparent; color: #fff; }
 button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#chip-motion { display: block; margin: 8px auto 0; opacity: 0.72; }
 
 /* controls on the pause screen only: a quiet two-column key / action list */
 #keys { color: rgba(236, 250, 255, 0.86); text-shadow: 0 1px 6px rgba(0, 30, 40, 0.55); text-align: center; max-width: 92vw; cursor: default; }
