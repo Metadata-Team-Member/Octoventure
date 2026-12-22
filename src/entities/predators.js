@@ -717,6 +717,14 @@ export class Predator {
     if (bait && bait.t > 0 && !fooled && alive && (this.state === 'wander' || this.state === 'alert' || this.state === 'stalk' || this.state === 'chase' || this.state === 'wiggle')) {
       if (Math.hypot(bait.x - this.x, bait.z - this.z) < 16) { this.state = 'sniff'; this.sniff = bait; }
     }
+    // an ink blob is sniffed before the real octopus, once the hunter is not already lost in a cloud
+    const decoy = this.blind <= 0 ? world.decoy : null;
+    if (decoy && decoy.life > decoy.t && !fooled && alive && this.state !== 'carry' && this.state !== 'dead') {
+      const dd = Math.hypot(decoy.x - this.x, decoy.z - this.z);
+      if (dd < 18 && (this.state === 'wander' || this.state === 'alert' || this.state === 'stalk' || this.state === 'chase' || this.state === 'track' || this.state === 'search' || this.state === 'wiggle' || this.state === 'sniff')) {
+        this.state = 'sniff'; this.sniff = decoy;
+      }
+    }
 
     switch (this.state) {
       case 'wander': {

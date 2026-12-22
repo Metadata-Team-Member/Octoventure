@@ -200,6 +200,70 @@ ok(still.fifth.some((id) => id === 'lv5' || id === 'lv10'), `every fifth level i
 ok(still.shell && still.pop, 'the first shell is a pop in the world, not a sentence');
 ok(still.placed && still.den && still.dens === 0, 'the first den is celebrated once');
 
+const gap = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus;
+  G.clearPredators();
+  G.teleportToOcean(8);
+  let ax = o.x, az = o.z;
+  for (let i = 0; i < 24; i++) {
+    const x = o.x + i * 4, z = o.z + 2;
+    const near = g.world.tunnels.some((t) => Math.hypot(t.a.x - x, t.a.z - z) < 4 || Math.hypot(t.b.x - x, t.b.z - z) < 4);
+    if (!near && g.world.isSea(x, z)) { ax = x; az = z; break; }
+  }
+  const a = { x: ax, z: az }, b = { x: ax, z: az + 8 };
+  g.world.tunnels.push({ a, b, kind: 'crack', wet: true, tight: true });
+  const stand = (squeeze) => {
+    G.teleport(ax, az);
+    o.heading = 0;
+    o.tunnel = null;
+    o.speed = 0;
+    g.input.yaw = Math.PI;
+    g.input.heldButtons.clear();
+    if (squeeze) { g.input.heldButtons.add('Mouse0'); g.input.heldButtons.add('Mouse2'); }
+    G.pressKey('KeyW');
+    G.advance(squeeze ? 1.15 : 0.45);
+    G.releaseKey('KeyW');
+    return { z: o.z, tunnel: !!o.tunnel, learned: !!g.verbsState.squeeze };
+  };
+  g.verbsState.squeeze = false;
+  const blocked = stand(false);
+  const through = stand(true);
+  g.input.heldButtons.clear();
+  G.releaseKey('KeyW');
+  o.tunnel = null;
+  return { blocked, through, mouth: az, far: az + 8 };
+});
+ok(gap.blocked.z < gap.mouth + 3 && !gap.blocked.tunnel && !gap.blocked.learned, `a tight crack stays shut without squeeze (z ${gap.blocked.z.toFixed(2)})`);
+ok(gap.through.z > gap.far - 0.2 && gap.through.learned, `squeeze slips through the tighter crack (z ${gap.through.z.toFixed(2)})`);
+
+const blob = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+  const q = w.waters.find((a) => a.kind === 'pond' || a.kind === 'puddle');
+  G.clearPredators();
+  G.teleport(q.x, q.z);
+  o.inkCool = 0; o.inkCharges = 0; g._inkAt = -10; g._inkOk = false;
+  G.advance(0.25);
+  const clouds0 = w.ink.length;
+  const first = G.inkNow();
+  const cool = o.inkCool;
+  const charges = o.inkCharges;
+  G.advance(0.22);
+  const second = G.inkNow();
+  const spot = w.decoy ? { x: w.decoy.x, z: w.decoy.z } : null;
+  const dog = G.spawnPredator('dog', 11, 0);
+  dog.state = 'chase'; dog.ignore = 0; dog.blind = 0;
+  const d0 = spot ? Math.hypot(dog.x - spot.x, dog.z - spot.z) : 99;
+  G.teleport(q.x - 16, q.z - 16);
+  G.advance(0.85);
+  const d1 = spot ? Math.hypot(dog.x - spot.x, dog.z - spot.z) : 99;
+  const fromOcto = Math.hypot(dog.x - o.x, dog.z - o.z);
+  const state = dog.state;
+  G.clearPredators();
+  return { first: !!first, second, cool, charges, clouds: w.ink.length - clouds0, spot: !!spot, state, d0, d1, fromOcto, learned: !!g.verbsState.inkDecoy };
+});
+ok(blob.first && blob.second === 'decoy' && blob.clouds === 1 && blob.cool > 5 && blob.charges === 0, `a second tap leaves a blob and does not spend another squirt (${blob.second}, clouds ${blob.clouds})`);
+ok(blob.spot && blob.learned && blob.state === 'sniff' && blob.d1 < blob.d0 - 0.3 && blob.fromOcto > blob.d1, `the blob pulls the dog off the octopus once (${blob.state}, ${blob.d0.toFixed(1)} -> ${blob.d1.toFixed(1)}, octopus ${blob.fromOcto.toFixed(1)})`);
+
 const chip = await page.evaluate(() => {
   const g = window.__game.game;
   g.setPaused(true);

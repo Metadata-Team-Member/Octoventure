@@ -55,6 +55,8 @@ npm test
 | Camouflage (hold) | **Space** or **C** | A (hold) |
 | Talk to a biome octopus (up close) | **E** | R3 (right stick click) |
 | Ink cloud (only works in water) | **F** or **Q** | B |
+| Ink blob (a second tap, quickly; the first squirt's rules stay) | **F** or **Q** twice | B twice |
+| Squeeze through a tight crack | hold both mouse buttons | hold LB and RB |
 | Bite (beak) | left click or **X** | X |
 | Venomous bite (recharges slowly) | right-click or **B** | RT |
 | Climb a fence / wall at once | **R** (or just keep pushing into it) | Y (hold) |

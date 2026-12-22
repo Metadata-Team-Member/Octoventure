@@ -413,17 +413,20 @@ export class Octopus {
       }
     }
     this.hideBlend = damp(this.hideBlend, this.hiddenIn ? 1 : 0, 7, dt);
-    // tunnels: walking into a mouth squeezes through to the other end
+    // tunnels: walking into a mouth squeezes through to the other end.
+    // A tight crack is one size smaller, and only opens while squeeze is held.
     if (!this.tunnel && mag > 0.1) {
       const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
       for (const t of world.tunnels) {
+        const reach = (t.tight ? 0.95 : 1.5) * this.sz * 1.3;
+        if (t.tight && !this.squeezeHeld) continue;
         for (let e = 0; e < 2; e++) {
           const m = e ? t.b : t.a, o = e ? t.a : t.b;
           const dx = m.x - this.x, dz = m.z - this.z;
-          if (dx * dx + dz * dz > (1.5 * this.sz * 1.3) ** 2) continue;
+          if (dx * dx + dz * dz > reach * reach) continue;
           const ex = o.x - m.x, ez = o.z - m.z, el = Math.hypot(ex, ez) || 1;
           if ((fx * ex + fz * ez) / el < -0.2) continue;             // must be heading into the mouth, not away from it
-          this.tunnel = { t, from: m, to: o, k: 0, len: el, wet: t.wet };
+          this.tunnel = { t, from: m, to: o, k: 0, len: el, wet: t.wet, tight: !!t.tight };
           this.tunnelEvent = t; this.hiddenIn = null;
           return;
         }
@@ -476,9 +479,11 @@ export class Octopus {
       else this.health = Math.max(0, this.health - CONFIG.octopus.baseDryRate * 0.5 * dt);
       this.wetness = T.wet ? 1 : this.wetness;
       if (T.k >= 1) {
+        const tight = !!T.tight;
         this.tunnel = null; this.invuln = 0.6;
         const dx = T.to.x - T.from.x, dz = T.to.z - T.from.z, l = Math.hypot(dx, dz) || 1;
         this.x = T.to.x + dx / l * 1.4 * this.sz; this.z = T.to.z + dz / l * 1.4 * this.sz;
+        if (tight && !this.reducedMotion) this.pop = 1;
       }
     } else if (this.climb) {
       const C = this.climb;
@@ -662,8 +667,9 @@ export class Octopus {
     this.blinkHold = Math.max(0, (this.blinkHold || 0) - dt);
     const blink = this.blinkHold > 0 ? 1 : 0;
     const pop = this.pop || 0;
-    const sy = base * (1 - press * 0.55 + pop * 0.07);
-    const sx = base * (1 + press * 0.28 + pop * 0.05);
+    const flat = this.squeezeHeld ? 0.22 : 0;
+    const sy = base * (1 - press * 0.55 + pop * 0.07 - flat);
+    const sx = base * (1 + press * 0.28 + pop * 0.05 + flat * 0.45);
     this.meshRoot.scale.set(sx, sy, sx);
     this.meshRoot.position.y = bob + pop * 0.015;
     this.meshRoot.rotation.x = lean;

@@ -44,6 +44,7 @@ import { BIOMES } from './world/biomes.js';
 import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
 import { OpeningBeat } from './systems/opening.js';
+import { InkDecoy } from './systems/decoy.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
@@ -120,6 +121,7 @@ export class Game {
     this.shimmer = new Shimmer(this.scene);
     this.seaBeat = new SeaBeat(this.scene);
     this.opening = new OpeningBeat(this.scene);
+    this.decoy = new InkDecoy(this.scene);
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     // saves are for the real game: a fixed ?seed= / ?daily world (tests, sharing a link) never reads or overwrites the one in the browser
     this.saveEnabled = !params.has('seed') && !params.has('daily') && !params.has('nosave');
@@ -341,6 +343,8 @@ void main(){
     this.lv.babies = this.progress.babies; this.lv.shells = this.progress.shells; this.applyPerks();
     this.opening?.reset();
     if ((!save || save.fresh) && !this.feelState?.intro) this.opening?.begin(this);
+    this.decoy?.reset(this.world);
+    this.placeTightGap();
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
@@ -518,6 +522,7 @@ void main(){
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     o.reducedMotion = !!this.reduced;
+    o.squeezeHeld = !!inp.squeeze;
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
@@ -592,7 +597,12 @@ void main(){
       this.gather.update(dt, o);
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
-      if (o.tunnelEvent) { o.tunnelEvent = null; this.audio.squeeze(); }
+      if (o.tunnelEvent) {
+        const tight = !!o.tunnelEvent.tight;
+        o.tunnelEvent = null;
+        this.audio.squeeze();
+        if (tight && this.verbsState) this.verbsState.squeeze = true;
+      }
       if (o.climbEvent) { o.climbEvent = null; this.audio.climb(); }
       if (o.hideEvent) o.hideEvent = null;
       this.threat = damp(this.threat ?? 0, ev.threat, 4, dt);
@@ -628,6 +638,7 @@ void main(){
     this.updateSeaMoment(dt);
     this.updateGrottoMoment(dt);
     if (playing) this.opening?.update(dt, this);
+    if (playing) this.decoy?.update(dt, world);
     this.shimmer.update(dt, o);
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
@@ -755,17 +766,35 @@ void main(){
     this.audio?.milestone();
   }
 
+  /** a crack near the big shell, one size tighter than a pipe. Walk in only while squeezing. */
+  placeTightGap() {
+    const w = this.world, s = w?.shell;
+    if (!w || !s || w.tunnels.some((t) => t.tight)) return;
+    const a = { x: s.x + 3.4, z: s.z + 9 };
+    const b = { x: a.x, z: a.z + 6.5 };
+    w.tunnels.push({ a, b, kind: 'crack', wet: true, tight: true });
+  }
+
   // ------------------------------------------------------------------ abilities
-  /** ink cloud: only works in water (or from a crafted ink sac). Predators in or near it lose the octopus and back off; birds lose sight if the octopus is under the cloud. */
+  /** ink cloud: only works in water (or from a crafted ink sac). A second tap, quickly, leaves a blob instead of spending another squirt. */
   tryInk() {
     const o = this.octopus, w = this.world, A = CONFIG.abilities;
     if (o.tunnel || o.carried) return false;
+    const now = this.runTime || 0;
+    const since = now - (this._inkAt ?? -10);
+    if (since > 0.05 && since < 0.48 && this._inkOk) {
+      this._inkOk = false;
+      this._inkAt = -10;
+      return this.leaveDecoy();
+    }
     const charge = o.inkCharges > 0;                                   // a full ink sac: squirt anywhere, as often as it holds
     if (!charge && (o.inkCool > 0 || !(o.waterKind || w.isShallow(o.x, o.z)))) return false;
     if (charge) o.inkCharges--; else o.inkCool = A.inkCooldown;
     o.playOnce('ink');
     this.fx.ink(o.x, o.y + 0.3, o.z);
     this.audio.ink();
+    this._inkAt = now;
+    this._inkOk = true;
     const band = w.bandAt(o.x, o.z);
     const list = this.predators?.list || [];
     for (let i = 0; i < list.length; i++) {
@@ -774,6 +803,14 @@ void main(){
       if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 81) this.quest('combat', { band, kind: p.kind, tier: TIER[p.kind] ?? 2, method: 'ink', key: 'ink' + i });
     }
     return true;
+  }
+  /** the blob stays put. Ink charge and cooldown are left as the first tap set them. */
+  leaveDecoy() {
+    const o = this.octopus;
+    this.decoy?.place(o.x, o.y + 0.2, o.z, this.world);
+    if (this.verbsState) this.verbsState.inkDecoy = true;
+    this.audio?.plop?.();
+    return 'decoy';
   }
   /**
    * Beak bite (t250u, left click / X / pad X): a quick nip at whatever is right in front. The octopus lunges either way (a snap of
