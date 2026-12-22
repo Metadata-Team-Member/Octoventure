@@ -162,6 +162,15 @@ export class Decor {
     return true;
   }
 
+  /** put a keep down where it was found (a fallen star pebble, not a bag item) */
+  placeKeep(id, x, z) {
+    if (!isKeep(id) || this.list.length >= MAX_ALL) return false;
+    const p = { id, x, z, rot: 0, denx: x, denz: z, cool: 0.4 };
+    this.list.push(p);
+    this.attach(p);
+    return true;
+  }
+
   pickup(i) {
     const p = this.list[i];
     if (!p) return false;

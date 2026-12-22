@@ -7,11 +7,11 @@ import {
 } from './missions.js';
 
 const GREET = {
-  sea: 'G\'day, little blue. The reef hears you before I do.',
+  sea: 'G\'day, little blue. The reef hears you before I do. On a dark night the reef lights glow.',
   shore: 'Oi, don\'t dry out on my sand. I\'m Salty Sam, and the tide\'s on your side.',
   town: 'Ah, a visitor with eight good boots. I\'m Baz. Mind the pet flap.',
   bush: 'Quiet, you. The creek\'s talking. I\'m Wattle, and you\'re welcome in the shade.',
-  outback: 'Strewth, you made the red country. I\'m Ollie. Hat stays on, even for octopuses.',
+  outback: 'Strewth, you made the red country. I\'m Ollie. Hat stays on, even for octopuses. Some nights the stars fall.',
   waste: 'Careful, the puddles glow back. I\'m Vesper. Bring me something that shines.',
 };
 

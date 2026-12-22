@@ -82,6 +82,9 @@ export const ENTRIES = [
   { id: 'poi-light',   group: 'place', glyph: 'b_sun',    title: 'The light',     note: 'A tall light on the coast. A gap at its foot leads up.', how: 'place:light' },
   { id: 'poi-play',    group: 'place', glyph: 'b_star',   title: 'A playground',  note: 'Sand, and a little fountain.', how: 'place:play' },
   { id: 'secret-nest', group: 'place', glyph: 'b_secret', title: 'A jar of light', note: 'Fireflies in a jar, near the middle of the hedges, once a house and the maze are both known.', how: 'place:secret' },
+  { id: 'ev-lowtide', group: 'secret', glyph: 'b_wave', title: 'Low tide pools', note: 'When the sea pulls right back, little pools sit on the sand with a shell or a pebble in them.', how: 'event:lowtide' },
+  { id: 'ev-bloom', group: 'secret', glyph: 'b_star', title: 'Night bloom', note: 'On a dark night the reef lights up, soft and green, as if the water remembered the sun.', how: 'event:bloom' },
+  { id: 'ev-meteors', group: 'secret', glyph: 'b_sun', title: 'Falling stars', note: 'Out in the red country, some nights the stars fall and leave a warm pebble.', how: 'event:meteors' },
 ];
 export const ENTRY_IDS = ENTRIES.map((e) => e.id);
 export const ENTRY_BY = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));

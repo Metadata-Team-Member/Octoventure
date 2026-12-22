@@ -12,6 +12,8 @@ import { Inventory } from '../src/systems/items.js';
 import { emptyMarket, trade, cleanMarket, MARKET_GOODS } from '../src/systems/market.js';
 import { readSaveText, validateSave, SAVE_VERSION } from '../src/systems/save.js';
 import { isDecorId } from '../src/systems/placeables.js';
+import { scheduledEvent, conditionsOk, dayIndex, EVENT_IDS } from '../src/systems/events.js';
+import { ENTRIES } from '../src/systems/journal.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -82,6 +84,19 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
   ok(messy.decor.some((p) => p.id === 'Pearl Pin') && !messy.decor.some((p) => p.id === 'not-a-thing') && isDecorId('Pearl Pin'), 'a trophy can be saved as decor and junk ids cannot');
   const old = readSaveText(JSON.stringify({ v: 10, seed: 45, fresh: true, octo: { heading: 0, health: 90, energy: 90 }, run: 0, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.2, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, lv: { xp: 15, b: [], st: {} }, journal: { seen: [], tab: 'bag' } }));
   ok(old && old.v === 12 && old.missions && old.home && old.events && old.guide && old.lv.xp === 15, 'a v10 save still migrates, and gains missions plus the new blocks');
+}
+
+{
+  ok(dayIndex(0, 720) === 0 && dayIndex(719, 720) === 0 && dayIndex(720, 720) === 1, 'day index follows the day length');
+  ok(scheduledEvent(45, 0) === null && scheduledEvent(45, 3) === scheduledEvent(45, 3), 'day 0 is quiet and a later day is stable');
+  const quiet = [];
+  for (let d = 1; d < 40; d++) if (!scheduledEvent(45, d)) quiet.push(d);
+  ok(quiet.length >= 1, 'some days stay quiet');
+  ok(EVENT_IDS.every((id) => { for (let d = 1; d < 80; d++) if (scheduledEvent(7, d) === id) return true; return false; }), 'each event can be scheduled');
+  ok(conditionsOk('lowtide', { band: BAND.shore, tide: -0.42, night: 0 }) && !conditionsOk('lowtide', { band: BAND.shore, tide: -0.2, night: 0 }) && !conditionsOk('lowtide', { band: BAND.sea, tide: -0.5, night: 0 }), 'low tide only on the shore when the tide is right out');
+  ok(conditionsOk('bloom', { band: BAND.sea, night: 0.6, tide: 0 }) && !conditionsOk('bloom', { band: BAND.sea, night: 0.2, tide: 0 }) && !conditionsOk('bloom', { band: BAND.shore, night: 0.9, tide: 0 }), 'bloom only at night in the sea');
+  ok(conditionsOk('meteors', { band: BAND.outback, night: 0.8, tide: 0 }) && !conditionsOk('meteors', { band: BAND.outback, night: 0.2, tide: 0 }) && !conditionsOk('meteors', { band: BAND.town, night: 0.9, tide: 0 }), 'meteors only at night in the outback');
+  for (const how of ['event:lowtide', 'event:bloom', 'event:meteors']) ok(ENTRIES.some((e) => e.how === how && e.title && e.note), `journal has ${how}`);
 }
 
 const chrome = process.env.CHROME_PATH || [
@@ -185,6 +200,91 @@ ok(market.still === 1, 'trading the lantern again does not duplicate it');
 ok(market.closed === true, 'Close hides the market');
 ok(market.talk === true && market.marketHidden === true, 'E beside Nana Pearl opens dialogue, not the market');
 ok(problems.length === 0, `still no page errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
+
+const ev = await page.evaluate(() => {
+  const G = window.__game, g = G.game, w = g.world;
+  g.closeTalk?.();
+  G.freezeTime(true);
+  const find = (band) => {
+    for (let z = -700; z <= 750; z += 18) {
+      for (let x = -160; x <= 160; x += 20) {
+        if (w.bandAt(x, z) !== band) continue;
+        if (w.bandAt(x + 2, z) === band && w.bandAt(x, z + 2) === band) return { x, z };
+      }
+    }
+    return null;
+  };
+  const shore = find(1), outback = find(4), sea = { x: g.village.plan.x, z: g.village.plan.z };
+  G.setTide(-0.45);
+  G.teleport(shore.x, shore.z);
+  G.startEvent('lowtide');
+  g.advance(0.3);
+  const pools = G.events();
+  const rewards = g._poolRewards || 0;
+  G.startEvent('lowtide');
+  g.advance(0.3);
+  const rewards2 = g._poolRewards || 0;
+  const seenTide = g.eventLog.seen.includes('lowtide') && g.journal.has('ev-lowtide');
+  G.setTime(0.02);
+  G.teleport(sea.x, sea.z);
+  G.setHealth(50);
+  G.startEvent('bloom');
+  g.advance(0.35);
+  const bloom = G.events();
+  const sips = g._bloomSips || 0;
+  G.startEvent('bloom');
+  g.advance(0.25);
+  const sips2 = g._bloomSips || 0;
+  G.teleport(outback.x, outback.z);
+  G.startEvent('meteors');
+  g.advance(0.4);
+  const sky = G.events();
+  const star = g.events.star;
+  if (star?.userData?.x != null) G.teleport(star.userData.x, star.userData.z);
+  g.advance(0.25);
+  const pebble = (g.decor.list || []).some((p) => p.id === 'starpebble');
+  const seen = g.eventLog.seen.slice();
+  G.startEvent('nope');
+  G.setTime(0.5);
+  G.teleport(sea.x, sea.z);
+  g.advance(0.2);
+  const off = G.events();
+  G.setTide(-0.45);
+  G.setTime(0.4);
+  G.teleport(shore.x, shore.z);
+  G.startEvent('lowtide');
+  g.advance(0.15);
+  G.setDebugCam(shore.x + 8, w.seaLevel + 6, shore.z + 6, shore.x, w.heightAt(shore.x, shore.z) + 0.2, shore.z);
+  return { shore: !!shore, outback: !!outback, pools: pools.pools, rewards, rewards2, seenTide, bloom: bloom.bloom, sips, sips2, streaks: sky.streaks, pebble, seen, offBloom: off.bloom, offActive: off.active };
+});
+ok(ev.shore && ev.pools >= 1 && ev.rewards >= 1 && ev.seenTide, `low tide shows pools and a find can be collected (${ev.pools}, rewards ${ev.rewards})`);
+ok(ev.rewards2 === ev.rewards, `forcing low tide again does not pay twice (${ev.rewards} -> ${ev.rewards2})`);
+ok(ev.bloom && ev.sips === 1 && ev.sips2 === 1, `night bloom glows and the sip of moisture happens once (${ev.sips} -> ${ev.sips2})`);
+ok(ev.outback && ev.streaks >= 1 && ev.pebble && ev.seen.includes('meteors'), `meteors leave streaks and a star pebble (${ev.streaks})`);
+ok(ev.offBloom === false && !ev.offActive, 'clearing the event hides the bloom');
+await page.screenshot({ path: resolve('docs/event-lowtide.png') });
+await page.evaluate(() => {
+  const G = window.__game, g = G.game, v = g.village.plan;
+  G.setTime(0.02);
+  G.teleport(v.x, v.z);
+  G.startEvent('bloom');
+  g.advance(0.2);
+  G.setDebugCam(v.x + 8, g.world.seaLevel + 5, v.z + 6, v.x, g.world.seaLevel - 0.5, v.z);
+});
+await page.screenshot({ path: resolve('docs/event-bloom.png') });
+await page.evaluate(() => {
+  const G = window.__game, g = G.game, w = g.world;
+  let spot = null;
+  for (let z = -450; z < -290 && !spot; z += 20) for (let x = 250; x < 480; x += 24) if (w.bandAt(x, z) === 4) spot = { x, z };
+  G.setTime(0.02);
+  G.teleport(spot.x, spot.z);
+  G.startEvent('meteors');
+  g.advance(0.3);
+  const h = w.heightAt(spot.x, spot.z);
+  G.setDebugCam(spot.x + 6, h + 8, spot.z + 8, spot.x, h + 4, spot.z);
+});
+await page.screenshot({ path: resolve('docs/event-meteors.png') });
+ok(problems.length === 0, `event page has no errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
 
 const page2 = await browser.newPage();
 await page2.setViewport({ width: 1100, height: 700 });

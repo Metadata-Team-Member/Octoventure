@@ -49,6 +49,7 @@ import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
 import { emptyMarket } from './systems/market.js';
+import { WorldEvents } from './systems/events.js';
 import { ROCK } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
@@ -245,7 +246,7 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
@@ -257,6 +258,7 @@ void main(){
     this.reef.bind(this.world);
     this.village = new Village(this.scene);
     this.village.rebuild(this.world);
+    this.events = new WorldEvents(this.scene);
     // where this game begins: a saved position, or a fresh random start (the daily start is the same for everybody that day)
     if (save?.octo && !save.fresh) this.world.setSpawn(save.octo.x, save.octo.z);
     else this.world.pickSpawn(this.daily ? mulberry32(dailySeed()) : mulberry32((Math.random() * 4294967296) >>> 0));
@@ -590,6 +592,7 @@ void main(){
     if (playing) this.updateJournal();
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) this.village?.update(dt, world, o);
+    if (playing && !this.places?.indoor) this.tickEvents(dt);
     if (playing && this.missions && !this.places?.indoor) {
       const band = world.bandAt(o.x, o.z);
       const ids = missionTick(this.missions, dt, {
@@ -632,8 +635,9 @@ void main(){
     this.updatePin();
     const hint = document.getElementById('talk-hint');
     if (hint) {
-      const npcNear = playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
-      const stall = !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
+      const quiet = !!(this.seaMoment || this.grottoMoment);
+      const npcNear = !quiet && playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
+      const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
       hint.hidden = !(npcNear || stall);
       if (stall) hint.textContent = 'E · Trade';
       else if (npcNear) hint.textContent = 'E · Talk';
@@ -869,6 +873,40 @@ void main(){
       if (!p.dead && p.group.visible && Math.hypot(p.x - o.x, p.z - o.z) < 22) J.seePred(p.kind);
     }
     for (const id of this.critters.kindsNear(o, 16)) J.seeCritter(id);
+  }
+
+  /** world events: show the one that fits, remember it, and hand out its small reward once */
+  tickEvents(dt) {
+    const ev = this.events, o = this.octopus;
+    if (!ev || !o) return;
+    ev.update(dt, this);
+    const id = ev.active;
+    if (!id) return;
+    this.noteEvent(id);
+    if (id === 'lowtide') {
+      const find = ev.collectPool(o.x, o.z);
+      if (find) this.rewardPool(find);
+    } else if (id === 'meteors' && ev.takeStar(o.x, o.z)) {
+      this.decor?.placeKeep('starpebble', ev.star?.userData?.x ?? o.x, ev.star?.userData?.z ?? o.z);
+    }
+  }
+  noteEvent(id) {
+    if (!this.eventLog) this.eventLog = { seen: [] };
+    if (this.eventLog.seen.includes(id)) return;
+    this.eventLog.seen.push(id);
+    this.journal?.seeHow('event:' + id);
+    if (id === 'bloom') {
+      const o = this.octopus;
+      this._bloomSips = (this._bloomSips || 0) + 1;
+      o.health = Math.min(CONFIG.octopus.maxHealth, (o.health || 0) + 4);
+      o.wetness = Math.min(1, (o.wetness || 0) + 0.08);
+    }
+  }
+  rewardPool(find) {
+    const id = find === 'shell' ? 'shellhalf' : find === 'rare' ? 'coral' : 'pebble';
+    this.inv?.add(id);
+    this.journal?.seeItem(id);
+    this._poolRewards = (this._poolRewards || 0) + 1;
   }
 
   // ------------------------------------------------------------------ biome octopuses, talk, missions
