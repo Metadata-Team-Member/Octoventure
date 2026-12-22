@@ -8,6 +8,8 @@ import { carveCamps } from '../src/world/npcCamps.js';
 import { planVillage } from '../src/world/villagePlan.js';
 import { grottoOf, starGeometry, fishGeometry } from '../src/systems/reef.js';
 import { BAND } from '../src/world/bands.js';
+import { Inventory } from '../src/systems/items.js';
+import { emptyMarket, trade, cleanMarket, MARKET_GOODS } from '../src/systems/market.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -37,6 +39,25 @@ ok(fish.attributes.position.count > FISH_BEFORE && fish.attributes.aWag, `softer
 const sn = star.attributes.normal;
 ok(!!sn && sn.count === star.attributes.position.count, 'sea star normals');
 ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.position.count, 'fish normals');
+
+{
+  const inv = new Inventory();
+  const stalls = emptyMarket();
+  const before = JSON.stringify(inv.toJSON());
+  ok(trade(inv, stalls, 'pearl_lantern') === false, 'trade without stock fails');
+  ok(JSON.stringify(inv.toJSON()) === before && stalls.owned.length === 0, 'a failed trade leaves the satchel alone');
+  inv.add('pebble', 2);
+  inv.add('shellhalf', 1);
+  ok(trade(inv, stalls, 'pearl_lantern') === true, 'trade with stock succeeds');
+  ok(inv.count('pebble') === 0 && inv.count('shellhalf') === 0 && stalls.owned.includes('pearl_lantern'), 'the cost is spent and the lantern is owned');
+  ok(trade(inv, stalls, 'pearl_lantern') === false && stalls.owned.length === 1, 'a unique good cannot be bought twice');
+  inv.add('kelp', 1);
+  inv.add('mussel', 1);
+  ok(trade(inv, stalls, 'bait_bundle') === true && inv.count('bait') === 2, 'a bait bundle can be bought and grants bait');
+  const dirty = cleanMarket({ owned: ['nope', 'kelp_ribbon', 'kelp_ribbon', 4], charm: 'cowrie_charm', polish: 'yes' });
+  ok(dirty.owned.length === 1 && dirty.owned[0] === 'kelp_ribbon' && dirty.charm === null && dirty.polish === false, 'cleanMarket drops unknown ids and a charm that was never owned');
+  ok(MARKET_GOODS.length === 10, 'the reef market has ten goods');
+}
 
 const chrome = process.env.CHROME_PATH || [
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
@@ -84,6 +105,62 @@ for (const role of ['homes', 'lanterns', 'plaza', 'arch', 'hall', 'stalls', 'sha
 const shot = resolve('docs/living-coast-village.png');
 await page.screenshot({ path: shot });
 ok(problems.length === 0, `no page errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
+
+const market = await page.evaluate(() => {
+  const G = window.__game;
+  const stall = G.game.village.plan.stalls[0];
+  G.teleport(stall.x + 0.4, stall.z);
+  G.give('pebble', 4);
+  G.give('shellhalf', 2);
+  G.advance(0.05);
+  const hint = document.getElementById('talk-hint').textContent;
+  G.pressKey('Space');
+  G.advance(0.25);
+  const camo = G.game.octopus.camoWanted;
+  const marketWhileCamo = G.game.marketOpen;
+  G.releaseKey('Space');
+  G.advance(0.05);
+  G.pressKey('KeyE');
+  G.advance(0.05);
+  const panel = document.getElementById('market');
+  const card = panel.querySelector('.mkt-card');
+  const style = getComputedStyle(card);
+  const names = [...panel.querySelectorAll('.mkt-row strong')].map((n) => n.textContent);
+  const close = panel.querySelector('[data-act="close"]').textContent;
+  panel.querySelector('[data-id="pearl_lantern"]').click();
+  const after = { pebble: G.inv.count('pebble'), shell: G.inv.count('shellhalf'), owned: G.game.stalls.owned.slice() };
+  panel.querySelector('[data-id="pearl_lantern"]').click();
+  const still = G.game.stalls.owned.length;
+  panel.querySelector('[data-act="close"]').click();
+  const camp = G.game.world.npcCamps.find((c) => c.id === 'sea');
+  G.teleport(camp.x, camp.z);
+  G.advance(0.1);
+  G.pressKey('KeyE');
+  G.advance(0.05);
+  return {
+    hint, camo, marketWhileCamo,
+    open: !panel.hidden === false ? false : true,
+    wasOpen: names.length > 0 && !style.display,
+    names, close,
+    bg: style.backgroundImage || '',
+    color: style.color,
+    after, still,
+    closed: panel.hidden,
+    talk: !document.getElementById('dialogue').hidden,
+    marketHidden: panel.hidden,
+  };
+});
+ok(market.hint.includes('Trade'), `near a stall the hint says trade (${market.hint})`);
+ok(market.camo === true && market.marketWhileCamo === false, 'Space camouflages beside a stall and does not open the market');
+ok(market.names.length === 10, `the market lists ${market.names.length} goods`);
+ok(/14,\s*60,\s*70/.test(market.bg) && /242,\s*251,\s*255/.test(market.color), 'the market card is dark teal with light text');
+ok(market.close === 'Close', 'the market closes with Close');
+ok(market.after.pebble === 2 && market.after.shell === 1 && market.after.owned.includes('pearl_lantern'), `trade spends pebble and shell (${market.after.pebble}, ${market.after.shell})`);
+ok(market.still === 1, 'trading the lantern again does not duplicate it');
+ok(market.closed === true, 'Close hides the market');
+ok(market.talk === true && market.marketHidden === true, 'E beside Nana Pearl opens dialogue, not the market');
+ok(problems.length === 0, `still no page errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
+
 await browser.close();
 
 if (failed) { console.error(`\n${failed} expansion check(s) FAILED`); process.exit(1); }

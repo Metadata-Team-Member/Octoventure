@@ -47,6 +47,8 @@ import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
+import { MarketPanel } from './ui/market.js';
+import { emptyMarket } from './systems/market.js';
 import { ROCK } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
@@ -122,6 +124,9 @@ export class Game {
     this.tideClock = new Clock(this.hud.el.clock);
     this.minimap = new MiniMap(this.hud.el.minimap, this);
     this.dialogue = new DialogueUI(this);
+    this.stalls = emptyMarket();
+    this.marketOpen = false;
+    this.marketUi = new MarketPanel(this);
     this.missions = emptyMissions();
     this.session = null;
     this.talking = false;
@@ -240,7 +245,7 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.village?.dispose(); this.village = null; this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
@@ -277,6 +282,8 @@ void main(){
     this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
     this.journal.reset();
     this.missions = emptyMissions();
+    this.stalls = emptyMarket();
+    this.marketOpen = false;
     this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;
     this.input.yaw = this.world.banded ? 0 : Math.random() * Math.PI * 2; this.input.pitch = CONFIG.camera.pitch; this.input.zoom = 0;   // banded: begin by the shell, looking north up the beach to the land
@@ -329,7 +336,7 @@ void main(){
     this.canvas.classList.toggle('locked', locked);
     if (!locked && this.dev?.fly) { this.dev.exitFly(); return; }   // Esc in a browser drops the lock first: that is the way out of fly mode
     if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); this.setPaused(false); return; }
-    if (this.talking) return;
+    if (this.talking || this.marketOpen) return;
     if (this.state === 'playing' && this.input.everLocked) this.setPaused(true);
   }
   /** N cycles all sound → effects only (music off) → muted. */
@@ -429,7 +436,7 @@ void main(){
   // ------------------------------------------------------------------ update
   update(dt) {
     const inp = this.input.read(dt);
-    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); this.setPaused(true); return; }
+    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
     const playing = this.state === 'playing';
@@ -442,15 +449,18 @@ void main(){
 
     if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
-    if (playing && !this.places?.indoor && !this.session && inp.talk) {
+    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && inp.talk) {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
+      else if (this.village?.stallNear(o.x, o.z, 3.2)) { this.openMarket(); justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
+    const marketing = !!(playing && this.marketOpen);
     this.talking = talking;
     if (world) { world.talking = talking; world.sunny = this.env?.kind === 'clear' || this.env?.kind === 'heatwave'; }
-    o.dialogueSafe = talking;
-    if (talking) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
+    o.dialogueSafe = talking || marketing;
+    o.polish = this.stalls?.polish ? 0.08 : 0;
+    if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     if (this.state === 'menu') { o.update(dt, control, world); }
@@ -478,7 +488,7 @@ void main(){
       if (!away) {
       this.env.updatePuddles(dt, o);
       // abilities: ink (water only) and the venom bite (last resort)
-      if (o.alive && !talking) {
+      if (o.alive && !talking && !marketing) {
         if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact()) this.tryNip();
         if (inp.shelter) this.abilities.quickShelter(); if (inp.boost) this.abilities.quickBoost(); if (inp.den) this.abilities.use('den');
       } else if (talking && !justOpened) {
@@ -610,7 +620,13 @@ void main(){
     this.npcs?.update(dt, o);
     this.updatePin();
     const hint = document.getElementById('talk-hint');
-    if (hint) hint.hidden = !(playing && !this.talking && this.npcs?.nearest(o.x, o.z, 3.8));
+    if (hint) {
+      const npcNear = playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
+      const stall = !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
+      hint.hidden = !(npcNear || stall);
+      if (stall) hint.textContent = 'E · Trade';
+      else if (npcNear) hint.textContent = 'E · Talk';
+    }
     this.music.update(dt, this);
     if (this.params.get('debug') === '1') {
       this.hud.setDebug(`fps ${this.fps.toFixed(0)}  state ${this.state}\npos ${o.x.toFixed(0)},${o.z.toFixed(0)}  h ${o.y.toFixed(1)}\nseed ${world.seed}  sea-dir ${(world.angle * 57.3).toFixed(0)}°  to-sea ${(-world.distToSea(o.x, o.z)).toFixed(0)}m\nterrain ${o.terrain}  water ${o.waterKind}\npredators ${this.predators.list.length}`);
@@ -895,6 +911,22 @@ void main(){
     if (this.npcs) { this.npcs.talking = null; this.npcs.ringOn = false; }
     this.dialogue?.hide();
     if (this.state === 'playing') this.input?.requestLock?.();
+  }
+  openMarket() {
+    if (this.marketOpen || this.session || this.state !== 'playing') return false;
+    this.marketOpen = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; this.octopus.polish = this.stalls?.polish ? 0.08 : 0; }
+    this.marketUi?.open();
+    this.input?.releaseLock?.();
+    return true;
+  }
+  closeMarket() {
+    if (!this.marketOpen) return false;
+    this.marketOpen = false;
+    this.marketUi?.close();
+    if (this.octopus) this.octopus.dialogueSafe = !!this.session;
+    if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
+    return true;
   }
   dialogueAct(action) {
     if (!this.session) return;

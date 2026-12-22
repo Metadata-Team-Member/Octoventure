@@ -122,6 +122,16 @@ const ICONS = {
   tab_missions: s(`<circle cx="12" cy="9" r="3.2" fill="#1E6BFF"/><path d="M8 20c.6-3 2.2-4.4 4-4.4s3.4 1.4 4 4.4" fill="none" stroke="#1a3244" stroke-width="1.4" stroke-linecap="round"/><path d="M17 6.2l.7 1.4 1.5.2-1.1 1 .3 1.5L17 9.6l-1.4.7.3-1.5-1.1-1 1.5-.2z" fill="#F4C95D"/>`),
   // ---- the little pieces of the interface
   rings: s(`<circle cx="12" cy="12" r="10" fill="#1a3244"/><circle cx="12" cy="12" r="8.2" fill="none" stroke="#4aa8ff" stroke-width="1.8"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#9fe4ff" stroke-width="1.5"/>`),
+  pearl_lantern: s(`<path d="M12 20v-3" stroke="#8d6648" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="11" r="5" fill="#fff6e4" stroke="#e7d3a8" stroke-width="1"/><circle cx="12" cy="11" r="2" fill="#fff"/>`),
+  wind_spinner: s(`<circle cx="12" cy="12" r="2" fill="#f3dcc9"/><path d="M12 12c2-6 6-6 6 0M12 12c-2 6-6 6-6 0M12 12c6 2 6 6 0 6M12 12c-6-2-6-6 0-6" fill="#7ec8e3" stroke="#1a6a78" stroke-width=".6"/>`),
+  coral_sprig: s(`<path d="M12 21V11M12 13 7 7M7 7V3M12 11l5-5M17 6V2" stroke="#ef6a78" stroke-width="2.2" stroke-linecap="round" fill="none"/>`),
+  mosaic_tile: s(`<circle cx="12" cy="12" r="8" fill="#1a6a78"/><path d="M12 5c2 3 2 5 0 7s-2 4 0 7" fill="none" stroke="#f3dcc9" stroke-width="1.4"/><circle cx="9" cy="10" r="1.2" fill="#ffe066"/><circle cx="15" cy="14" r="1.2" fill="#fff6e4"/>`),
+  cowrie_charm: s(`<path d="M8 16c0-6 2-10 4-10s4 4 4 10c0 2-1.5 4-4 4s-4-2-4-4z" fill="#f6efe4" stroke="#c9b49a" stroke-width="1"/><path d="M12 8v10" stroke="#e0cbb4" stroke-width="1"/>`),
+  kelp_ribbon: s(`<path d="M8 4c4 3-2 6 2 9s-2 6 2 8" fill="none" stroke="#6a9a3a" stroke-width="2.4" stroke-linecap="round"/><path d="M14 6c2 2 0 4 2 6" fill="none" stroke="#8fbf55" stroke-width="1.6" stroke-linecap="round"/>`),
+  pearl_circlet: s(`<circle cx="12" cy="13" r="6" fill="none" stroke="#f3dcc9" stroke-width="1.6"/><circle cx="12" cy="7" r="1.5" fill="#fff6e4"/><circle cx="17" cy="11" r="1.3" fill="#fff"/><circle cx="7" cy="11" r="1.3" fill="#fff"/>`),
+  bait_bundle: s(`<circle cx="9" cy="13" r="3.2" fill="#e7c98a"/><circle cx="15" cy="13" r="3.2" fill="#f0d7a0"/><circle cx="12" cy="9" r="2.4" fill="#fff6d0"/>`),
+  tonic_cup: s(`<path d="M8 6h8l-1 12H9z" fill="#d7c4f0" stroke="#7a58b0" stroke-width="1"/><path d="M8 6h8" stroke="#7a58b0" stroke-width="1.4" stroke-linecap="round"/>`),
+  shell_polish: s(`<path d="M5 16c0-5 3-9 7-9s7 4 7 9c0 2-2 3-7 3s-7-1-7-3z" fill="#f6b8ae"/><path d="M8 12c2-2 6-2 8 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/>`),
 
   arrow: s(`<path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`),
   plus: s(`<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),
