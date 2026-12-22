@@ -452,6 +452,10 @@ const tide = await page.evaluate(() => {
   G.setTime(0.04);
   g.env.apply();
   G.advance(1.25);
+  const early = !!g.dailyRequest.done;
+  G.advance(10);
+  const halfway = !!g.dailyRequest.done;
+  G.advance(12);
   const done = !!g.dailyRequest.done && g.dailyRequest.request === 'reef';
   const marks = (g.calendarState.days.find((d) => d.key === key)?.marks || []).join(',');
   g.openTalk('sea');
@@ -460,11 +464,19 @@ const tide = await page.evaluate(() => {
   const toast = document.getElementById('mission-toast');
   const banner = !!(toast && !toast.hidden);
   G.freezeTime(false);
-  return { before, after: MISSION_COUNT(g), text: text.includes("Today's tide favour"), stamps, done, marks, line, banner, who: text.includes('Nana Pearl') || text.includes('Salty Sam') };
+  return { early, halfway, before, after: MISSION_COUNT(g), text: text.includes("Today's tide favour"), stamps, done, marks, line, banner, who: text.includes('Nana Pearl') || text.includes('Salty Sam') };
   function MISSION_COUNT(game) { return Object.keys(game.missions?.states || {}).length; }
 });
 ok(tide.text && tide.who && tide.stamps >= 1 && !tide.banner, `the favour lives in the satchel, not a banner (${tide.stamps} stamps)`);
+ok(!tide.early && !tide.halfway, `a swim-by of the night reef is not a quiet minute (after 1 s: ${tide.early}, after 11 s: ${tide.halfway})`);
 ok(tide.done && tide.marks.includes('favour') && /night reef|tight crack/.test(tide.line) && tide.before === tide.after, `watching the night reef keeps the favour and does not add a mission (${tide.marks})`);
+
+const spawned = await page.evaluate(() => {
+  const g = window.__game.game, w = g.world;
+  const list = (g.nooks?.list || []).map((n) => ({ id: n.id, x: +n.x.toFixed(1), z: +n.z.toFixed(1), h: +w.heightAt(n.x, n.z).toFixed(2), dry: !w.isSea(n.x, n.z) && !w.isShallow(n.x, n.z) && !w.waterAt(n.x, n.z), vis: !!n.mesh.parent, d: +Math.hypot(n.x - w.shell.x, n.z - w.shell.z).toFixed(1) }));
+  return { ids: list.map((n) => n.id).sort().join(), allDry: list.every((n) => n.dry && n.h >= 0.4 && n.vis), list };
+});
+ok(spawned.ids === 'jetty,shell,sun' && spawned.allDry, `a fresh start really places the warm rock, shell bed and jetty on dry shore (${JSON.stringify(spawned.list)})`);
 
 const rest = await page.evaluate(() => {
   const G = window.__game, g = G.game, o = g.octopus, w = g.world;

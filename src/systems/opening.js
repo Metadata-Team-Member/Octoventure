@@ -10,15 +10,18 @@ export class OpeningBeat {
     this.t = 0;
     this.took = false;
     this.shellPos = { x: 0, y: 0, z: 0 };
-    const shellMat = new THREE.MeshBasicMaterial({ color: 0xf4e2b8 });
+    const shellMat = new THREE.MeshBasicMaterial({ color: 0xf4e2b8, transparent: true });
+    this.shellMat = shellMat;
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), shellMat);
+    this.fade = -1;   // >= 0 while the props are fading out after the beat
     this.shell.visible = false;
     this.shell.frustumCulled = false;
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xd8f7ff, transparent: true, opacity: 0.85, depthWrite: false });
     this.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), this.lampMat);
     this.lamp.visible = false;
     this.lamp.frustumCulled = false;
-    const fishMat = new THREE.MeshBasicMaterial({ color: 0x3aa0c8 });
+    const fishMat = new THREE.MeshBasicMaterial({ color: 0x3aa0c8, transparent: true });
+    this.fishMat = fishMat;
     this.fish = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 5), fishMat);
     this.fish.rotation.x = Math.PI / 2;
     this.fish.visible = false;
@@ -40,6 +43,8 @@ export class OpeningBeat {
     this.on = false;
     this.t = 0;
     this.took = false;
+    this.fade = -1;
+    this.setFade(1);
     this.shell.visible = false;
     this.lamp.visible = false;
     this.fish.visible = false;
@@ -64,9 +69,24 @@ export class OpeningBeat {
     this.on = true;
     this.t = 0;
     this.took = false;
+    this.fade = -1;
+    this.setFade(1);
     if (game.feelState) game.feelState.intro = true;
     game.audio?.kelpChime?.();
     return true;
+  }
+
+  /** the beat ends: start fading the shell, lamp and fish out */
+  end() {
+    if (!this.on) return;
+    this.on = false;
+    this.fade = 0;
+  }
+
+  setFade(k) {
+    if (this.shellMat) { this.shellMat.opacity = k; this.shellMat.depthWrite = k >= 1; }
+    if (this.fishMat) { this.fishMat.opacity = k; this.fishMat.depthWrite = k >= 1; }
+    if (this.lampMat && k < 1) this.lampMat.opacity = Math.min(this.lampMat.opacity, k);
   }
 
   get glintCount() { return this.glints.filter((g) => g.visible).length; }
@@ -108,8 +128,20 @@ export class OpeningBeat {
         game.audio?.scoopChain?.(game.runTime);
         game.levels?.did('gather');
         game.journal?.seeItem('shellhalf');
+        this.end();   // taken: the lamp and fish bow out too
       }
-      if (this.t > 8) this.on = false;
+      if (this.t > 8) this.end();
+    } else if (this.fade >= 0) {
+      // the beat is over: fade the props away so no dead, un-pickupable shell lingers
+      this.fade += dt;
+      const k = game.reduced ? 0 : Math.max(0, 1 - this.fade / 1.2);
+      this.setFade(k);
+      if (k <= 0) {
+        this.fade = -1;
+        this.shell.visible = false;
+        this.lamp.visible = false;
+        this.fish.visible = false;
+      }
     }
     // Explore cells are 100 m, so a glint 9–25 m ahead is the cell the player
     // is already standing in. Hide a glint only once the octopus reaches it.

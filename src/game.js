@@ -358,6 +358,7 @@ void main(){
     this.clinkWhy = '';
     this.placeTightGap();
     this._shells0 = this.progress?.shells || 0;
+    this._cowries0 = this.progress?.cowries || 0;
     this._reefT = 0;
     this._seenN = this.journal?.seen?.size || 0;
     this.stampN = 0;
@@ -812,6 +813,7 @@ void main(){
       const f = favourFor(key);
       this.dailyRequest = { lastKey: key, request: f.id, done: false };
       this._shells0 = this.progress?.shells || 0;
+      this._cowries0 = this.progress?.cowries || 0;
       this._reefT = 0;
     }
     this.calendarState = stampDay(this.calendarState, key, 'visit');
@@ -819,10 +821,10 @@ void main(){
     if (!d || d.done || !this.octopus?.alive) return;
     const o = this.octopus, w = this.world;
     if (!w) return;
-    if (d.request === 'cowrie' && (this.progress?.shells || 0) > (this._shells0 || 0)) this.finishFavour();
+    if (d.request === 'cowrie' && (this.progress?.cowries || 0) > (this._cowries0 || 0)) this.finishFavour();   // a cowrie, not just any shell
     else if (d.request === 'reef' && w.night > 0.55 && w.isSea(o.x, o.z)) {
       this._reefT = (this._reefT || 0) + dt;
-      if (this._reefT >= 1) this.finishFavour();
+      if (this._reefT >= 20) this.finishFavour();   // a real quiet minute, not a swim-by
     } else if (d.request === 'tide' && w.bandAt(o.x, o.z) === 1 && (this.env?.tide ?? 0) < -0.2) this.finishFavour();
   }
   finishFavour() {
@@ -840,7 +842,12 @@ void main(){
     const noticed = this.verbsState?.squeeze
       ? 'I saw you slip a tight crack. Clever arms. '
       : (this.eventLog?.seen?.length ? 'The world put on a show, and you were there. ' : '');
-    return noticed + (this.dailyRequest.done ? f.thanks : f.ask);
+    const trophies = (this.missions?.trophies || []).length > 0;
+    const charm = !!this.stalls?.charm;
+    const kept = trophies && charm ? 'That charm suits you, and your den trophies say you have been busy. '
+      : trophies ? 'I hear your den has trophies now. Lovely to see. '
+      : charm ? 'That charm suits you. ' : '';
+    return noticed + kept + (this.dailyRequest.done ? f.thanks : f.ask);
   }
   favourView() {
     const key = this.dailyRequest?.lastKey || todayKey();

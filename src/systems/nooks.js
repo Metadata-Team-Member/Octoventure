@@ -25,16 +25,42 @@ export class Nooks {
   seed(world) {
     const s = world?.shell;
     if (!s) return;
-    const spots = [
-      ['sun', s.x + 22, s.z + 14],
-      ['shell', s.x - 16, s.z + 20],
-      ['jetty', s.x + 8, s.z + 30],
-    ];
-    for (const [id, x, z] of spots) {
-      if (world.isSea(x, z) || world.isShallow(x, z)) continue;
-      if (world.isRoad(x, z, 2) || world.heightAt(x, z) < 0.4) continue;
-      this.place(id, x, z);
+    // The big shell sits in the shallows, so fixed offsets from it land in the sea.
+    // Search the dry shore instead: walk inland (away from the sea) and along the beach.
+    const dir = world.dir || { x: 0, z: 1 };
+    const perp = world.perp || { x: 1, z: 0 };
+    const dry = (x, z) => {
+      if (world.isSea(x, z) || world.isShallow(x, z) || world.waterAt?.(x, z)) return false;
+      if (world.isRoad(x, z, 2) || world.heightAt(x, z) < 0.75) return false;   // above the highest tide (sea level moves by up to 0.5)
+      if (world._blocked?.(x, z, 0.9)) return false;
+      return true;
+    };
+    const cands = [];
+    for (let inland = 8; inland <= 120; inland += 2) {
+      for (let lat = -80; lat <= 80; lat += 2) {
+        const x = s.x - dir.x * inland + perp.x * lat, z = s.z - dir.z * inland + perp.z * lat;
+        if (dry(x, z)) cands.push({ x, z, inland, lat, d: Math.hypot(inland, lat) });
+      }
     }
+    if (!cands.length) return;
+    // warm rock: the dry spot nearest the shell; shell bed: a little further along the beach to one side;
+    // jetty: further along to the other side. Each keeps a gap from the ones already placed.
+    const byNear = cands.slice().sort((a, b) => a.d - b.d);
+    const picks = [];
+    const apart = (c) => picks.every((p) => Math.hypot(p.x - c.x, p.z - c.z) >= 7);
+    const first = byNear[0];
+    picks.push(first);
+    const side = (sign) => {
+      const want = sign * 14;
+      const score = (c) => Math.abs((c.lat - first.lat) - want) + Math.abs(c.inland - first.inland) * 0.6;
+      const pool = cands.filter(apart).sort((a, b) => score(a) - score(b));
+      const c = pool[0] || cands.filter((q) => !picks.includes(q)).sort((a, b) => a.d - b.d)[0];
+      if (c) picks.push(c);
+    };
+    side(-1);
+    side(1);
+    const ids = ['sun', 'shell', 'jetty'];
+    picks.forEach((c, i) => this.place(ids[i], c.x, c.z));
   }
 
   place(id, x, z) {

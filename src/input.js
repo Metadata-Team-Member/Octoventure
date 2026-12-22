@@ -8,6 +8,14 @@ export class Input {
     this.keys = new Set();
     this.pressed = new Set();         // keys / buttons pressed since the last read() (edge triggers: ink, bite, pause ...)
     this.heldButtons = new Set();     // mouse buttons held down (both together: squeeze)
+    // A single click / shoulder press waits a short moment before it bites or shelters, so the
+    // second half of a squeeze chord (both clicks, LB+RB) can cancel it instead of firing it first.
+    this.chordWait = 0.14;
+    this.pendMouse = { Mouse0: null, Mouse2: null };   // seconds waited since the press, or null
+    this.mouseChord = false;                            // both buttons met: neither one acts until both are released
+    this.pendPad = { lb: null, rb: null };
+    this.padChord = false;
+    this.touchSqueeze = false;
     this.pad = new GamepadInput();
     this.yaw = Math.random() * Math.PI * 2; this.pitch = 0.42; this.zoom = 0;
     this.touchMove = { x: 0, y: 0 }; this.touchCamo = false; this.touchSprint = false; this._talkEdge = false;
@@ -31,12 +39,15 @@ export class Input {
       if (this.onKey) this.onKey(e);
     });
     on(window, 'keyup', (e) => this.keys.delete(e.code));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'blur', () => { this.keys.clear(); this.heldButtons.clear(); this.pendMouse.Mouse0 = this.pendMouse.Mouse2 = null; });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     // t250u: left click = beak bite (only while the mouse is captured: an uncaptured click just captures it), right click = venomous bite
     on(canvas, 'mousedown', (e) => {
-      if (e.button === 2) { this.pressed.add('Mouse2'); this.heldButtons.add('Mouse2'); }
-      else if (e.button === 0 && this.isLocked) { this.pressed.add('Mouse0'); this.heldButtons.add('Mouse0'); }
+      if (e.button === 2) { this.pendMouse.Mouse2 = 0; this.heldButtons.add('Mouse2'); }
+      else if (e.button === 0) {
+        this.heldButtons.add('Mouse0');                                   // held even without pointer lock, so click-and-drag can squeeze
+        if (this.isLocked) this.pendMouse.Mouse0 = 0;                     // an uncaptured click only captures the mouse
+      }
     });
     on(document, 'contextmenu', (e) => { if (this.isLocked || e.target === canvas) e.preventDefault(); });
     on(document, 'pointerlockchange', () => {
@@ -61,6 +72,11 @@ export class Input {
       this.dragging = false;
       if (e.button === 2) this.heldButtons.delete('Mouse2');
       else if (e.button === 0 || e.button == null) this.heldButtons.delete('Mouse0');
+      // letting go of one half of a both-click squeeze can report no button at all, so trust the buttons still down
+      if (typeof e.buttons === 'number') {
+        if (!(e.buttons & 1)) this.heldButtons.delete('Mouse0');
+        if (!(e.buttons & 2)) this.heldButtons.delete('Mouse2');
+      }
     });
     on(canvas, 'wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom + e.deltaY * 0.01, -4, 9); }, { passive: false });
     this.setupTouch(canvas, on);
@@ -109,6 +125,12 @@ export class Input {
     }, { passive: true });
     on(window, 'touchend', (e) => { for (const t of e.changedTouches) { if (t.identifier === sid) { sid = null; this.touchMove.x = this.touchMove.y = 0; knob.style.transform = ''; } if (look && t.identifier === look.id) look = null; } });
     on(canvas, 'touchstart', (e) => { const t = e.changedTouches[0]; look = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: true });
+    const squeezeBtn = document.getElementById('btn-squeeze');
+    if (squeezeBtn) {
+      on(squeezeBtn, 'touchstart', (e) => { this.touchSqueeze = true; e.preventDefault(); }, { passive: false });
+      on(squeezeBtn, 'touchend', () => { this.touchSqueeze = false; });
+      on(squeezeBtn, 'touchcancel', () => { this.touchSqueeze = false; });
+    }
     const hold = (el, key) => { on(el, 'touchstart', (e) => { this[key] = true; e.preventDefault(); }, { passive: false }); on(el, 'touchend', () => { this[key] = false; }); };
     hold(camo, 'touchCamo'); hold(sprint, 'touchSprint');
     if (talk) on(talk, 'touchstart', (e) => { this._talkEdge = true; e.preventDefault(); }, { passive: false });
@@ -129,15 +151,42 @@ export class Input {
     this._talkEdge = false;
     let climb = k.has('KeyR');
     const pr = this.pressed;
-    let ink = pr.has('KeyF') || pr.has('KeyQ'), bite = pr.has('KeyB') || pr.has('Mouse2'), nip = pr.has('Mouse0') || pr.has('KeyX'), pause = false;
+    let ink = pr.has('KeyF') || pr.has('KeyQ'), pause = false;
     let shelter = pr.has('KeyG'), boost = pr.has('KeyH'), den = pr.has('KeyV'), satchel = false;
-    let squeeze = this.heldButtons.has('Mouse0') && this.heldButtons.has('Mouse2');
+    const m0 = this.heldButtons.has('Mouse0'), m2 = this.heldButtons.has('Mouse2');
+    const pm = this.pendMouse, step = Math.max(0, dt || 0);
+    if (m0 && m2) { this.mouseChord = true; pm.Mouse0 = pm.Mouse2 = null; }
+    // released before the wait ran out (a quick click): it still acts, unless it was part of a squeeze
+    let tapNip = false, tapBite = false;
+    if (!m0) { if (pm.Mouse0 != null && !this.mouseChord) tapNip = true; pm.Mouse0 = null; }
+    if (!m2) { if (pm.Mouse2 != null && !this.mouseChord) tapBite = true; pm.Mouse2 = null; }
+    if (!m0 && !m2) this.mouseChord = false;
+    let nip = pr.has('KeyX') || tapNip, bite = pr.has('KeyB') || tapBite;
+    if (!this.mouseChord) {
+      for (const [btn, held] of [['Mouse0', m0], ['Mouse2', m2]]) {
+        if (pm[btn] == null || !held) continue;
+        pm[btn] += step;
+        if (pm[btn] >= this.chordWait) { if (btn === 'Mouse0') nip = true; else bite = true; pm[btn] = null; }
+      }
+    }
+    let squeeze = (m0 && m2) || k.has('KeyZ') || this.touchSqueeze;   // Z, both clicks, the touch Squeeze button
     // gamepad: left stick moves, right stick looks, LT sprint, RT venomous bite, A camo, B ink, X beak bite, Y climb, Start pause
     const gp = this.pad.poll(dt);
     if (gp) {
       f += gp.f; r += gp.r; sprint = sprint || gp.sprint; camo = camo || gp.camo; climb = climb || gp.climb;
       ink = ink || gp.ink; bite = bite || gp.bite; nip = nip || gp.nip; pause = gp.pause;
-      shelter = shelter || gp.shelter; boost = boost || gp.boost; satchel = gp.back; talk = talk || !!gp.talk;   // right stick click (R3): A stays camouflage
+      satchel = gp.back; talk = talk || !!gp.talk;   // right stick click (R3): A stays camouflage
+      const pp = this.pendPad;
+      if (gp.lb && gp.rb) { this.padChord = true; pp.lb = pp.rb = null; }
+      if (gp.shelter && !gp.rb && !this.padChord) pp.lb = 0;
+      if (gp.boost && !gp.lb && !this.padChord) pp.rb = 0;
+      if (!gp.lb) { if (pp.lb != null && !this.padChord) shelter = true; pp.lb = null; }   // a quick tap still shelters
+      if (!gp.rb) { if (pp.rb != null && !this.padChord) boost = true; pp.rb = null; }
+      if (!gp.lb && !gp.rb) this.padChord = false;
+      if (!this.padChord) {
+        if (pp.lb != null) { pp.lb += step; if (pp.lb >= this.chordWait) { shelter = true; pp.lb = null; } }
+        if (pp.rb != null) { pp.rb += step; if (pp.rb >= this.chordWait) { boost = true; pp.rb = null; } }
+      }
       squeeze = squeeze || !!(gp.lb && gp.rb);
       if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }

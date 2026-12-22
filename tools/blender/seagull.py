@@ -36,6 +36,8 @@ from __future__ import annotations
 import json
 import math
 import shutil
+import os
+import sys
 import struct
 import subprocess
 from pathlib import Path
@@ -47,7 +49,8 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[2]
 GLB_PATH = ROOT / "src" / "assets" / "models" / "seagull.glb"
 PREVIEW_REPO = ROOT / "tools" / "blender" / "seagull-preview.png"
-PREVIEW_WORKSPACE = Path("/workspace/octoventure-seagull-preview.png")
+# an optional second copy of the preview sheet: pass a path on the command line or set SEAGULL_PREVIEW
+PREVIEW_EXTRA = os.environ.get("SEAGULL_PREVIEW") or next((a for a in sys.argv[sys.argv.index("--") + 1:] if a.lower().endswith(".png")), None) if "--" in sys.argv else os.environ.get("SEAGULL_PREVIEW")
 
 WHITE = (1.0, 1.0, 0.99, 1.0)
 SILVER = (0xB9 / 255, 0xC3 / 255, 0xCC / 255, 1.0)
@@ -726,8 +729,8 @@ def render_preview(arm):
         "[out.paste(Image.open('/tmp/gull-%s.png' % n).convert('RGB'),((i%4)*W,(i//4)*H)) for i,(n,l) in enumerate(names)]; "
         "d=ImageDraw.Draw(out); "
         "[d.text(((i%4)*W+16,(i//4)*H+14), l, fill=(90,70,50)) for i,(n,l) in enumerate(names)]; "
-        "out.save(%r); out.save(%r)"
-    ) % (str(PREVIEW_REPO), str(PREVIEW_WORKSPACE))
+        "out.save(%r)" + ("; out.save(%r)" if PREVIEW_EXTRA else "")
+    ) % ((str(PREVIEW_REPO), PREVIEW_EXTRA) if PREVIEW_EXTRA else (str(PREVIEW_REPO),))
     subprocess.check_call(["/usr/bin/python3", "-c", script])
     print("preview sheet:", PREVIEW_REPO)
 

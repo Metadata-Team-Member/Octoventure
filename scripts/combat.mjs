@@ -90,9 +90,10 @@ const run = (body, arg) => E(new Function('arg', setup + body), arg);
 {
   const r = await run(`
     const c = g.renderer.domElement; g.input._mock = true;
-    o.nipCool = 0; c.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); g.advance(0.02); const left = o.nipT > 0 && o.nipCool > 0;
+    o.nipCool = 0; c.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); g.advance(0.25); const left = o.nipT > 0 && o.nipCool > 0;
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true })); g.advance(0.02);   // let go: both clicks together would be a squeeze
     const p = G.spawnPredator('cat', 1.6, 0); g.advance(0.02); o.biteCool = 0;
-    c.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); g.advance(0.02); const right = o.biteCool > 5;
+    c.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true })); g.advance(0.25); const right = o.biteCool > 5;
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); c.dispatchEvent(ev);
     g.input._mock = null;
     return { left, right, menu: ev.defaultPrevented };`);

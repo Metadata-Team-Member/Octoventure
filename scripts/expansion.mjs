@@ -386,8 +386,13 @@ const esc = await page.evaluate(() => {
   return { on: !!g.photo?.on, paused: g.paused, rt: g.runTime };
 });
 ok(esc.on === false && esc.paused === false, 'Esc leaves photo mode without pausing');
-await new Promise((r) => setTimeout(r, 400));
-const moving = await page.evaluate((rt) => window.__game.game.runTime > rt + 0.05, esc.rt);
+// each frame advances game time by at most 0.05 s, so on a slow runner one frame inside a fixed
+// wait can look frozen. Poll for up to 3 s until game time has clearly moved on.
+let moving = false;
+for (let i = 0; i < 30 && !moving; i++) {
+  await new Promise((r) => setTimeout(r, 100));
+  moving = await page.evaluate((rt) => window.__game.game.runTime > rt + 0.06, esc.rt);
+}
 ok(moving, 'the world moves again after photo mode');
 
 const guide = await page.evaluate(() => {

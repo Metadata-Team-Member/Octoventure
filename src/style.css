@@ -26,6 +26,7 @@ button.link { display: block; margin: 14px auto 0; background: none; border: 0; 
 #btn-camo { bottom: 36px; }
 #btn-sprint { bottom: 134px; background: rgba(255,150,60,0.55); }
 #btn-talk { bottom: 232px; background: rgba(30,107,255,0.7); }
+#btn-squeeze { bottom: 330px; width: 84px; height: 64px; border-radius: 32px; font-size: 12px; background: rgba(14,60,70,0.88); }
 #btn-photo { top: 16px; right: 16px; bottom: auto; width: 52px; height: 52px; font-size: 11px; letter-spacing: 0.04em; background: rgba(14,60,70,0.88); }
 @media (max-width: 720px) { .card { padding: 18px; } .card h1 { font-size: 24px; } }
 

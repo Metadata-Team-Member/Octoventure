@@ -183,7 +183,7 @@ export class Collectibles {
           const ddx = sh.x - o.x, ddz = sh.z - o.z;
           if (ddx * ddx + ddz * ddz < (1.5 * (o.sz ?? 1) + 0.35) ** 2 && Math.abs(sh.y - o.y) < 3.5) {
             sh.got = true; sh.fade = 1;
-            this.progress.addShell(runTime);
+            this.progress.addShell(runTime, sh.k);
             o.armor = this.progress.armor;
             o.scoopToward?.(sh.x, sh.y, sh.z);
           }
