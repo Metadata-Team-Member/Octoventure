@@ -8,7 +8,10 @@
 //  original matrix is restored. Touch tests use a coarse grid and only look at the 3x3 cells around the octopus.
 // =====================================================================
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { toonMat } from '../world/toon.js';
+import { beeTemplate } from '../world/beeModel.js';
+import { butterflyTemplate } from '../world/butterflyModel.js';
 import { flowerPieces, FLOWER } from '../world/geoLib.js';
 import { dotTexture } from '../world/worldView.js';
 import { applyFade } from '../world/fade.js';
@@ -68,6 +71,18 @@ export class Flowers {
   }
 
   _makeBee() {
+    const tpl = beeTemplate();
+    if (tpl) {
+      const root = new THREE.Group(); root.visible = false;
+      const model = SkeletonUtils.clone(tpl.scene);
+      this._beeMat ??= toonMat({ vertexColors: true, roughness: 0.72 });
+      model.traverse((o) => { if (o.isSkinnedMesh) { o.material = this._beeMat; o.frustumCulled = false; } });
+      root.add(model); this.scene.add(root);
+      const mixer = new THREE.AnimationMixer(model);
+      const clip = tpl.clipsByName?.fly || tpl.clips?.[0];
+      if (clip) { const a = mixer.clipAction(clip); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); }
+      return { root, wl: null, wr: null, mixer, isGlb: true, on: false, buzz: false, t: 0, flower: null, ph: Math.random() * 6 };
+    }
     const mat = new THREE.MeshBasicMaterial({ color: 0xe9eef4, side: THREE.DoubleSide });
     const bodyMat = new THREE.MeshBasicMaterial({ color: 0xe6b422 });
     const root = new THREE.Group(); root.visible = false; root.scale.setScalar(0.07);
@@ -90,6 +105,23 @@ export class Flowers {
     return { root, body, hinges, mat, busy: false };
   }
   _makeCritter() {
+    const bTpl = beeTemplate(), fTpl = butterflyTemplate();
+    if (bTpl && fTpl) {
+      const root = new THREE.Group(); root.visible = false;
+      this._beeMat ??= toonMat({ vertexColors: true, roughness: 0.72 });
+      const mk = (tpl) => {
+        const m = SkeletonUtils.clone(tpl.scene);
+        m.traverse((o) => { if (o.isSkinnedMesh) { o.material = this._beeMat; o.frustumCulled = false; } });
+        const mixer = new THREE.AnimationMixer(m);
+        const clip = tpl.clipsByName?.fly || tpl.clips?.[0];
+        if (clip) { const a = mixer.clipAction(clip); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); }
+        return { m, mixer };
+      };
+      const bm = mk(bTpl), fm = mk(fTpl);
+      bm.m.visible = false; fm.m.visible = false;
+      root.add(bm.m, fm.m); this.scene.add(root);
+      return { root, isGlb: true, beeM: bm.m, beeMix: bm.mixer, bflyM: fm.m, bflyMix: fm.mixer, on: false, t: 0 };
+    }
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     const bodyMat = new THREE.MeshBasicMaterial({ color: 0x2b2420 });
     const root = new THREE.Group(); root.visible = false;
@@ -217,7 +249,8 @@ export class Flowers {
     c.on = true; c.t = 0; c.bee = bee; c.root.visible = true;
     c.x = x; c.y = y + 0.05; c.z = z; c.h = this.rand() * 6.283; c.turn = (this.rand() - 0.5) * 2.2; c.ph = this.rand() * 6;
     c.sp = bee ? 1.6 : 0.9; c.life = bee ? 6 : 8;
-    if (bee) { c.mat.color.setHex(0xe9eef4); c.bodyMat.color.setHex(0xe6b422); c.root.scale.setScalar(0.07); c.wl.scale.set(1.1, 1, 0.8); c.wr.scale.set(-1.1, 1, 0.8); }
+    if (c.isGlb) { c.beeM.visible = bee; c.bflyM.visible = !bee; c.root.scale.setScalar(1); }
+    else if (bee) { c.mat.color.setHex(0xe9eef4); c.bodyMat.color.setHex(0xe6b422); c.root.scale.setScalar(0.07); c.wl.scale.set(1.1, 1, 0.8); c.wr.scale.set(-1.1, 1, 0.8); }
     else { c.mat.color.setHex([0xf3c552, 0xe8f0ff, 0xff9f7a, 0xc9a7ff][Math.floor(this.rand() * 4)] || color); c.bodyMat.color.setHex(0x2b2420); c.root.scale.setScalar(0.1); c.wl.scale.set(1.6, 1, 1.4); c.wr.scale.set(-1.6, 1, 1.4); }
     return c;
   }
@@ -228,10 +261,15 @@ export class Flowers {
       c.h += (c.turn + Math.sin(c.t * 1.7 + c.ph) * 1.4) * dt;
       c.x += Math.sin(c.h) * c.sp * dt; c.z += Math.cos(c.h) * c.sp * dt;
       c.y += (c.t < 2.5 ? 0.35 : 0.05) * dt + Math.sin(c.t * (c.bee ? 9 : 4) + c.ph) * 0.004;
-      c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.h + Math.PI;
-      const k = Math.sin(c.t * (c.bee ? 70 : 24)) * (c.bee ? 0.6 : 0.95);
-      c.wl.rotation.z = k; c.wr.rotation.z = -k;
-      const fade = Math.min(1, (c.life - c.t) / 1.2); const base = c.bee ? 0.07 : 0.1; c.root.scale.setScalar(base * fade);
+      c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.isGlb ? c.h : c.h + Math.PI;
+      if (c.isGlb) {
+        (c.bee ? c.beeMix : c.bflyMix).update(dt);
+        const fade = Math.min(1, (c.life - c.t) / 1.2); c.root.scale.setScalar(fade);
+      } else {
+        const k = Math.sin(c.t * (c.bee ? 70 : 24)) * (c.bee ? 0.6 : 0.95);
+        c.wl.rotation.z = k; c.wr.rotation.z = -k;
+        const fade = Math.min(1, (c.life - c.t) / 1.2); const base = c.bee ? 0.07 : 0.1; c.root.scale.setScalar(base * fade);
+      }
     }
   }
 
@@ -244,8 +282,8 @@ export class Flowers {
         const a = b.ph + b.t * 8;
         b.root.visible = true;
         b.root.position.set(o.x + Math.cos(a) * 0.55, o.y + 0.35, o.z + Math.sin(a) * 0.55);
-        const k = Math.sin(b.t * 70) * 0.6;
-        b.wl.rotation.z = k; b.wr.rotation.z = -k;
+        if (b.isGlb) { b.root.rotation.y = -a; b.mixer.update(dt * 1.6); }
+        else { const k = Math.sin(b.t * 70) * 0.6; b.wl.rotation.z = k; b.wr.rotation.z = -k; }
         if (b.t > 2.6) { b.buzz = false; b.root.visible = false; }
         continue;
       }
@@ -258,8 +296,8 @@ export class Flowers {
       if (!b.flower) { b.root.visible = false; continue; }
       b.root.visible = true;
       b.root.position.set(b.flower.x, (b.flower.y ?? o.y) + 0.5, b.flower.z);
-      const k = Math.sin(this.t * 40 + b.ph) * 0.35;
-      b.wl.rotation.z = k; b.wr.rotation.z = -k;
+      if (b.isGlb) { b.root.rotation.y = this.t * 0.8 + b.ph; b.mixer.update(dt); }
+      else { const k = Math.sin(this.t * 40 + b.ph) * 0.35; b.wl.rotation.z = k; b.wr.rotation.z = -k; }
     }
   }
 
@@ -303,8 +341,9 @@ export class Flowers {
   dispose() {
     for (const r of this.live) this._finish(r);
     for (const s of this.pool) { this.scene.remove(s.root); s.mat.dispose(); }
-    for (const c of this.critters) { this.scene.remove(c.root); c.mat.dispose(); c.bodyMat.dispose(); }
+    for (const c of this.critters) { this.scene.remove(c.root); c.mat?.dispose(); c.bodyMat?.dispose(); }
     for (const b of this.bees) this.scene.remove(b.root);
+    this._beeMat?.dispose();
     this.scene.remove(this.sPts); this.sPts.geometry.dispose(); this.sMat.dispose();
     this.scene.remove(this.glint); this.glint.geometry.dispose(); this.glintMat.dispose();
     this.scene.remove(this.puffPts); this.puffPts.geometry.dispose(); this.puffMat.dispose();

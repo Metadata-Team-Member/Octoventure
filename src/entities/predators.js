@@ -16,6 +16,7 @@ import { inkDeter } from '../systems/ink.js';
 import { planLife, AGGRO } from '../world/bands.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { seagullTemplate } from '../world/seagullModel.js';
+import { dogTemplate } from '../world/dogModel.js';
 
 let RND = Math.random;
 const _up = new THREE.Vector3(0, 1, 0), _sv = new THREE.Vector3(), _sn = { x: 0, y: 1, z: 0 };
@@ -416,7 +417,7 @@ let GULL_MAT = null;
  * Soft-toon silver gull from seagull.glb. parts.g holds the skinned model; legs / head / wings stay empty so the
  * procedural per-part posing in sync() is skipped and the animation clips drive the bird instead (animateGull).
  */
-function buildGullModel(tpl) {
+function buildGullModel(tpl, kind = 'gull') {
   const g = new THREE.Group();
   const model = SkeletonUtils.clone(tpl.scene);
   g.add(model);
@@ -436,7 +437,8 @@ function buildGullModel(tpl) {
     a.setLoop(THREE.LoopRepeat, Infinity);
     actions[clip.name] = a;
   }
-  return { g, legs: [], head: null, wings: [], rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
+  const head = kind === 'dog' ? (model.getObjectByName('head') || null) : null;
+  return { g, legs: [], head, wings: [], rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
 }
 
 /** Pick the gull clip from what the bird is doing: folded idle / walking on the shore, wingbeats in the air, swept wings on a dive. */
@@ -452,10 +454,17 @@ function gullClipFor(p) {
   return p.speed > 0.35 ? 'walk' : 'idle';
 }
 
-function animateGull(p, dt) {
+function dogClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.5) return 'run';
+  if (p.state === 'search' || p.trackPt) return 'sniff';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function animateRig(p, dt) {
   const rig = p.parts.rig;
   if (!rig) return;
-  const want = gullClipFor(p);
+  const want = p.kind === 'dog' ? dogClipFor(p) : gullClipFor(p);
   const next = rig.actions[want] || rig.actions.idle;
   if (next && rig.current !== want) {
     if (!rig.current) {
@@ -467,7 +476,7 @@ function animateGull(p, dt) {
     }
     rig.current = want;
   }
-  if (next && want === 'walk') next.timeScale = 0.7 + 0.6 * Math.min(1.2, p.speed / 2.4);
+  if (next && (want === 'walk' || want === 'run')) next.timeScale = 0.75 + 0.55 * Math.min(1.3, p.speed / (want === 'run' ? 8.5 : 2.4));
   else if (next) next.timeScale = 1;
   rig.mixer.update(p.dead ? 0 : dt);
 }
@@ -476,8 +485,8 @@ function animateGull(p, dt) {
 export class Predator {
   constructor(kind, x, z, world, scene) {
     this.kind = kind; this.spec = SPECIES[kind]; this.world = world;
-    const gullTpl = kind === 'gull' ? seagullTemplate() : null;
-    const m = gullTpl ? buildGullModel(gullTpl) : bake(this.spec.build());
+    const rigTpl = kind === 'gull' ? seagullTemplate() : kind === 'dog' ? dogTemplate() : null;
+    const m = rigTpl ? buildGullModel(rigTpl, kind) : bake(this.spec.build());
     this.parts = m;
     this.group = new THREE.Group(); this.group.add(m.g);
     m.g.traverse((o) => { if (o.isMesh) o.castShadow = CONFIG.graphics.shadows; });
@@ -1173,7 +1182,7 @@ export class Predator {
   }
 
   sync(dt = 0) {
-    if (this.parts.rig) animateGull(this, dt || 0.016);
+    if (this.parts.rig) animateRig(this, dt || 0.016);
     this.updateShadow();
     const s = this.spec, p = this.parts, t = this.phase;
     this.group.position.set(this.x, this.y + (this.lift || 0), this.z);

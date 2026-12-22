@@ -5,6 +5,14 @@ import { loadSave } from './systems/save.js';
 import { ensureNpcModels } from './entities/npcs.js';
 import { installSeagullFromUrl } from './world/seagullModel.js';
 import seagullUrl from './assets/models/seagull.glb?url';
+import { installDogFromUrl } from './world/dogModel.js';
+import dogUrl from './assets/models/dog.glb?url';
+import { installBeeFromUrl } from './world/beeModel.js';
+import beeUrl from './assets/models/bee.glb?url';
+import { installButterflyFromUrl } from './world/butterflyModel.js';
+import butterflyUrl from './assets/models/butterfly.glb?url';
+import { installBabyOctopusFromUrl } from './world/babyOctopusModel.js';
+import babyOctopusUrl from './assets/models/baby_octopus.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -17,6 +25,10 @@ installDebugHooks(game);
 async function boot() {
   try { await ensureNpcModels(); } catch { /* camps still exist; elders simply do not appear */ }
   try { await installSeagullFromUrl(seagullUrl); } catch { /* the gulls keep the procedural model */ }
+  try { await installDogFromUrl(dogUrl); } catch { /* dogs keep the procedural model */ }
+  try { await installBeeFromUrl(beeUrl); } catch { /* bees keep the procedural model */ }
+  try { await installButterflyFromUrl(butterflyUrl); } catch { /* butterflies keep the procedural model */ }
+  try { await installBabyOctopusFromUrl(babyOctopusUrl); } catch { /* babies keep the procedural model */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

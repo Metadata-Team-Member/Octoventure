@@ -25,6 +25,7 @@ import { toonMat, outlineMat, outline } from '../world/toon.js';
 import { bakeToonSkinned, bakeToonMapped, toonMappedMat, crossFadeGait } from '../world/toonGlb.js';
 import { tint, merge, at } from '../world/models.js';
 import { separate } from '../util/separate.js';
+import { butterflyTemplate } from '../world/butterflyModel.js';
 import antUrl from '../assets/models/ant.glb?url';
 import frogUrl from '../assets/models/frog.glb?url';
 import skinkUrl from '../assets/models/skink.glb?url';
@@ -322,7 +323,7 @@ export class Critters {
     this.hmMesh = mk(hermitGeo(), NH);
     this.hmMesh.count = 0;
     this.hmMesh.visible = false;
-    this.buMesh = mk(butterflyGeo(), NB);
+    this.buMesh = mk(butterflyTemplate()?.staticGeo || butterflyGeo(), NB);
     this.wrMesh = mk(wrenGeo(), NW);
     this.wrMesh.count = 0;
     this.wrMesh.visible = false;
@@ -1692,7 +1693,7 @@ export class Critters {
   dispose() {
     this.disposed = true;
     for (const m of [this.skMesh, this.flyMesh, this.crMesh, this.hmMesh, this.buMesh, this.wrMesh]) {
-      m.geometry.dispose(); this.scene.remove(m);
+      if (!m.geometry?.userData?.shared) m.geometry.dispose(); this.scene.remove(m);
     }
     if (this.antInst) this.scene.remove(this.antInst);
     for (const s of this.antSlots) { s.mixer.stopAllAction(); this.scene.remove(s.root); }

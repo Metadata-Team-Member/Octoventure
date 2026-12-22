@@ -8,6 +8,7 @@ import { toonMat, outline, outlineMat } from '../world/toon.js';
 import { planPlaces, carveMaze, mazeDress, mazeOpen, dailyKind, MAZE_CELL, planTower, towerFloor, nextPetIdle } from '../world/places.js';
 import { merge, at as placeGeo } from '../world/models.js';
 import { CONFIG } from '../config.js';
+import { babyOctopusTemplate } from '../world/babyOctopusModel.js';
 
 const IX = 9200, IZ = 9200;
 const RW = 6.6, RD = 5.6;
@@ -845,10 +846,17 @@ export class Places {
 
   makeBaby(home) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(ball(), this.mat(0xd9a441));
-    body.scale.set(0.16, 0.14, 0.18);
-    body.position.y = 0.1;
-    g.add(body);
+    const bTpl = babyOctopusTemplate();
+    if (bTpl?.staticGeo) {
+      const body = new THREE.Mesh(bTpl.staticGeo, toonMat({ vertexColors: true, roughness: 0.45 }));
+      body.scale.setScalar(0.85);
+      g.add(body);
+    } else {
+      const body = new THREE.Mesh(ball(), this.mat(0xd9a441));
+      body.scale.set(0.16, 0.14, 0.18);
+      body.position.y = 0.1;
+      g.add(body);
+    }
     outline(g, this.outline);
     const x = this.wx(-1.15), z = this.wz(0.55);
     g.position.set(x, 0.02, z);
