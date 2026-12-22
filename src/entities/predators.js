@@ -14,6 +14,8 @@ import { clamp, damp, dampAngle, angleDiff, lerp } from '../util/rng.js';
 import { TIER, nipsFor } from '../systems/combat.js';
 import { inkDeter } from '../systems/ink.js';
 import { planLife, AGGRO } from '../world/bands.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { seagullTemplate } from '../world/seagullModel.js';
 
 let RND = Math.random;
 const _up = new THREE.Vector3(0, 1, 0), _sv = new THREE.Vector3(), _sn = { x: 0, y: 1, z: 0 };
@@ -393,15 +395,96 @@ export const SPECIES = {
   },
 };
 
+/** inverted-hull outline that skins with the mesh (a plain Mesh child stays in the bind pose) */
+function skinnedHull(mesh, mat) {
+  const h = new THREE.SkinnedMesh(mesh.geometry, mat);
+  h.bindMode = mesh.bindMode;
+  h.bind(mesh.skeleton, mesh.bindMatrix);
+  h.position.copy(mesh.position);
+  h.quaternion.copy(mesh.quaternion);
+  h.scale.copy(mesh.scale);
+  h.frustumCulled = false;
+  h.castShadow = false;
+  h.receiveShadow = false;
+  h.userData.isOutline = true;
+  mesh.parent.add(h);
+  return h;
+}
+
+let GULL_MAT = null;
+/**
+ * Soft-toon silver gull from seagull.glb. parts.g holds the skinned model; legs / head / wings stay empty so the
+ * procedural per-part posing in sync() is skipped and the animation clips drive the bird instead (animateGull).
+ */
+function buildGullModel(tpl) {
+  const g = new THREE.Group();
+  const model = SkeletonUtils.clone(tpl.scene);
+  g.add(model);
+  GULL_MAT ??= toonMat({ vertexColors: true, roughness: 0.85 });
+  const skinned = [];
+  model.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    o.material = GULL_MAT;
+    o.frustumCulled = false;
+    o.castShadow = !!CONFIG.graphics.shadows;
+    skinned.push(o);
+  });
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const clip of tpl.clips) {
+    const a = mixer.clipAction(clip);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    actions[clip.name] = a;
+  }
+  return { g, legs: [], head: null, wings: [], rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
+}
+
+/** Pick the gull clip from what the bird is doing: folded idle / walking on the shore, wingbeats in the air, swept wings on a dive. */
+function gullClipFor(p) {
+  if (p.dead) return 'idle';
+  const lift = p.lift || 0;
+  if (lift > 0.35) {
+    if (p.state === 'chase' || p.state === 'attack') return 'swoop';
+    if (p.state === 'circle' || p.state === 'flee' || p.state === 'climb') return 'fly';
+    return 'glide';                                   // gliding back down to its spot
+  }
+  if (p.state === 'attack') return 'swoop';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function animateGull(p, dt) {
+  const rig = p.parts.rig;
+  if (!rig) return;
+  const want = gullClipFor(p);
+  const next = rig.actions[want] || rig.actions.idle;
+  if (next && rig.current !== want) {
+    if (!rig.current) {
+      next.reset().setEffectiveWeight(1).play();
+      next.time = (p.seed % 1) * next.getClip().duration;     // desync the flock
+    } else {
+      next.reset().play();
+      rig.actions[rig.current]?.crossFadeTo(next, 0.18, false);
+    }
+    rig.current = want;
+  }
+  if (next && want === 'walk') next.timeScale = 0.7 + 0.6 * Math.min(1.2, p.speed / 2.4);
+  else if (next) next.timeScale = 1;
+  rig.mixer.update(p.dead ? 0 : dt);
+}
+
 // ---------------------------------------------------------------- predator instance
 export class Predator {
   constructor(kind, x, z, world, scene) {
     this.kind = kind; this.spec = SPECIES[kind]; this.world = world;
-    const m = bake(this.spec.build());
+    const gullTpl = kind === 'gull' ? seagullTemplate() : null;
+    const m = gullTpl ? buildGullModel(gullTpl) : bake(this.spec.build());
     this.parts = m;
     this.group = new THREE.Group(); this.group.add(m.g);
     m.g.traverse((o) => { if (o.isMesh) o.castShadow = CONFIG.graphics.shadows; });
-    this.hulls = outline(m.g, PRED_LINE ??= outlineMat(0x24160f));          // t248u: thin toon outline (only drawn when near, see the manager)
+    if (m.rig) {
+      PRED_LINE ??= outlineMat(0x24160f);
+      this.hulls = m.rig.skinned.map((mesh) => skinnedHull(mesh, PRED_LINE));
+    } else this.hulls = outline(m.g, PRED_LINE ??= outlineMat(0x24160f));    // t248u: thin toon outline (only drawn when near, see the manager)
     scene.add(this.group);
     this.x = x; this.z = z; this.home = { x, z };
     this.y = world.heightAt(x, z);
@@ -1077,6 +1160,7 @@ export class Predator {
   }
 
   sync(dt = 0) {
+    if (this.parts.rig) animateGull(this, dt || 0.016);
     this.updateShadow();
     const s = this.spec, p = this.parts, t = this.phase;
     this.group.position.set(this.x, this.y + (this.lift || 0), this.z);
