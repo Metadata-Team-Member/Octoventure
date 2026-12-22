@@ -20,6 +20,7 @@
     <button id="btn-sprint">RUN</button>
     <button id="btn-camo">CAMO</button>
     <button id="btn-talk">TALK</button>
+    <button id="btn-photo" type="button">CAM</button>
   </div>
 
   <div id="start" class="overlay">
@@ -53,6 +54,7 @@
         <dt><kbd>Wheel</kbd></dt><dd>Zoom</dd>
         <dt><kbd>M</kbd></dt><dd>Map</dd>
         <dt><kbd>N</kbd></dt><dd>Sound (all, effects, off)</dd>
+        <dt><kbd>P</kbd></dt><dd>Photo mode</dd>
         <dt><kbd>Esc</kbd></dt><dd>Pause</dd>
       </dl>
       <p>Gamepad &nbsp;L stick move &middot; R stick look &middot; LT sprint &middot; X bite &middot; RT venomous bite &middot; A camo &middot; R3 (right stick click) talks up close &middot; B ink &middot; Y climb &middot; View satchel &middot; LB shelter &middot; RB quick use &middot; Start pause</p>
@@ -65,6 +67,22 @@
   <div id="talk-hint" hidden>E &middot; Talk</div>
   <div id="mission-toast" hidden></div>
   <button id="mission-pin" type="button" hidden></button>
+  <div id="market" hidden>
+    <div class="mkt-card" role="dialog" aria-label="Reef market">
+      <div class="mkt-top">
+        <strong>Reef market</strong>
+        <button type="button" data-act="close">Close</button>
+      </div>
+      <div id="mkt-list"></div>
+    </div>
+  </div>
+  <div id="photo" hidden>
+    <div class="photo-strip" role="toolbar" aria-label="Photo mode">
+      <button type="button" data-act="save">Save photo</button>
+      <button type="button" data-act="hide">Hide octopus</button>
+      <button type="button" data-act="close">Close</button>
+    </div>
+  </div>
   <div id="dialogue" hidden>
     <div class="dlg-card" role="dialog" aria-labelledby="dlg-name">
       <div class="dlg-top">

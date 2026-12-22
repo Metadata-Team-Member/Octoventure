@@ -200,6 +200,14 @@ export function installDebugHooks(game) {
     get critters() { return game.critters.counts(); },
     get grotto() { const g = game.reef?.grotto; return g ? { x: g.x, z: g.z, r: g.r, seen: !!game.reef.seen } : null; },
     teleportToGrotto() { const g = game.reef?.grotto; if (!g) return null; this.teleport(g.x, g.z); return { x: g.x, z: g.z }; },
+    teleportToVillage() { const v = game.village?.plan; if (!v) return null; this.teleport(v.x, v.z); return { x: v.x, z: v.z }; },
+    startEvent(id) { game.events?.force(id); return game.events?.forced || null; },
+    events() {
+      const ev = game.events;
+      const pools = ev?.pools?.filter((p) => p.visible).length || 0;
+      const streaks = ev?.streaks?.filter((s) => s.visible).length || 0;
+      return { active: ev?.active || null, forced: ev?.forced || null, seen: (game.eventLog?.seen || []).slice(), pools, bloom: !!ev?.bloom?.visible, streaks, star: !!ev?.star?.visible };
+    },
     /** pretend a baby has already been led to water (the grotto stays quiet until then) */
     noteBaby() { game.progress.rescued.add('grotto-test'); return game.progress.babies; },
     get current() { const o = game.octopus, f = { x: 0, z: 0 }; flowAt(game.world, o.x, o.z, o.swim, f); return { x: f.x, z: f.z, swim: o.swim }; },

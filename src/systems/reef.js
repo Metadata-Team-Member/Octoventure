@@ -2,7 +2,7 @@
 // Props are built once and reused. Fish state lives in typed arrays (no per-frame alloc).
 import * as THREE from 'three';
 import { toonMat, outlineMat, outline, addPatch } from '../world/toon.js';
-import { merge, at } from '../world/models.js';
+import { merge, at, smooth } from '../world/models.js';
 import { damp, smoothstep as ss } from '../util/rng.js';
 import { EDGE } from '../world/bands.js';
 
@@ -28,54 +28,71 @@ function wagPatch(sh) {
   }
 }
 
-/** five thick arms, one mesh, low poly */
+/** five soft arms, one mesh, rounded tips. Stays inside the existing triangle budget. */
 export function starGeometry() {
   const pos = [];
   const idx = [];
   const V = (x, y, z) => { pos.push(x, y, z); return pos.length / 3 - 1; };
-  const yb = 0.02, yt = 0.1;
-  const hubB = [], hubT = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    hubB.push(V(Math.cos(a) * 0.1, yb, Math.sin(a) * 0.1));
-    hubT.push(V(Math.cos(a) * 0.1, yt, Math.sin(a) * 0.1));
+  const hub = [];
+  for (let r = 0; r < 2; r++) {
+    const rad = 0.07 + r * 0.05;
+    const y = 0.03 + r * 0.05;
+    const ring = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ring.push(V(Math.cos(a) * rad, y, Math.sin(a) * rad));
+    }
+    hub.push(ring);
   }
-  const cB = V(0, yb, 0), cT = V(0, yt + 0.015, 0);
-  for (let i = 0; i < 5; i++) {
-    const j = (i + 1) % 5;
-    idx.push(cT, hubT[i], hubT[j], cB, hubB[j], hubB[i]);
-    idx.push(hubB[i], hubB[j], hubT[j], hubB[i], hubT[j], hubT[i]);
-    const a = (i / 5) * Math.PI * 2 + Math.PI / 5;
+  const cap = V(0, 0.12, 0);
+  const belly = V(0, 0.015, 0);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    idx.push(cap, hub[1][i], hub[1][j]);
+    idx.push(belly, hub[0][j], hub[0][i]);
+    idx.push(hub[0][i], hub[1][i], hub[0][j], hub[0][j], hub[1][i], hub[1][j]);
+  }
+  for (let arm = 0; arm < 5; arm++) {
+    const a = (arm / 5) * Math.PI * 2 + Math.PI / 5;
     const ca = Math.cos(a), sa = Math.sin(a);
     const px = Math.cos(a + Math.PI / 2), pz = Math.sin(a + Math.PI / 2);
-    const bL = hubB[i], bR = hubB[j], tL = hubT[i], tR = hubT[j];
-    const mL = V(ca * 0.28 + px * 0.07, yb, sa * 0.28 + pz * 0.07);
-    const mR = V(ca * 0.28 - px * 0.07, yb, sa * 0.28 - pz * 0.07);
-    const mTL = V(ca * 0.28 + px * 0.055, yt * 0.85, sa * 0.28 + pz * 0.055);
-    const mTR = V(ca * 0.28 - px * 0.055, yt * 0.85, sa * 0.28 - pz * 0.055);
-    const tipB = V(ca * 0.5, yb + 0.01, sa * 0.5);
-    const tipT = V(ca * 0.48, yt * 0.45, sa * 0.48);
-    idx.push(bL, mL, tL, tL, mL, mTL);
-    idx.push(bR, tR, mR, tR, mTR, mR);
-    idx.push(mL, tipB, mTL, mTL, tipB, tipT);
-    idx.push(mR, mTR, tipB, mTR, tipT, tipB);
-    idx.push(mTL, tipT, mTR, mL, mR, tipB);
-    idx.push(tL, mTL, mTR, tL, mTR, tR);
-    void tipT;
+    const cols = [];
+    const sides = 4;
+    for (let r = 0; r < 3; r++) {
+      const t = r / 2;
+      const reach = 0.18 + t * 0.28;
+      const rad = 0.07 * (1 - t * 0.55);
+      const y = 0.08 * (1 - t * 0.5);
+      const ring = [];
+      for (let s = 0; s < sides; s++) {
+        const u = (s / sides) * Math.PI * 2;
+        ring.push(V(ca * reach + Math.cos(u) * px * rad, y + Math.sin(u) * rad * 0.7, sa * reach + Math.cos(u) * pz * rad));
+      }
+      cols.push(ring);
+    }
+    const tip = V(ca * 0.56, 0.03, sa * 0.56);
+    for (let r = 0; r < cols.length - 1; r++) {
+      for (let s = 0; s < sides; s++) {
+        const j = (s + 1) % sides;
+        idx.push(cols[r][s], cols[r + 1][s], cols[r][j], cols[r][j], cols[r + 1][s], cols[r + 1][j]);
+      }
+    }
+    const last = cols[cols.length - 1];
+    for (let s = 0; s < sides; s++) idx.push(last[s], tip, last[(s + 1) % sides]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return g;
+  return smooth(g);
 }
 
-/** body, side fins and a tail. aWag is 0 at the nose and 1 at the tail. */
+/** a rounder body, side fins and a tail. aWag is 0 at the nose and 1 at the tail. */
 export function fishGeometry() {
   const pos = [];
   const wag = [];
   const idx = [];
-  const ring = (z, rx, ry, w, n = 5) => {
+  const ring = (z, rx, ry, w, n = 8) => {
     const s = pos.length / 3;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
@@ -85,14 +102,16 @@ export function fishGeometry() {
     return s;
   };
   const nose = pos.length / 3;
-  pos.push(0, 0, 0.4); wag.push(0);
+  pos.push(0, 0, 0.46); wag.push(0);
   const rings = [
-    ring(0.22, 0.09, 0.07, 0),
-    ring(0.04, 0.14, 0.09, 0.08),
-    ring(-0.12, 0.11, 0.075, 0.28),
-    ring(-0.26, 0.045, 0.035, 0.62),
+    ring(0.3, 0.07, 0.055, 0),
+    ring(0.16, 0.12, 0.09, 0.02),
+    ring(0.02, 0.16, 0.11, 0.08),
+    ring(-0.12, 0.13, 0.09, 0.22),
+    ring(-0.24, 0.07, 0.05, 0.48),
+    ring(-0.32, 0.035, 0.028, 0.7),
   ];
-  const N = 5;
+  const N = 8;
   const fan = (a, b, flip) => {
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
@@ -109,31 +128,31 @@ export function fishGeometry() {
     }
   }
   const tail = pos.length / 3;
-  pos.push(0, 0.07, -0.46, 0, -0.07, -0.46, 0.16, 0, -0.4, -0.16, 0, -0.4);
-  wag.push(1, 1, 0.85, 0.85);
-  const base = rings[3];
-  idx.push(base, tail, tail + 2, base + 1, tail + 2, tail);
-  idx.push(base + 2, tail + 1, tail + 3, base + 3, tail + 3, tail + 1);
-  idx.push(tail, tail + 1, tail + 2, tail, tail + 3, tail + 1);
+  pos.push(0, 0.1, -0.52, 0, -0.1, -0.52, 0.18, 0.02, -0.42, -0.18, 0.02, -0.42, 0, 0, -0.34);
+  wag.push(1, 1, 0.9, 0.9, 0.75);
+  const base = rings[5];
+  idx.push(base, tail + 4, tail, base + 2, tail + 2, tail + 4);
+  idx.push(base + 4, tail + 1, tail + 4, base + 6, tail + 4, tail + 3);
+  idx.push(tail, tail + 2, tail + 4, tail + 1, tail + 4, tail + 3);
   const fin = (x, y, z, w) => {
     const s = pos.length / 3;
-    pos.push(x, y, z, x * 1.8, y + 0.02, z - 0.08, x * 1.4, y - 0.01, z + 0.06);
-    wag.push(w, w, w * 0.6);
-    idx.push(s, s + 1, s + 2);
+    pos.push(x, y, z, x * 2.1, y + 0.03, z - 0.1, x * 1.5, y - 0.02, z + 0.08, x * 1.2, y + 0.05, z - 0.02);
+    wag.push(w, w, w * 0.55, w * 0.7);
+    idx.push(s, s + 1, s + 2, s, s + 3, s + 1);
     return s;
   };
-  fin(0.1, 0.02, 0.02, 0.15);
-  fin(-0.1, 0.02, 0.02, 0.15);
+  fin(0.1, 0.02, 0.02, 0.12);
+  fin(-0.1, 0.02, 0.02, 0.12);
   const dorsal = pos.length / 3;
-  pos.push(0, 0.08, 0.05, 0, 0.2, -0.02, 0, 0.06, -0.12);
-  wag.push(0.05, 0.2, 0.35);
-  idx.push(dorsal, dorsal + 1, dorsal + 2);
+  pos.push(0, 0.1, 0.08, 0, 0.24, -0.02, 0, 0.08, -0.14, 0, 0.16, 0.02);
+  wag.push(0.04, 0.18, 0.32, 0.12);
+  idx.push(dorsal, dorsal + 1, dorsal + 3, dorsal + 3, dorsal + 1, dorsal + 2);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aWag', new THREE.Float32BufferAttribute(wag, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return g;
+  return smooth(g);
 }
 
 /** a fixed place in the sea for this world (same seed, same grotto) */

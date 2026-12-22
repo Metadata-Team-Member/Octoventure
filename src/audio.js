@@ -8,7 +8,7 @@ import { clamp, lerp } from './util/rng.js';
 const R = () => Math.random();      // audio-only randomness: never affects the world
 
 export class GameAudio {
-  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; }
+  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 }; }
 
   start() {
     if (this.ctx || !CONFIG.audio.enabled) return;
@@ -258,5 +258,43 @@ export class GameAudio {
   }
   plop() { if (!this.ctx) return; this.tone(280, 0.12, 'sine', 0.06, -160, 0); this.noise(0.12, 900, 0.04, null, 0.8, 0.02); }
   pageFlip() { if (!this.ctx) return; this.noise(0.18, 2600, 0.03, null, 0.9); this.tone(740, 0.08, 'sine', 0.02, -200, 0.02); }
+
+  /** place ambience: counted even when the audio device is missing, so a quiet browser still proves the call */
+  _place(kind, play) {
+    if (!this.placeHits) this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 };
+    this.placeHits[kind] = (this.placeHits[kind] || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    play();
+  }
+  /** gentle pentatonic notes while swimming through kelp */
+  kelpChime() {
+    this._place('kelp', () => {
+      const notes = [392, 440, 494, 587, 659];
+      const n = this.placeHits.kelp;
+      this.tone(notes[n % notes.length], 0.42, 'sine', 0.028, 0, 0);
+      if (n % 3 === 0) this.tone(notes[(n + 2) % notes.length], 0.55, 'triangle', 0.016, 0, 0.08);
+    });
+  }
+  /** a soft low hum beside the clam hall */
+  clamHum() {
+    this._place('clam', () => {
+      this.tone(98, 0.8, 'sine', 0.03, 6, 0);
+      this.tone(146, 0.9, 'triangle', 0.018, 0, 0.06);
+    });
+  }
+  /** porch wind chimes when a gust crosses the suburb */
+  porchChime() {
+    this._place('porch', () => {
+      this.tone(880, 0.32, 'sine', 0.02, -30, 0);
+      this.tone(1174, 0.4, 'sine', 0.015, 0, 0.07);
+    });
+  }
+  /** rain on a tin roof, only while indoors */
+  tinRain() {
+    this._place('tin', () => {
+      this.noise(0.16, 2200, 0.02, null, 0.7);
+      this.tone(1600, 0.05, 'sine', 0.012, -500, 0.02);
+    });
+  }
 }
 

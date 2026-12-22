@@ -243,7 +243,7 @@ export class Octopus {
     if (this.tunnel && !opts.ignoreCamo) return;
     if (this.dialogueSafe) return;
     this.shake = Math.min(1, this.shake + amount / 28);
-    const armor = Math.min(0.92, (this.armor || 0) + (this.perkShell || 0));
+    const armor = Math.min(0.92, (this.armor || 0) * (1 + (this.polish || 0)) + (this.perkShell || 0));
     this.health = Math.max(0, this.health - amount * CONFIG.predators.damageMult * diff().damage * (1 - armor));
     this.lastDamage = cause;
     this.hurtFlash = 1;

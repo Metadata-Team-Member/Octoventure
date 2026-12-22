@@ -13,10 +13,12 @@ import { CONFIG } from '../config.js';
 import { Levels } from './levels.js';
 import { Journal } from './journal.js';
 import { cleanMissions } from './missions.js';
+import { isDecorId } from './placeables.js';
+import { cleanMarket } from './market.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -91,22 +93,53 @@ export const MIGRATIONS = {
     ...o, v: 11,
     missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [] },
   }),
+  // v12 adds the reef market, discovered world events and the field-guide landmarks. Older saves start with none.
+  11: (o) => ({
+    ...o, v: 12,
+    home: o.home && typeof o.home === 'object' ? o.home : { owned: [], charm: null },
+    events: o.events && typeof o.events === 'object' ? o.events : { seen: [] },
+    guide: o.guide && typeof o.guide === 'object' ? o.guide : { landmarks: [], photos: 0 },
+  }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
 const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const ids = (a, re, max = MAX_IDS) => (Array.isArray(a) ? a.filter((s) => typeof s === 'string' && s.length <= 40 && re.test(s)).slice(0, max) : []);
 const ID_RE = /^[A-Za-z0-9_]+$/;
+const EVENT_OK = new Set(['lowtide', 'bloom', 'meteors']);
+const LANDMARK_OK = new Set(['village', 'clamhall', 'arch', 'lamp', 'redrock', 'drain', 'maze']);
 function cleanDecor(a) {
   if (!Array.isArray(a)) return [];
   const out = [];
   for (const p of a) {
-    if (!p || typeof p.id !== 'string' || !ALL_ITEMS.includes(p.id)) continue;
+    if (!p || !isDecorId(p.id)) continue;
     if (![p.x, p.z, p.denx, p.denz].every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6)) continue;
     out.push({ id: p.id, x: p.x, z: p.z, rot: num(p.rot, -100, 100, 0), denx: p.denx, denz: p.denz });
     if (out.length >= 24) break;
   }
   return out;
+}
+function cleanHome(raw) {
+  const m = cleanMarket(raw);
+  return { owned: m.owned, charm: m.charm };
+}
+function cleanEventsBlock(raw) {
+  const seen = [];
+  const src = raw && Array.isArray(raw.seen) ? raw.seen : [];
+  for (const id of src) {
+    if (typeof id === 'string' && EVENT_OK.has(id) && !seen.includes(id)) seen.push(id);
+    if (seen.length >= 8) break;
+  }
+  return { seen };
+}
+function cleanGuide(raw) {
+  const landmarks = [];
+  const src = raw && Array.isArray(raw.landmarks) ? raw.landmarks : [];
+  for (const id of src) {
+    if (typeof id === 'string' && id.length <= 24 && LANDMARK_OK.has(id) && !landmarks.includes(id)) landmarks.push(id);
+    if (landmarks.length >= 16) break;
+  }
+  return { landmarks, photos: Math.floor(num(raw && raw.photos, 0, 9999, 0)) };
 }
 
 /** carry an old save forward to `target`; null if it is from the future / unreadable. `table` lets tests plug in their own steps. */
@@ -149,7 +182,7 @@ export function validateSave(o) {
     fx: { buff, ink: Math.floor(num(fx.ink, 0, 20, 0)), venom: !!fx.venom, lethal: !!fx.lethal },
     dens,
     decor: cleanDecor(o.decor),
-    carry: (typeof o.carry === 'string' && ALL_ITEMS.includes(o.carry)) ? o.carry : null,
+    carry: (typeof o.carry === 'string' && isDecorId(o.carry)) ? o.carry : null,
     got: ids(o.got, ID_RE),
     explored: cells,
     ...(Array.isArray(o.trail) ? { trail: trail(o.trail) } : {}),      // optional (older saves have none)
@@ -157,6 +190,9 @@ export function validateSave(o) {
     lv: new Levels().load(o.lv).toJSON(),
     journal: new Journal().load(o.journal).toJSON(),
     missions: cleanMissions(o.missions),
+    home: cleanHome(o.home),
+    events: cleanEventsBlock(o.events),
+    guide: cleanGuide(o.guide),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -193,6 +229,9 @@ export function snapshot(game) {
     lv: game.levels.toJSON(),
     journal: game.journal.toJSON(),
     missions: cleanMissions(game.missions),
+    home: cleanHome(game.stalls),
+    events: cleanEventsBlock(game.eventLog),
+    guide: cleanGuide(game.guideState),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -209,6 +248,10 @@ export function applySave(game, s) {
   game.runTime = s.run;
   game.progress.shells = s.shells.n; game.progress.rescued = new Set(s.babies); game.progress.seaReached = s.sea;
   o.armor = game.progress.armor;
+  game.stalls = cleanMarket(s.home);
+  game.eventLog = cleanEventsBlock(s.events);
+  game.guideState = cleanGuide(s.guide);
+  if (game.octopus) game.octopus.polish = game.stalls.polish ? 0.08 : 0;
   game.collect.restore(s.shells.o, s.shells.r, s.babies);
   game.inv.load(s.inv);
   for (const k of BUFFS) o.buff[k] = s.fx.buff[k];
@@ -216,7 +259,7 @@ export function applySave(game, s) {
   o.kelpF = o.buff.kelp > 0 ? 1 : 0; o.mimicF = o.buff.mimic > 0 ? 1 : 0; o.feastF = o.buff.feast > 0 ? 1 : 0; o.jarF = o.buff.jar > 0 ? 1 : 0;
   for (const d of s.dens) game.abilities.addDen(d.x, d.z, false);
   game.decor?.load(s.decor);
-  if (s.carry && ALL_ITEMS.includes(s.carry)) { game.decor.carry = s.carry; game.decor.syncCarryMesh(); }
+  if (s.carry && isDecorId(s.carry)) { game.decor.carry = s.carry; game.decor.syncCarryMesh(); }
   game.gather.markCollected(s.got);
   game.explored = new Set(s.explored); game.trail = (s.trail || []).slice();
   game.levels.load(s.lv); game.levels.check(); game.levels.drain();      // badges already deserved are granted quietly
