@@ -336,8 +336,19 @@ export class Reef {
     this.root.add(this.babies);
 
     const cgeo = new THREE.PlaneGeometry(16, 16);
+    const ccv = document.createElement('canvas');
+    ccv.width = ccv.height = 128;
+    const cctx = ccv.getContext('2d');
+    const cgrad = cctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    cgrad.addColorStop(0, 'rgba(200,244,255,0.95)');
+    cgrad.addColorStop(0.45, 'rgba(180,238,255,0.5)');
+    cgrad.addColorStop(0.78, 'rgba(150,225,250,0.14)');
+    cgrad.addColorStop(1, 'rgba(150,225,250,0)');
+    cctx.fillStyle = cgrad;
+    cctx.fillRect(0, 0, 128, 128);
+    const ctex = new THREE.CanvasTexture(ccv);
     this.caustic = new THREE.Mesh(cgeo, new THREE.MeshBasicMaterial({
-      color: 0xc8f4ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: 0xc8f4ff, map: ctex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.caustic.rotation.x = -Math.PI / 2;
     this.caustic.renderOrder = 4;

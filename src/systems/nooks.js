@@ -100,7 +100,8 @@ export class Nooks {
     }
     mesh.frustumCulled = false;
     this.root.add(mesh);
-    const nook = { id, x, z, r: 0.62, mesh };
+    const seatY = id === 'jetty' ? 0.32 : id === 'shell' ? 0.03 : 0.195;
+    const nook = { id, x, z, r: 0.62, seatY, mesh };
     this.list.push(nook);
     this.seat(nook);
     return nook;

@@ -547,6 +547,7 @@ export class Octopus {
       this.dive = 0;
       this.y = floor;
     } else this.y = this.swim > 0.02 || this.carried ? damp(this.y, target, this.carried ? 20 : 5, dt) : target;
+    if (!sea && !this.carried && !this.climb && !this.tunnel && this.nookLift) this.y = floor + this.nookLift;
     if (this.climb) this.y = floor + (this.climbLift || 0);
     if (this.tunnel) this.y = floor - 0.2;
   }

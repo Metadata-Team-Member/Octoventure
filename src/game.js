@@ -622,6 +622,7 @@ void main(){
     const nook = playing && this.nooks?.near(o);
     o.nookRest = !!nook;
     o.nookId = nook?.id || '';
+    o.nookLift = nook ? (nook.seatY || 0) : 0;
     o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
