@@ -10,6 +10,8 @@ import { grottoOf, starGeometry, fishGeometry } from '../src/systems/reef.js';
 import { BAND } from '../src/world/bands.js';
 import { Inventory } from '../src/systems/items.js';
 import { emptyMarket, trade, cleanMarket, MARKET_GOODS } from '../src/systems/market.js';
+import { readSaveText, validateSave, SAVE_VERSION } from '../src/systems/save.js';
+import { isDecorId } from '../src/systems/placeables.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -57,6 +59,29 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
   const dirty = cleanMarket({ owned: ['nope', 'kelp_ribbon', 'kelp_ribbon', 4], charm: 'cowrie_charm', polish: 'yes' });
   ok(dirty.owned.length === 1 && dirty.owned[0] === 'kelp_ribbon' && dirty.charm === null && dirty.polish === false, 'cleanMarket drops unknown ids and a charm that was never owned');
   ok(MARKET_GOODS.length === 10, 'the reef market has ten goods');
+}
+
+{
+  ok(SAVE_VERSION === 12, 'save version is 12');
+  const v11 = {
+    v: 11, seed: 45, fresh: false, saved: 10,
+    octo: { x: 4, z: 5, heading: 0.2, health: 80, energy: 70 }, run: 3, sea: false,
+    shells: { n: 1, o: [], r: [] }, babies: [],
+    inv: { counts: { pebble: 2 }, seen: ['pebble'], made: [] },
+    fx: { buff: { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 }, ink: 0, venom: false, lethal: false },
+    dens: [{ x: 1, z: 2 }], decor: [{ id: 'pebble', x: 1.2, z: 2.2, rot: 0, denx: 1, denz: 2 }], carry: null, got: [], explored: [],
+    env: { t: 0.4, abs: 10, kind: 'clear', target: 'clear', timer: 20, heat: 0, rain: 0, dark: 0 },
+    lv: { xp: 0, b: [], st: {} }, journal: { seen: [], tab: 'bag' },
+    missions: { met: ['sea'], states: { ocean_first_den: 'active' }, progress: {}, pinned: null, perks: [], trophies: ['Pearl Pin'] },
+  };
+  const up = readSaveText(JSON.stringify(v11));
+  ok(up && up.v === 12 && up.missions.met.join() === 'sea' && up.missions.trophies.join() === 'Pearl Pin' && up.inv.counts.pebble === 2 && up.dens.length === 1 && up.decor.length === 1, 'a v11 save keeps missions, the satchel, dens and decor');
+  ok(up.home.owned.length === 0 && up.home.charm === null && up.events.seen.length === 0 && up.guide.photos === 0 && up.guide.landmarks.length === 0, 'v11 gains an empty market, event list and guide');
+  const messy = validateSave({ ...up, home: { owned: ['nope', 'pearl_lantern', 'pearl_lantern'], charm: 'cowrie_charm', polish: true }, events: { seen: ['bloom', 'nope', 'bloom'] }, guide: { landmarks: ['village', 'nope'], photos: 9.8 }, decor: [...up.decor, { id: 'Pearl Pin', x: 3, z: 4, rot: 1, denx: 1, denz: 2 }, { id: 'not-a-thing', x: 0, z: 0, rot: 0, denx: 0, denz: 0 }] });
+  ok(messy.home.owned.join() === 'pearl_lantern' && messy.home.charm === null && messy.events.seen.join() === 'bloom' && messy.guide.landmarks.join() === 'village' && messy.guide.photos === 9, 'damaged home, events and guide blocks are cleaned');
+  ok(messy.decor.some((p) => p.id === 'Pearl Pin') && !messy.decor.some((p) => p.id === 'not-a-thing') && isDecorId('Pearl Pin'), 'a trophy can be saved as decor and junk ids cannot');
+  const old = readSaveText(JSON.stringify({ v: 10, seed: 45, fresh: true, octo: { heading: 0, health: 90, energy: 90 }, run: 0, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.2, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, lv: { xp: 15, b: [], st: {} }, journal: { seen: [], tab: 'bag' } }));
+  ok(old && old.v === 12 && old.missions && old.home && old.events && old.guide && old.lv.xp === 15, 'a v10 save still migrates, and gains missions plus the new blocks');
 }
 
 const chrome = process.env.CHROME_PATH || [
@@ -160,6 +185,72 @@ ok(market.still === 1, 'trading the lantern again does not duplicate it');
 ok(market.closed === true, 'Close hides the market');
 ok(market.talk === true && market.marketHidden === true, 'E beside Nana Pearl opens dialogue, not the market');
 ok(problems.length === 0, `still no page errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
+
+const page2 = await browser.newPage();
+await page2.setViewport({ width: 1100, height: 700 });
+const problems2 = [];
+page2.on('pageerror', (e) => problems2.push(e.message));
+const bare = pathToFileURL(file).href + '?autostart=1';
+await page2.goto(bare, { waitUntil: 'load', timeout: 120000 });
+await page2.waitForFunction(() => window.__game && window.__game.state === 'playing' && window.__game.frame > 3, { timeout: 240000 });
+const placed = await page2.evaluate(async () => {
+  const G = window.__game, g = G.game;
+  G.freezeTime(true);
+  const home = g.world.home;
+  G.teleport(home.x, home.z);
+  g.advance(0.2);
+  G.give('pebble', 3);
+  G.give('shellhalf', 1);
+  const crafted = G.craft('den');
+  const used = G.use('den');
+  g.missions.trophies = ['Pearl Pin'];
+  g.openSatchel();
+  g.satchel.render();
+  const btn = document.querySelector('button.keep[data-id="Pearl Pin"]');
+  const box = btn ? btn.getBoundingClientRect() : null;
+  return { crafted, used, dens: g.abilities.dens.length, hasBtn: !!btn, box: box && { x: box.x + 8, y: box.y + 8 } };
+});
+ok(placed.crafted && placed.used && placed.dens === 1 && placed.hasBtn, `the bag shows the Pearl Pin and a den is down (${placed.dens})`);
+if (placed.box) {
+  await page2.mouse.move(placed.box.x, placed.box.y);
+  await page2.mouse.down();
+  await page2.mouse.move(12, 12, { steps: 4 });
+  await page2.mouse.up();
+}
+const carried = await page2.evaluate(() => {
+  const g = window.__game.game;
+  const carry = g.decor.carry;
+  g.closeSatchel();
+  const o = g.octopus;
+  o.speed = 0;
+  o.moving = false;
+  const den = g.abilities.dens[0];
+  g.advance(0.9);
+  const piece = g.decor.list[0];
+  const saved = g.saveNow('trophy');
+  return {
+    carry, placed: piece?.id || null, n: g.decor.list.length, saved,
+    stillCarry: g.decor.carry, den: den && { x: den.x, z: den.z }, ox: o.x, oz: o.z,
+    water: den ? g.world.waterAt(den.x + 1.2, den.z) : null,
+  };
+});
+ok(carried.carry === 'Pearl Pin' && carried.stillCarry == null && carried.placed === 'Pearl Pin' && carried.saved, `dragging the pin from the bag sets it by the den (${JSON.stringify(carried)})`);
+await page2.goto(pathToFileURL(file).href, { waitUntil: 'load', timeout: 120000 });
+await page2.waitForFunction(() => window.__game && window.__game.frame > 3 && window.__game.state === 'menu', { timeout: 240000 });
+await page2.click('#play');
+await page2.waitForFunction(() => window.__game && window.__game.state === 'playing', { timeout: 30000 });
+const back = await page2.evaluate(() => {
+  const G = window.__game, g = G.game;
+  const piece = g.decor.list[0];
+  if (!piece) return { n: 0 };
+  G.teleport(piece.x, piece.z);
+  g.advance(0.05);
+  G.pressKey('KeyX');
+  g.advance(0.05);
+  return { n: g.decor.list.length, carry: g.decor.carry, id: piece.id };
+});
+ok(back.id === 'Pearl Pin' && back.n === 0 && back.carry === 'Pearl Pin', `the pin survives reload and a nip picks it up (${back.n}, ${back.carry})`);
+ok(problems2.length === 0, `trophy page has no errors (${problems2.slice(0, 2).join(' | ') || 'clean'})`);
 
 await browser.close();
 

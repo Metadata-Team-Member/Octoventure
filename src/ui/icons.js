@@ -132,6 +132,7 @@ const ICONS = {
   bait_bundle: s(`<circle cx="9" cy="13" r="3.2" fill="#e7c98a"/><circle cx="15" cy="13" r="3.2" fill="#f0d7a0"/><circle cx="12" cy="9" r="2.4" fill="#fff6d0"/>`),
   tonic_cup: s(`<path d="M8 6h8l-1 12H9z" fill="#d7c4f0" stroke="#7a58b0" stroke-width="1"/><path d="M8 6h8" stroke="#7a58b0" stroke-width="1.4" stroke-linecap="round"/>`),
   shell_polish: s(`<path d="M5 16c0-5 3-9 7-9s7 4 7 9c0 2-2 3-7 3s-7-1-7-3z" fill="#f6b8ae"/><path d="M8 12c2-2 6-2 8 0" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/>`),
+  trophy: s(`<circle cx="12" cy="9" r="4.2" fill="#f2c94c" stroke="#a07a20" stroke-width="1"/><path d="M8 13.2 7 20h10l-1-6.8" fill="#e7c98a"/><path d="M9 20h6" stroke="#a07a20" stroke-width="1.2" stroke-linecap="round"/>`),
 
   arrow: s(`<path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`),
   plus: s(`<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),

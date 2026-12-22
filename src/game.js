@@ -283,6 +283,8 @@ void main(){
     this.journal.reset();
     this.missions = emptyMissions();
     this.stalls = emptyMarket();
+    this.eventLog = { seen: [] };
+    this.guideState = { landmarks: [], photos: 0 };
     this.marketOpen = false;
     this.session = null; this.talking = false; this._sipN = 0; this._wasPuddle = false; this._sneak = new Set();
     this.camInit = false;

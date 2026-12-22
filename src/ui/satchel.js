@@ -7,6 +7,8 @@
 //  gamepad (d-pad / stick, LB / RB pages, A uses, B closes).
 // =====================================================================
 import { icon } from './icons.js';
+import { equipCharm, goodById } from '../systems/market.js';
+import { isTrophy } from '../systems/placeables.js';
 import { RECIPES, USABLE, FX, loreOf } from '../systems/items.js';
 import { BADGES } from '../systems/levels.js';
 import { ENTRIES, RARE, SECRET_IDS, TABS } from '../systems/journal.js';
@@ -86,7 +88,8 @@ export class Satchel {
     }
     this.head.append(this.portrait, this.tabsEl);
     this.bag = el('div', 'sat-bag'); this.recs = el('div', 'sat-recipes'); this.fxrow = el('div', 'sat-fx'); this.badgeRow = el('div', 'sat-badges');
-    const left = el('div', 'sat-left'); left.append(this.bag, this.fxrow, this.badgeRow);
+    this.keeps = el('div', 'sat-keeps'); this.keeps.hidden = true;
+    const left = el('div', 'sat-left'); left.append(this.keeps, this.bag, this.fxrow, this.badgeRow);
     this.bagPage = el('div', 'sat-page sat-page-bag'); this.bagPage.append(left, this.recs);
     this.journalPage = el('div', 'sat-page sat-page-journal');
     this.mapPage = el('div', 'sat-page sat-page-map');
@@ -180,6 +183,11 @@ export class Satchel {
     show('.wear-jar', o.buff?.jar > 0);
     show('.wear-shield', o.buff?.shield > 0);
     show('.wear-mimic', o.buff?.mimic > 0);
+    let charm = this.portrait.querySelector('.wear-charm');
+    if (!charm) { charm = document.createElement('i'); charm.className = 'wear-charm'; this.portrait.append(charm); }
+    const cid = g.stalls?.charm;
+    charm.hidden = !cid;
+    charm.innerHTML = cid ? icon(cid) : '';
     const body = this.portrait.querySelector('.por-body');
     const c = o.mat?.color, rings = o.ringBlue?.color;
     if (body && c) {
@@ -242,6 +250,30 @@ export class Satchel {
       this.badgeRow.append(t);
     }
     if (fresh) fresh.clear();
+    this.renderKeeps();
+  }
+
+  renderKeeps() {
+    const g = this.game;
+    const items = [];
+    for (const id of g.missions?.trophies || []) if (isTrophy(id) && !items.some((it) => it.id === id)) items.push({ id, kind: 'trophy' });
+    for (const id of g.stalls?.owned || []) {
+      const good = goodById(id);
+      if (!good || good.kind === 'consumable' || good.kind === 'upgrade') continue;
+      items.push({ id, kind: good.kind });
+    }
+    this.keeps.innerHTML = '';
+    this.keeps.hidden = items.length === 0;
+    const charm = g.stalls?.charm;
+    for (const it of items) {
+      const b = el('button', 'keep' + (it.kind === 'charm' && charm === it.id ? ' on' : ''), `<i>${icon(it.kind === 'trophy' ? 'trophy' : it.id)}</i>`);
+      b.type = 'button';
+      b.dataset.id = it.id;
+      b.dataset.kind = it.kind;
+      b.dataset.act = it.kind === 'charm' ? 'charm' : 'keep';
+      b.setAttribute('aria-label', it.id);
+      this.keeps.append(b);
+    }
   }
 
   renderJournal() {
@@ -456,6 +488,8 @@ export class Satchel {
       const closes = id === 'den';
       if (g.abilities.use(id)) { if (closes) g.closeSatchel(); else this.render(); }
       else this.shake(b);
+    } else if (b.dataset.act === 'charm') {
+      if (equipCharm(g.stalls, b.dataset.id)) this.render();
     } else if (b.dataset.act === 'pin') {
       const id = b.dataset.id;
       if (!g.missions) return;
@@ -469,8 +503,14 @@ export class Satchel {
   // ---- drag an ingredient onto a recipe (mouse); click-to-craft still works
   dragStart(e) {
     if (this.tab !== 'bag' || e.button) return;
-    const slot = e.target.closest('button.slot[data-id]');
-    if (!slot || slot.classList.contains('none') || this.game.inv.count(slot.dataset.id) < 1) return;
+    const slot = e.target.closest('button.slot[data-id], button.keep[data-id]');
+    if (!slot) return;
+    if (slot.classList.contains('keep')) {
+      if (slot.dataset.kind === 'charm') return;
+      this._drag = { id: slot.dataset.id, x: e.clientX, y: e.clientY, from: slot, ready: false };
+      return;
+    }
+    if (slot.classList.contains('none') || this.game.inv.count(slot.dataset.id) < 1) return;
     this._drag = { id: slot.dataset.id, x: e.clientX, y: e.clientY, from: slot, ready: false };
   }
   dragMove(e) {

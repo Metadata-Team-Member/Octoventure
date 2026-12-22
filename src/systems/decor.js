@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { toonMat, outlineMat, outline } from '../world/toon.js';
 import { seat } from '../world/placement.js';
 import { ALL_ITEMS, DYE_COLOR } from './items.js';
+import { isDecorId, isKeep, isTrophy } from './placeables.js';
 
 export const DECOR_NEAR = 3.4;
-export const DECOR_MAX = 8;
+export const DECOR_MAX = 12;
 export const HOME_NEED = 4;
 const MAX_ALL = 24;
 const _m = new THREE.Matrix4();
@@ -33,8 +34,8 @@ export function countAt(list, x, z) {
 /** a free spot on the ring around a den, or null when the ring is full */
 export function planSpot(list, den, heading) {
   if (countAt(list, den.x, den.z) >= DECOR_MAX) return null;
-  for (let k = 0; k < 8; k++) {
-    const a = heading + k * 0.55;
+  for (let k = 0; k < DECOR_MAX; k++) {
+    const a = heading + k * (Math.PI * 2 / DECOR_MAX);
     const x = den.x + Math.sin(a) * 1.55;
     const z = den.z + Math.cos(a) * 1.55;
     let hit = false;
@@ -66,6 +67,15 @@ export class Decor {
     this.mat = toonMat({ vertexColors: true, roughness: 0.7 });
     this.bead = new THREE.SphereGeometry(1, 6, 5);
     this.beadMat = toonMat({ color: 0xe7c98a });
+    this.post = new THREE.CylinderGeometry(0.045, 0.055, 0.36, 6);
+    this.disc = new THREE.CylinderGeometry(0.2, 0.2, 0.045, 8);
+    this.arm = new THREE.BoxGeometry(0.32, 0.03, 0.07);
+    this.wood = toonMat({ color: 0xc9894a });
+    this.shellMat = toonMat({ color: 0xf3dcc9 });
+    this.coralMat = toonMat({ color: 0xef6a78 });
+    this.tileMat = toonMat({ color: 0x1a6a78 });
+    this.medalMat = toonMat({ color: 0xf2c94c });
+    this.pearlMat = toonMat({ color: 0xfff6e8, emissive: 0xfff1c4, emissiveIntensity: 0.35 });
     this.dyeMat = {};
     this.carryMesh = null;
     this.visitor = null;
@@ -82,6 +92,7 @@ export class Decor {
   }
 
   beginCarry(id) {
+    if (isKeep(id)) return this.beginKeep(id);
     const inv = this.game.inv;
     if (!ALL_ITEMS.includes(id) || !inv || inv.count(id) < 1) return false;
     if (this.carry) this.stow();
@@ -94,10 +105,24 @@ export class Decor {
     return true;
   }
 
+  beginKeep(id) {
+    if (!isKeep(id)) return false;
+    const have = (isTrophy(id) && this.game.missions?.trophies?.includes(id)) || (!isTrophy(id) && this.game.stalls?.owned?.includes(id));
+    if (!have) return false;
+    if (this.carry === id || this.list.some((p) => p.id === id)) return false;
+    if (this.carry) this.stow();
+    this.carry = id;
+    this.still = 0;
+    this.hold = 0;
+    this.syncCarryMesh();
+    this.game.saveSoon?.('decor');
+    return true;
+  }
+
   /** put the carried thing back in the bag */
   stow() {
     if (!this.carry) return false;
-    this.game.inv?.add(this.carry);
+    if (!isKeep(this.carry)) this.game.inv?.add(this.carry);
     this.carry = null;
     this.syncCarryMesh();
     return true;
@@ -165,11 +190,12 @@ export class Decor {
       if (Math.hypot(p.denx - x, p.denz - z) > 0.45) continue;
       this.detach(p);
       this.list.splice(i, 1);
-      if (giveBack) this.game.inv?.add(p.id);
+      if (giveBack && !isKeep(p.id)) this.game.inv?.add(p.id);
     }
   }
 
   attach(p) {
+    if (isKeep(p.id)) { this.attachKeep(p); return; }
     const geos = this.game.gather?.geos;
     const dye = DYE_COLOR[p.id];
     const geo = dye ? this.bead : (geos?.[p.id] || this.bead);
@@ -184,8 +210,59 @@ export class Decor {
     this.seatPiece(p);
   }
 
+  attachKeep(p) {
+    const g = new THREE.Group();
+    g.name = 'keep';
+    const id = p.id;
+    if (id === 'pearl_lantern') {
+      const post = new THREE.Mesh(this.post, this.wood);
+      post.position.y = 0.18;
+      const pearl = new THREE.Mesh(this.bead, this.pearlMat);
+      pearl.name = 'pearl';
+      pearl.scale.setScalar(0.1);
+      pearl.position.y = 0.4;
+      g.add(post, pearl);
+    } else if (id === 'wind_spinner') {
+      const hub = new THREE.Mesh(this.bead, this.shellMat);
+      hub.scale.setScalar(0.05);
+      hub.position.y = 0.3;
+      const a = new THREE.Mesh(this.arm, this.shellMat);
+      a.position.y = 0.3;
+      const b = a.clone();
+      b.rotation.y = Math.PI / 2;
+      g.add(hub, a, b);
+      g.userData.spin = true;
+    } else if (id === 'coral_sprig') {
+      const stem = new THREE.Mesh(this.post, this.coralMat);
+      stem.scale.set(0.6, 0.7, 0.6);
+      stem.position.y = 0.12;
+      const tip = new THREE.Mesh(this.bead, this.coralMat);
+      tip.scale.setScalar(0.06);
+      tip.position.set(0.08, 0.28, 0);
+      g.add(stem, tip);
+    } else if (id === 'mosaic_tile') {
+      const d = new THREE.Mesh(this.disc, this.tileMat);
+      d.position.y = 0.03;
+      g.add(d);
+    } else {
+      const medal = new THREE.Mesh(this.bead, this.medalMat);
+      medal.scale.setScalar(0.12);
+      medal.position.y = 0.12;
+      g.add(medal);
+    }
+    this.root.add(g);
+    p.mesh = g;
+    this.seatPiece(p);
+  }
+
   seatPiece(p) {
     if (!p.mesh || !this.game.world) return;
+    if (p.mesh.isGroup) {
+      const y = this.game.world.heightAt(p.x, p.z);
+      p.mesh.position.set(p.x, y, p.z);
+      if (!p.mesh.userData.spin) p.mesh.rotation.y = p.rot || 0;
+      return;
+    }
     const bead = p.mesh.geometry === this.bead;
     const s = bead ? 0.16 : 1.65;
     seat(this.game.world, p.mesh.geometry, { x: p.x, z: p.z, rot: p.rot, sx: s, sy: s, sz: s, tilt: 0.55, bury: 0.01 }, _m);
@@ -241,6 +318,15 @@ export class Decor {
     const o = this.game.octopus, w = this.game.world;
     if (!o || !w || !o.alive) return;
     for (let i = 0; i < this.list.length; i++) if (this.list[i].cool > 0) this.list[i].cool -= dt;
+    const gust = w.gust || 0;
+    const night = w.night || 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const mesh = this.list[i].mesh;
+      if (!mesh?.isGroup) continue;
+      if (mesh.userData.spin && gust > 0.15) mesh.rotation.y += dt * (1.2 + gust * 3);
+      const pearl = mesh.getObjectByName?.('pearl');
+      if (pearl?.material) pearl.material.emissiveIntensity = 0.2 + night * 0.85;
+    }
     const idx = pieceNear(this.list, o.x, o.z, o.camoActive ? 0.8 : 0.58);
     if (idx >= 0 && o.camoActive) { this.nudge(idx); this.hold = 0; }
     else if (this.carry && !o.carried && !o.tunnel && !o.waterKind) {
@@ -290,7 +376,7 @@ export class Decor {
     if (!Array.isArray(arr)) return;
     for (let i = 0; i < arr.length && this.list.length < MAX_ALL; i++) {
       const p = arr[i];
-      if (!p || !ALL_ITEMS.includes(p.id)) continue;
+      if (!p || !isDecorId(p.id)) continue;
       const piece = { id: p.id, x: p.x, z: p.z, rot: p.rot || 0, denx: p.denx, denz: p.denz, cool: 0 };
       this.list.push(piece);
       if (this.game.world && this.game.gather) this.attach(piece);
