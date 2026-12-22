@@ -1092,6 +1092,136 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(scoop.wet && scoop.wetOk && scoop.wetIn, `a pickup in the water still scoops and collects once (found ${scoop.wet}, wet ${scoop.wetIn})`);
 }
 
+// ================================================================ polish: Esc without a lock, shore step, cars, market, rests
+{
+  const esc = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    G.mockUnlockedSilently(true);
+    const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    key('Escape');
+    const opened = g.paused === true && document.getElementById('pause').hidden === false;
+    key('Escape');
+    const closed = g.paused === false && document.getElementById('pause').hidden === true;
+    G.mockUnlockedSilently(false);
+    return { opened, closed, locked: g.input.isLocked };
+  });
+  ok(esc.opened && esc.closed, `Esc opens pause without pointer lock, and Esc resumes (${esc.opened}, ${esc.closed})`);
+
+  const shore = await E(() => {
+    const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+    if (g.paused) g.setPaused(false);
+    const dir = w.dir, shell = w.shell || w.start;
+    let boundary = null;
+    for (let dz = -90; dz <= 50 && !boundary; dz += 2) {
+      for (let dx = -90; dx <= 90 && !boundary; dx += 2) {
+        const x = shell.x + dx, z = shell.z + dz;
+        if (!w.isSea(x, z)) continue;
+        for (const [sx, sz] of [[0, -2], [0, 2], [-2, 0], [2, 0]]) {
+          const nx = x + sx, nz = z + sz;
+          const floor = w.heightAt(nx, nz);
+          const deep = w.isSea(nx, nz) && (w.seaLevel - floor) > 0.9;
+          if (deep || (w.seaLevel - floor) >= 1.35) continue;
+          boundary = { x, z, nx, nz };
+          break;
+        }
+      }
+    }
+    if (!boundary) return { found: false };
+    G.teleport(boundary.x, boundary.z);
+    o.swim = 1; o.dive = 0.35; o.y = w.seaLevel - 0.25;
+    o.x = boundary.nx; o.z = boundary.nz;
+    g.advance(0.08);
+    const floor = w.heightAt(o.x, o.z);
+    return { found: true, y: o.y, floor, swim: o.swim, sea: w.isSea(o.x, o.z) };
+  });
+  ok(shore.found && !shore.sea && Math.abs(shore.y - shore.floor) < 0.2 && shore.swim < 0.05, `walking out of the sea sits on the sand (${shore.found ? (shore.y?.toFixed?.(2) + ' vs ' + shore.floor?.toFixed?.(2) + ', swim ' + shore.swim?.toFixed?.(2)) : 'no land'})`);
+
+  const cars = await E(() => {
+    const G = window.__game, g = G.game, w = g.world;
+    if (g.paused) g.setPaused(false);
+    const mgr = g.cars, list = mgr.cars;
+    if (list[0]) G.teleport(list[0].x, list[0].z);
+    g.advance(0.2);
+    for (const c of list) c.flips = 0;
+    for (let i = 0; i < 90; i++) g.advance(0.05);
+    let minD = 1e9, worst = 0, n = list.length;
+    for (let i = 0; i < list.length; i++) {
+      worst = Math.max(worst, list[i].flips || 0);
+      for (let j = i + 1; j < list.length; j++) {
+        const d = Math.hypot(list[i].px - list[j].px, list[i].pz - list[j].pz);
+        if (d < minD) minD = d;
+      }
+    }
+    return { n, worst, minD: minD === 1e9 ? 99 : minD };
+  });
+  ok(cars.n >= 2 && cars.worst <= 6 && cars.minD > 3.2, `cars do not flicker or overlap (${cars.n} cars, worst flips ${cars.worst}, closest ${cars.minD.toFixed(1)} m)`);
+
+  const mkt = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.paused) g.setPaused(false);
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    const stall = g.village.plan.stalls[0];
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.1);
+    const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    key('KeyE');
+    g.advance(0.05);
+    const opened = g.marketOpen === true && document.getElementById('market').hidden === false;
+    const closeLabel = document.querySelector('#market [data-act="close"]')?.textContent;
+    key('Escape');
+    const escClosed = g.marketOpen === false && document.getElementById('market').hidden === true;
+    key('KeyE');
+    g.advance(0.05);
+    key('Tab');
+    const tab = g.marketOpen === false && g.satchelOpen === true && document.getElementById('market').hidden === true;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.05);
+    key('KeyE');
+    g.advance(0.05);
+    const reopened = g.marketOpen === true;
+    G.teleport(stall.x + 8, stall.z + 8);
+    g.advance(0.25);
+    const walked = reopened && g.marketOpen === false;
+    if (g.marketOpen) g.closeMarket();
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    return { opened, escClosed, tab, walked, closeLabel };
+  });
+  ok(mkt.opened && mkt.escClosed && mkt.closeLabel === 'Close', `Esc closes the reef market, and Close stays Close (${mkt.closeLabel})`);
+  ok(mkt.tab && mkt.walked, 'Tab closes the market before the satchel, and walking away dismisses it');
+
+  const nooks = await E(() => {
+    const g = window.__game.game, w = g.world;
+    const out = (g.nooks?.list || []).map((n) => {
+      let bowl = null, slab = 0, deck = 0;
+      n.mesh.traverse((o) => {
+        const p = o.geometry?.parameters;
+        if (!p) return;
+        if (o.geometry.type === 'SphereGeometry') bowl = p.thetaStart;
+        if (o.geometry.type === 'BoxGeometry') {
+          if (p.height > 0.1 && p.height < 0.22 && p.width > 0.6) slab = p.height;
+          if (p.depth > deck) deck = p.depth;
+        }
+      });
+      return { id: n.id, y: +n.mesh.position.y.toFixed(3), h: +w.heightAt(n.x, n.z).toFixed(3), sea: w.seaLevel, bowl, slab, deck, dry: !w.isSea(n.x, n.z) && w.heightAt(n.x, n.z) >= 0.75 };
+    });
+    return out;
+  });
+  const byId = Object.fromEntries(nooks.map((n) => [n.id, n]));
+  ok(nooks.length === 3 && nooks.every((n) => n.dry && Math.abs(n.y - n.h) < 0.02 && n.y + 0.05 < n.sea + 2), `rest spots sit on the sand, not the tide line (${nooks.map((n) => n.id + ':' + n.y).join(' ')})`);
+  ok(byId.sun && byId.sun.slab >= 0.15 && byId.shell && byId.shell.bowl > 1.4 && byId.jetty && byId.jetty.deck > 2, `warm rock is a slab, the shell is an open bowl, the jetty is a pier (${byId.sun?.slab}, ${byId.shell?.bowl}, ${byId.jetty?.deck})`);
+}
+
 // ================================================================ the screen stays clean
 {
   await E(() => { const G = window.__game; if (G.paused) G.game.setPaused(false); });

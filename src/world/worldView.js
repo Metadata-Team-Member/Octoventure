@@ -442,7 +442,34 @@ export class WorldView {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeVertexNormals();
+    // one-cell apron so a shared chunk edge sees the same neighbours on both sides
+    const apron = 1, N = n + apron * 2, S = N + 1;
+    const apos = new Float32Array(S * S * 3);
+    for (let iz = 0; iz <= N; iz++) for (let ix = 0; ix <= N; ix++) {
+      const x = x0 + (ix - apron) * cell, z = z0 + (iz - apron) * cell;
+      const hh = w.gridH(Math.round((x + half) / cell), Math.round((z + half) / cell));
+      const ai = iz * S + ix;
+      apos[ai * 3] = x; apos[ai * 3 + 1] = hh; apos[ai * 3 + 2] = z;
+    }
+    const aidx = new Uint16Array(N * N * 6);
+    let ak = 0;
+    for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+      const a = iz * S + ix, b = a + 1, d = a + S, e2 = d + 1;
+      aidx[ak++] = a; aidx[ak++] = d; aidx[ak++] = b;
+      aidx[ak++] = b; aidx[ak++] = d; aidx[ak++] = e2;
+    }
+    const ageo = new THREE.BufferGeometry();
+    ageo.setAttribute('position', new THREE.BufferAttribute(apos, 3));
+    ageo.setIndex(new THREE.BufferAttribute(aidx, 1));
+    ageo.computeVertexNormals();
+    const an = ageo.getAttribute('normal').array;
+    const nor = new Float32Array(stride * stride * 3);
+    for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) {
+      const i = iz * stride + ix, ai = (iz + apron) * S + (ix + apron);
+      nor[i * 3] = an[ai * 3]; nor[i * 3 + 1] = an[ai * 3 + 1]; nor[i * 3 + 2] = an[ai * 3 + 2];
+    }
+    ageo.dispose();
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, this.terrainMat);
     mesh.receiveShadow = this.shadows;
@@ -533,7 +560,7 @@ export class WorldView {
     this.seaTex = tex;
     const mat = this.track(toonMat({ color: 0x2c93c4, roughness: 0.18, metalness: 0.05, normalMap: tex, normalScale: new THREE.Vector2(0.55, 0.55), transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
     const sea = new THREE.Mesh(geo, mat);
-    const centre = w.cCoast - 120 + size / 2;
+    const centre = w.cCoast - 400 + size / 2;
     sea.position.set(w.dir.x * centre, 0, w.dir.z * centre);
     sea.rotation.y = -w.angle;           // local +x now points along the sea direction
     sea.receiveShadow = false;
@@ -928,7 +955,7 @@ export class WorldView {
     this.sea.position.y = w.seaLevel;
     if (playerPos) {                                   // the sea is endless: the plane follows the player along the shore and out to sea (snapped so the ripples don't slide)
       const lat = Math.round(w.lateral(playerPos.x, playerPos.z) / 28) * 28;
-      const along = Math.round((playerPos.x * w.dir.x + playerPos.z * w.dir.z) / 28) * 28, c = Math.max(w.cCoast - 120 + this.sea.userData.size / 2, along);
+      const along = Math.round((playerPos.x * w.dir.x + playerPos.z * w.dir.z) / 28) * 28, c = Math.max(w.cCoast - 400 + this.sea.userData.size / 2, along);
       this.sea.position.x = w.dir.x * c + w.perp.x * lat; this.sea.position.z = w.dir.z * c + w.perp.z * lat;
     }
     this._updateTransient();
