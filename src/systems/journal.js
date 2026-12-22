@@ -16,6 +16,11 @@ export const TAB_SET = new Set(TABS);
  *   critter:id  a harmless critter of that kind has been close enough to see
  *   baby        a baby octopus has been found
  *   flower      a flower has been brushed
+ *   place:*     a house, a room, or a neighbourhood place
+ *   landmark:* a coast landmark (saved on the guide as well)
+ *   event:*    a world event
+ *   reef:*     reef life seen up close
+ *   trophy:*   a trophy an elder has given
  */
 export const ENTRIES = [
   // ---- creatures
@@ -85,6 +90,19 @@ export const ENTRIES = [
   { id: 'ev-lowtide', group: 'secret', glyph: 'b_wave', title: 'Low tide pools', note: 'When the sea pulls right back, little pools sit on the sand with a shell or a pebble in them.', how: 'event:lowtide' },
   { id: 'ev-bloom', group: 'secret', glyph: 'b_star', title: 'Night bloom', note: 'On a dark night the reef lights up, soft and green, as if the water remembered the sun.', how: 'event:bloom' },
   { id: 'ev-meteors', group: 'secret', glyph: 'b_sun', title: 'Falling stars', note: 'Out in the red country, some nights the stars fall and leave a warm pebble.', how: 'event:meteors' },
+  { id: 'lm-village', group: 'landmark', glyph: 'b_home', title: 'Coralhaven', note: 'A village of coral under the water, with pearl lights along the sand.', how: 'landmark:village' },
+  { id: 'lm-hall', group: 'landmark', glyph: 'mussel', title: 'Clam hall', note: 'A huge clam standing open, like a hall, with a soft pearl inside.', how: 'landmark:clamhall' },
+  { id: 'lm-arch', group: 'landmark', glyph: 'coral', title: 'Coral arch', note: 'A coral arch at the edge of the village. Swim through and the water feels wider.', how: 'landmark:arch' },
+  { id: 'lm-lamp', group: 'landmark', glyph: 'b_sun', title: 'Lamp gallery', note: 'The top of the coast light. The glass is warm and the shore is far below.', how: 'landmark:lamp' },
+  { id: 'lm-rock', group: 'landmark', glyph: 'ochre', title: 'Red rock', note: 'A great red rock in the dry country. It glows when the day is low.', how: 'landmark:redrock' },
+  { id: 'lm-drain', group: 'landmark', glyph: 'b_wave', title: 'Storm drain', note: 'A dark pipe under the streets, with a second mouth somewhere else.', how: 'landmark:drain' },
+  { id: 'lm-maze', group: 'landmark', glyph: 'b_maze', title: 'Maze centre', note: 'The middle of the hedges, where a little pool waits.', how: 'landmark:maze' },
+  { id: 'rf-turtle', group: 'reef', glyph: 'b_leaf', title: 'Reef turtle', note: 'A slow green turtle that paddles around the quiet cave.', how: 'reef:turtle' },
+  { id: 'rf-shark', group: 'reef', glyph: 'b_wave', title: 'Whale shark', note: 'A huge quiet shark that circles the village. It is not hunting.', how: 'reef:shark' },
+  { id: 'rf-fish', group: 'reef', glyph: 'shrimp', title: 'Reef fish', note: 'A small school of gold fish, always just ahead in the water.', how: 'reef:fish' },
+  { id: 'rf-star', group: 'reef', glyph: 'b_star', title: 'Sea stars', note: 'Orange stars lying on the sand near the cave.', how: 'reef:star' },
+  { id: 'tr-any', group: 'trophy', glyph: 'trophy', title: 'A kept prize', note: 'A little prize from an elder, yours to keep.', how: 'trophy:any' },
+  { id: 'tr-pin', group: 'trophy', glyph: 'trophy', title: 'Pearl Pin', note: 'A small pin from the reef elder, for a den of your own.', how: 'trophy:Pearl Pin' },
 ];
 export const ENTRY_IDS = ENTRIES.map((e) => e.id);
 export const ENTRY_BY = Object.fromEntries(ENTRIES.map((e) => [e.id, e]));

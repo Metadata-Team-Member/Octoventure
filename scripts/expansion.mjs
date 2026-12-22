@@ -1,6 +1,6 @@
 // Living Coast expansion checks. Node logic, then the live build in headless Chrome.
 import puppeteer from 'puppeteer-core';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WorldData } from '../src/world/worldData.js';
@@ -84,6 +84,9 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
   ok(messy.decor.some((p) => p.id === 'Pearl Pin') && !messy.decor.some((p) => p.id === 'not-a-thing') && isDecorId('Pearl Pin'), 'a trophy can be saved as decor and junk ids cannot');
   const old = readSaveText(JSON.stringify({ v: 10, seed: 45, fresh: true, octo: { heading: 0, health: 90, energy: 90 }, run: 0, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.2, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, lv: { xp: 15, b: [], st: {} }, journal: { seen: [], tab: 'bag' } }));
   ok(old && old.v === 12 && old.missions && old.home && old.events && old.guide && old.lv.xp === 15, 'a v10 save still migrates, and gains missions plus the new blocks');
+  const seen = validateSave({ ...up, guide: { landmarks: ['village', 'maze', 'lamp', 'nope', 'village'], photos: 4.2 } });
+  ok(seen && seen.guide.landmarks.join() === 'village,maze,lamp' && seen.guide.photos === 4, 'guide landmarks round-trip in v12 and junk is dropped');
+  ok(JSON.stringify(validateSave(seen).guide) === JSON.stringify(seen.guide), 'a seen guide validates again');
 }
 
 {
@@ -97,6 +100,14 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
   ok(conditionsOk('bloom', { band: BAND.sea, night: 0.6, tide: 0 }) && !conditionsOk('bloom', { band: BAND.sea, night: 0.2, tide: 0 }) && !conditionsOk('bloom', { band: BAND.shore, night: 0.9, tide: 0 }), 'bloom only at night in the sea');
   ok(conditionsOk('meteors', { band: BAND.outback, night: 0.8, tide: 0 }) && !conditionsOk('meteors', { band: BAND.outback, night: 0.2, tide: 0 }) && !conditionsOk('meteors', { band: BAND.town, night: 0.9, tide: 0 }), 'meteors only at night in the outback');
   for (const how of ['event:lowtide', 'event:bloom', 'event:meteors']) ok(ENTRIES.some((e) => e.how === how && e.title && e.note), `journal has ${how}`);
+  for (const how of ['landmark:village', 'landmark:clamhall', 'landmark:arch', 'landmark:lamp', 'landmark:redrock', 'landmark:drain', 'landmark:maze', 'reef:turtle', 'reef:shark', 'reef:fish', 'reef:star', 'trophy:any', 'trophy:Pearl Pin']) {
+    const e = ENTRIES.find((x) => x.how === how);
+    ok(!!e && e.title && e.note && !/toughen|armou?r|counter/i.test(e.title + e.note), `journal has ${how}`);
+  }
+  const au = readFileSync(new URL('../src/audio.js', import.meta.url), 'utf8');
+  const sp = au.slice(au.indexOf('  splash('), au.indexOf('  submerge('));
+  ok(sp.startsWith("  splash(kind = 'pond', speed = 4)") && sp.includes('this.bubbles(small ? 3 : 7') && !/cicada/i.test(au), 'splash is unchanged and there is no cicada');
+  ok(/kelpChime\(/.test(au) && /clamHum\(/.test(au) && /porchChime\(/.test(au) && /tinRain\(/.test(au), 'kelp, clam, porch and tin-roof sounds are in the audio');
 }
 
 const chrome = process.env.CHROME_PATH || [
@@ -285,6 +296,186 @@ await page.evaluate(() => {
 });
 await page.screenshot({ path: resolve('docs/event-meteors.png') });
 ok(problems.length === 0, `event page has no errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
+
+const key = (code) => page.evaluate((c) => {
+  const g = window.__game.game;
+  if (g.paused) g.setPaused(false);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c === 'KeyP' ? 'p' : 'Escape', bubbles: true }));
+  return { on: !!g.photo?.on, paused: !!g.paused, state: g.state };
+}, code);
+
+const blocked = await page.evaluate(() => {
+  const G = window.__game, g = G.game;
+  g.closeTalk?.();
+  g.closeMarket?.();
+  if (g.satchelOpen) g.closeSatchel();
+  if (g.paused) g.setPaused(false);
+  G.clearDebugCam();
+  G.startEvent('nope');
+  g.openTalk('sea');
+  const talking = !!g.session;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', bubbles: true }));
+  const duringTalk = !!g.photo?.on;
+  g.closeTalk();
+  g.openSatchel();
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p', bubbles: true }));
+  const duringBag = !!g.photo?.on;
+  g.closeSatchel();
+  if (g.paused) g.setPaused(false);
+  return { talking, duringTalk, duringBag, paused: g.paused, satchel: g.satchelOpen };
+});
+ok(blocked.talking && blocked.duringTalk === false && blocked.duringBag === false && blocked.paused === false, `P does nothing while talking or in the satchel (${JSON.stringify(blocked)})`);
+
+const pressed = await key('KeyP');
+const opened = await page.evaluate(() => {
+  const g = window.__game.game;
+  const hidden = ['talk-hint', 'mission-pin', 'minimap', 'clock'].every((id) => document.getElementById(id)?.hidden === true);
+  const strip = document.getElementById('photo');
+  const c0 = { x: g.camera.position.x, y: g.camera.position.y, z: g.camera.position.z };
+  g.photo.orbit(120, -30);
+  g.input.keys.add('KeyD');
+  g.photo.update(0.05);
+  g.input.keys.delete('KeyD');
+  const c1 = { x: g.camera.position.x, y: g.camera.position.y, z: g.camera.position.z };
+  const moved = Math.hypot(c1.x - c0.x, c1.y - c0.y, c1.z - c0.z);
+  const rt = g.runTime;
+  return { on: !!g.photo?.on, hidden, strip: strip && strip.hidden === false, moved, rt, paused: g.paused };
+});
+ok(pressed.on && opened.on && opened.hidden && opened.strip && opened.moved > 0.15 && opened.paused === false, `P opens photo mode, hides overlays and orbits (${opened.moved.toFixed(2)}; press ${JSON.stringify(pressed)})`);
+const frozenAt = opened.rt;
+await new Promise((r) => setTimeout(r, 450));
+const frozen = await page.evaluate((rt) => ({ rt: window.__game.game.runTime, same: Math.abs(window.__game.game.runTime - rt) < 0.05, on: !!window.__game.game.photo?.on }), frozenAt);
+ok(frozen.on && frozen.same, `photo mode freezes the world (${frozenAt.toFixed(2)} -> ${frozen.rt.toFixed(2)})`);
+
+const shotPhoto = await page.evaluate(() => {
+  const g = window.__game.game;
+  const downloads = [];
+  const orig = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    downloads.push(this.download || '');
+    return orig.apply(this, arguments);
+  };
+  const saved = g.photo.save();
+  HTMLAnchorElement.prototype.click = orig;
+  const hide = document.querySelector('#photo [data-act="hide"]');
+  hide?.click();
+  const hiddenOcto = g.octopus.group.visible === false;
+  hide?.click();
+  const shownOcto = g.octopus.group.visible === true;
+  return {
+    saved, hiddenOcto, shownOcto,
+    name: downloads[0] || g.photo.lastName,
+    head: (g.photo.lastPng || '').slice(0, 22),
+    len: (g.photo.lastPng || '').length,
+    colours: g.photo.colours,
+    photos: g.guideState?.photos || 0,
+  };
+});
+ok(shotPhoto.saved && shotPhoto.name === 'octoventure-photo.png' && shotPhoto.head === 'data:image/png;base64,' && shotPhoto.len > 1000 && shotPhoto.colours >= 2 && shotPhoto.photos >= 1 && shotPhoto.hiddenOcto && shotPhoto.shownOcto, `save photo is a real PNG named octoventure-photo.png (${shotPhoto.colours} colours, ${shotPhoto.len} chars)`);
+
+await page.evaluate(() => document.querySelector('#photo [data-act="close"]')?.click());
+const closed = await page.evaluate(() => {
+  const g = window.__game.game;
+  return { on: !!g.photo?.on, paused: g.paused, rt: g.runTime };
+});
+ok(closed.on === false && closed.paused === false, 'Close leaves photo mode without pausing');
+await key('KeyP');
+await key('Escape');
+const esc = await page.evaluate(() => {
+  const g = window.__game.game;
+  return { on: !!g.photo?.on, paused: g.paused, rt: g.runTime };
+});
+ok(esc.on === false && esc.paused === false, 'Esc leaves photo mode without pausing');
+await new Promise((r) => setTimeout(r, 400));
+const moving = await page.evaluate((rt) => window.__game.game.runTime > rt + 0.05, esc.rt);
+ok(moving, 'the world moves again after photo mode');
+
+const guide = await page.evaluate(() => {
+  const G = window.__game, g = G.game, ROCK = { x: 430, z: -385 };
+  const go = (x, z) => { G.teleport(x, z); g.advance(0.35); };
+  const v = g.village.plan;
+  go(v.x, v.z);
+  go(v.hall.x, v.hall.z);
+  go(v.arch.x, v.arch.z);
+  const shark = g.village.shark?.position;
+  if (shark) go(shark.x, shark.z);
+  const grot = g.reef.grotto;
+  if (grot) go(grot.x, grot.z);
+  go(ROCK.x, ROCK.z);
+  const drain = g.places.plan.pois.find((p) => p.id === 'drain');
+  if (drain) go(drain.x, drain.z);
+  const maze = g.places.plan.maze;
+  if (maze) go(maze.x, maze.z);
+  if (g.places.indoor || g.places.phase) g.places.leaveNow();
+  g.places.tryEnterTower();
+  g.advance(0.55);
+  const lamp = g.guideState.landmarks.includes('lamp') && g.journal.has('lm-lamp');
+  g.places.leaveNow();
+  g.missions.trophies = ['Pearl Pin'];
+  g.advance(0.2);
+  const ids = ['lm-village', 'lm-hall', 'lm-arch', 'lm-lamp', 'lm-rock', 'lm-drain', 'lm-maze', 'rf-turtle', 'rf-shark', 'rf-fish', 'rf-star', 'tr-any', 'tr-pin', 'ev-lowtide'];
+  const has = Object.fromEntries(ids.map((id) => [id, g.journal.has(id)]));
+  g.openSatchel();
+  g.satchel.setTab('journal');
+  g.satchel.render();
+  const dom = [...document.querySelectorAll('[data-ent]')].map((el) => el.dataset.ent);
+  const sil = document.querySelector('[data-ent="lm-village"]');
+  g.closeSatchel();
+  if (g.paused) g.setPaused(false);
+  return { has, landmarks: g.guideState.landmarks.slice(), dom: ids.every((id) => dom.includes(id)), lamp, seenClass: sil ? sil.className : '' };
+});
+ok(guide.has['lm-village'] && guide.has['lm-hall'] && guide.has['lm-arch'] && guide.lamp && guide.has['lm-rock'] && guide.has['lm-drain'] && guide.has['lm-maze'], `landmarks are discovered (${guide.landmarks.join(',')})`);
+ok(guide.has['rf-turtle'] && guide.has['rf-shark'] && guide.has['rf-fish'] && guide.has['rf-star'], 'reef life is discovered');
+ok(guide.has['tr-any'] && guide.has['tr-pin'] && guide.has['ev-lowtide'] && guide.dom, 'journal shows landmarks, reef life, trophies and events');
+ok(/got/.test(guide.seenClass), 'a seen landmark is drawn in, not left as a silhouette');
+
+const sound = await page.evaluate(() => {
+  const G = window.__game, g = G.game, w = g.world;
+  while ((g.soundMode ?? 0) !== 0) g.cycleSound();
+  g.audio.muted = false;
+  if (g.places.indoor || g.places.phase) g.places.leaveNow();
+  const before = { ...g.audio.placeHits };
+  const fan = g.village.sway?.[0];
+  if (!fan) return { kelp: false, clam: false, porch: false, tin: false, miss: true, fan: false, hits: { ...g.audio.placeHits } };
+  G.teleport(g.village.plan.x, g.village.plan.z);
+  g.advance(0.45);
+  G.teleport(fan.position.x, fan.position.z);
+  g.advance(0.5);
+  const kelp = g.audio.placeHits.kelp > before.kelp;
+  const swim = g.octopus.swim;
+  G.teleport(g.village.plan.hall.x, g.village.plan.hall.z);
+  g.advance(0.45);
+  const clam = g.audio.placeHits.clam > (before.clam || 0);
+  let porchSpot = null;
+  for (let z = 20; z < 280 && !porchSpot; z += 14) {
+    for (let x = -180; x < 180; x += 16) {
+      const b = w.biomeAt(x, z);
+      if ((b === 'suburb' || b === 'town') && w.bandAt(x, z) === 2) { porchSpot = { x, z, b }; break; }
+    }
+  }
+  if (!porchSpot || !fan) return { kelp: false, clam: false, porch: false, tin: false, swim, miss: true, fan: !!fan, hits: { ...g.audio.placeHits } };
+  G.teleport(porchSpot.x, porchSpot.z);
+  g.env.gustT = 3;
+  g.env.gustLen = 5;
+  g.env.nextGust = 40;
+  g.advance(0.45);
+  const porch = g.audio.placeHits.porch > before.porch;
+  const gust = g.world.gust;
+  const home = g.places.plan.homes[0];
+  g.places.tryEnter(home);
+  g.advance(0.55);
+  g.env.target = 'rain';
+  g.env.kind = 'rain';
+  g.env.rain = 0.8;
+  g.env.timer = 90;
+  g.advance(0.45);
+  const tin = g.audio.placeHits.tin > before.tin;
+  const indoor = !!g.places.indoor && !g.places.tower;
+  g.places.leaveNow();
+  return { kelp, clam, porch, tin, swim, gust, indoor, biome: porchSpot?.b || null, hits: { ...g.audio.placeHits }, muted: g.audio.muted };
+});
+ok(sound.kelp && sound.clam && sound.porch && sound.tin && sound.muted === false, `place sounds play with sound on (${JSON.stringify(sound)})`);
+ok(problems.length === 0, `photo and guide page has no errors (${problems.slice(0, 3).join(' | ') || 'clean'})`);
 
 const page2 = await browser.newPage();
 await page2.setViewport({ width: 1100, height: 700 });

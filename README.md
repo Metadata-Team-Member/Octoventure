@@ -64,13 +64,14 @@ npm test
 | Pause / release the mouse | **Esc** (pause menu: Resume, difficulty, Daily, New start, and a quiet list of these controls) | Start |
 | Map (a sketch of ground you have already crossed; fog everywhere else) | **M** | |
 | Sound (all / effects / off) | **N** | |
+| Photo mode (orbit the octopus and save a picture) | **P** (Esc or Close to leave) | |
 | Restart after dying | button, or **R** | |
 
 **Tab** opens your satchel: what you have gathered on the left, what you can make on the right, all in pictures. The game is fully paused while it is open. Gather small things by touching them as you go; work out what they are good for.
 
 Your progress is saved automatically in this browser (no account): press **Play** and you carry on where you were. The pause menu has tiny **New start**, **Copy code** and **Paste code** chips; a code moves your game to another browser.
 
-Mouse-look uses Pointer Lock; Esc releases it and pauses (nothing dries or moves). If the browser refuses the lock it falls back to click-and-drag. Touch screens get an on-screen joystick, RUN and CAMO buttons (shown only once you touch the screen).
+Mouse-look uses Pointer Lock; Esc releases it and pauses (nothing dries or moves). If the browser refuses the lock it falls back to click-and-drag. Touch screens get an on-screen joystick, RUN and CAMO buttons, and a small camera button for Photo mode (shown only once you touch the screen).
 
 **URL options:** `?seed=1234` a different, debug-only world (the real game is always the one world) - `?daily=1` today's start point (Perth date; the same for everyone) - `?difficulty=gentle|normal|harsh` - `?size=2400` world width/depth in metres (default 1600, i.e. 4x the area of the first prototype; counts scale with the area) - `?shadows=0` faster on weak GPUs - `?autostart=1` skip the title - `?debug=1` fps / position overlay. Shift-click **Play** starts from today's daily start.
 

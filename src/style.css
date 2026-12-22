@@ -26,6 +26,7 @@ button.link { display: block; margin: 14px auto 0; background: none; border: 0; 
 #btn-camo { bottom: 36px; }
 #btn-sprint { bottom: 134px; background: rgba(255,150,60,0.55); }
 #btn-talk { bottom: 232px; background: rgba(30,107,255,0.7); }
+#btn-photo { top: 16px; right: 16px; bottom: auto; width: 52px; height: 52px; font-size: 11px; letter-spacing: 0.04em; background: rgba(14,60,70,0.88); }
 @media (max-width: 720px) { .card { padding: 18px; } .card h1 { font-size: 24px; } }
 
 .sub-title { font-size: 22px; font-weight: 600; color: #7fd8ff; letter-spacing: 0.04em; }
@@ -251,6 +252,11 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #mission-toast[hidden] { display: none; }
 #mission-pin { position: fixed; right: 12px; bottom: 12px; max-width: 220px; padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.35); background: rgba(9,38,48,0.9); color: #f2fbff; font: 600 11px/1.3 "Segoe UI", system-ui, sans-serif; z-index: 6; }
 #mission-pin[hidden] { display: none; }
+#photo { position: fixed; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; z-index: 9; pointer-events: none; }
+#photo[hidden] { display: none; }
+.photo-strip { pointer-events: auto; display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: linear-gradient(180deg, rgba(14,60,70,0.97), rgba(9,38,48,0.97)); color: #f2fbff; border: 1px solid rgba(255,255,255,0.24); border-radius: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.4); }
+.photo-strip button { border: 1px solid rgba(255,255,255,0.45); border-radius: 10px; padding: 7px 10px; background: #1f6f8b; color: #f2fbff; font: 700 13px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.photo-strip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #dialogue { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; z-index: 8; pointer-events: none; }
 #dialogue[hidden] { display: none; }
 .dlg-card { pointer-events: auto; width: min(560px, calc(100% - 24px)); background: linear-gradient(180deg, rgba(14,60,70,0.97), rgba(9,38,48,0.97)); color: #f2fbff; border: 1px solid rgba(255,255,255,0.24); border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.4); }
