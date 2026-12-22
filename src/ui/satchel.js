@@ -20,6 +20,25 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
+function quietShells(days) {
+  const real = (days || []).filter((d) => d && /^[0-9-]{8,12}$/.test(d.key));
+  if (real.length < 2) return real.length ? real : [{ key: 'today', marks: ['visit'] }];
+  const sorted = [...real].sort((a, b) => (a.key < b.key ? -1 : 1));
+  const out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0) {
+      const a = Date.parse(sorted[i - 1].key + 'T00:00:00Z');
+      const b = Date.parse(sorted[i].key + 'T00:00:00Z');
+      const diff = Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86400000) : 0;
+      for (let g = 1; g < diff && g < 6 && out.length < 7; g++) {
+        out.push({ key: new Date(a + g * 86400000).toISOString().slice(0, 10), marks: [] });
+      }
+    }
+    out.push(sorted[i]);
+  }
+  return out.slice(-7);
+}
+
 const OCTO_SVG = `<svg class="por-svg" viewBox="0 0 64 64" aria-hidden="true">
   <g class="por-arm-ink">
     <path d="M17 33c-8 2-10 11-5 17" stroke-width="6.6"/>
@@ -382,6 +401,25 @@ export class Satchel {
     const page = this.misPage, g = this.game;
     const state = g.missions || emptyMissions();
     page.innerHTML = '';
+    const fav = g.favourView?.();
+    if (fav) {
+      const card = el('section', 'mis-npc met');
+      card.append(el('h3', '', `<span>Today's tide favour</span><small>${esc(fav.who)}</small>`));
+      card.append(el('p', 'mis-perks', esc(fav.line)));
+      const stamps = el('div', 'tide-stamps');
+      stamps.setAttribute('aria-label', 'Tide calendar');
+      const shown = quietShells(fav.days);
+      for (const day of shown) {
+        const favour = day.marks.includes('favour');
+        const visit = day.marks.includes('visit');
+        const s = el('span', 'tide-stamp' + (favour ? ' favour' : visit ? ' inked' : ''));
+        s.textContent = favour ? '★' : visit ? '●' : '○';
+        s.title = favour ? 'a favour kept' : visit ? 'a day you came by' : 'a quiet day';
+        stamps.append(s);
+      }
+      card.append(stamps);
+      page.append(card);
+    }
     const row = (id, met) => {
       const m = missionById(id);
       if (!m) return null;

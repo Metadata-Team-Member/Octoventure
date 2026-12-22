@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { GameAudio, SCOOP_NOTES, SCOOP_WINDOW } from '../src/audio.js';
 import { readSaveText, validateSave, SAVE_VERSION } from '../src/systems/save.js';
 import { HAUL_KINDS } from '../src/systems/haul.js';
+import { FAVOURS, favourFor, stampDay } from '../src/systems/tide.js';
+import { MISSIONS } from '../src/systems/missions.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -13,6 +15,12 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
 {
   ok(SAVE_VERSION === 13, 'save version is 13');
   ok(HAUL_KINDS.join() === 'pebble,shellhalf,crab,sponge', 'a pebble, a shell half, a crab or a sponge can be carried');
+  const day = favourFor('2026-12-22');
+  ok(day === favourFor('2026-12-22') && FAVOURS.includes(day), `one favour for a day (${day.id})`);
+  ok(!MISSIONS.some((m) => FAVOURS.some((f) => f.id === m.id)) && MISSIONS.length === 20, 'a tide favour is not a twenty-first mission');
+  const once = stampDay(stampDay({ days: [] }, '2026-12-22', 'visit'), '2026-12-22', 'visit');
+  const gap = stampDay(once, '2026-12-24', 'favour');
+  ok(once.days.length === 1 && once.days[0].marks.join() === 'visit' && gap.days.length === 2 && !JSON.stringify(gap).includes('miss'), 'a visit is stamped once and a skipped day is only a gap');
   const audio = new GameAudio();
   const a = audio.scoopChain(1);
   const b = audio.scoopChain(1.4);
@@ -424,6 +432,37 @@ const glass = await page.evaluate(() => {
 });
 ok(glass.jar.crafted && glass.jar.used && glass.jar.n >= 1 && glass.jar.why === 'jar', `a glass jar clinks as it settles (${glass.jar.why}, ${glass.jar.n})`);
 ok(glass.made && glass.on && glass.n >= 1 && glass.why === 'shield' && glass.shut > 0.8, `a shell shield clinks when it closes (${glass.why}, ${glass.shut.toFixed(2)})`);
+
+const tide = await page.evaluate(() => {
+  const G = window.__game, g = G.game;
+  const before = MISSION_COUNT(g);
+  g.tickFavour(0.05);
+  g.satchel.renderMissions();
+  const text = g.satchel.misPage.innerText;
+  const stamps = g.satchel.misPage.querySelectorAll('.tide-stamp').length;
+  const key = g.dailyRequest.lastKey;
+  g.dailyRequest.request = 'reef';
+  g.dailyRequest.done = false;
+  g._reefT = 0;
+  G.clearPredators();
+  G.teleportToOcean(6);
+  G.freezeTime(true);
+  G.setTime(0.04);
+  g.env.apply();
+  G.advance(1.25);
+  const done = !!g.dailyRequest.done && g.dailyRequest.request === 'reef';
+  const marks = (g.calendarState.days.find((d) => d.key === key)?.marks || []).join(',');
+  g.openTalk('sea');
+  const line = g.session?.lines?.[g.session.lines.length - 1] || '';
+  g.closeTalk();
+  const toast = document.getElementById('mission-toast');
+  const banner = !!(toast && !toast.hidden);
+  G.freezeTime(false);
+  return { before, after: MISSION_COUNT(g), text: text.includes("Today's tide favour"), stamps, done, marks, line, banner, who: text.includes('Nana Pearl') || text.includes('Salty Sam') };
+  function MISSION_COUNT(game) { return Object.keys(game.missions?.states || {}).length; }
+});
+ok(tide.text && tide.who && tide.stamps >= 1 && !tide.banner, `the favour lives in the satchel, not a banner (${tide.stamps} stamps)`);
+ok(tide.done && tide.marks.includes('favour') && /night reef|tight crack/.test(tide.line) && tide.before === tide.after, `watching the night reef keeps the favour and does not add a mission (${tide.marks})`);
 
 const chip = await page.evaluate(() => {
   const g = window.__game.game;

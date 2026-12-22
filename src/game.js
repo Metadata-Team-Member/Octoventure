@@ -47,6 +47,7 @@ import { OpeningBeat } from './systems/opening.js';
 import { InkDecoy } from './systems/decoy.js';
 import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
+import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
@@ -353,6 +354,8 @@ void main(){
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
+    this._shells0 = this.progress?.shells || 0;
+    this._reefT = 0;
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
@@ -544,6 +547,7 @@ void main(){
 
     if (playing) {
       this.runTime += dt;
+      this.tickFavour(dt);
       this.places?.update(dt, o);
       const away = !!this.places?.indoor;
       if (!away) {
@@ -786,6 +790,56 @@ void main(){
     const a = { x: s.x + 3.4, z: s.z + 9 };
     const b = { x: a.x, z: a.z + 6.5 };
     w.tunnels.push({ a, b, kind: 'crack', wet: true, tight: true });
+  }
+
+  /** one elder favour for this Perth day. Skipping a day leaves an empty stamp, never a scolding. */
+  tickFavour(dt) {
+    const key = todayKey();
+    const cur = this.dailyRequest || { lastKey: '', request: '', done: false };
+    if (cur.lastKey !== key) {
+      const f = favourFor(key);
+      this.dailyRequest = { lastKey: key, request: f.id, done: false };
+      this._shells0 = this.progress?.shells || 0;
+      this._reefT = 0;
+    }
+    this.calendarState = stampDay(this.calendarState, key, 'visit');
+    const d = this.dailyRequest;
+    if (!d || d.done || !this.octopus?.alive) return;
+    const o = this.octopus, w = this.world;
+    if (!w) return;
+    if (d.request === 'cowrie' && (this.progress?.shells || 0) > (this._shells0 || 0)) this.finishFavour();
+    else if (d.request === 'reef' && w.night > 0.55 && w.isSea(o.x, o.z)) {
+      this._reefT = (this._reefT || 0) + dt;
+      if (this._reefT >= 1) this.finishFavour();
+    } else if (d.request === 'tide' && w.bandAt(o.x, o.z) === 1 && (this.env?.tide ?? 0) < -0.2) this.finishFavour();
+  }
+  finishFavour() {
+    const d = this.dailyRequest;
+    if (!d || d.done) return false;
+    d.done = true;
+    this.calendarState = stampDay(this.calendarState, d.lastKey, 'favour');
+    if (!this.reduced) this.audio?.milestone?.();
+    this.saveSoon?.('favour');
+    return true;
+  }
+  favourLine(npcId) {
+    const f = favourById(this.dailyRequest?.request);
+    if (!f || f.npc !== npcId) return '';
+    const noticed = this.verbsState?.squeeze
+      ? 'I saw you slip a tight crack. Clever arms. '
+      : (this.eventLog?.seen?.length ? 'The world put on a show, and you were there. ' : '');
+    return noticed + (this.dailyRequest.done ? f.thanks : f.ask);
+  }
+  favourView() {
+    const key = this.dailyRequest?.lastKey || todayKey();
+    const f = favourById(this.dailyRequest?.request) || favourFor(key);
+    const days = this.calendarState?.days || [];
+    return {
+      who: f.who,
+      line: this.dailyRequest?.done ? f.thanks : f.ask,
+      done: !!this.dailyRequest?.done,
+      days: days.map((d) => ({ key: d.key, marks: d.marks || [] })),
+    };
   }
 
   /** a soft clink: a tossed stone, a shell closing, or a jar settling */
@@ -1149,6 +1203,8 @@ void main(){
   openTalk(npcId) {
     if (!this.missions) return;
     const session = beginTalk(npcId, this.missions);
+    const extra = this.favourLine(npcId);
+    if (extra) session.lines.push(extra);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;

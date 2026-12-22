@@ -203,6 +203,10 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes satFlip { from { transform: rotateX(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .sat-page-mis { flex-direction: column; gap: 8px; padding: 8px 16px 16px; overflow: auto; }
+.tide-stamps { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.tide-stamp { width: 18px; height: 18px; border: 2px solid #f2fbff; border-radius: 50%; color: #f2fbff; font: 700 11px/14px "Segoe UI", system-ui, sans-serif; text-align: center; }
+.tide-stamp.inked { background: #7ec8d6; color: #08242c; }
+.tide-stamp.favour { border-radius: 3px; background: #f2c96b; color: #08242c; }
 .mis-npc { border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.04); }
 .mis-npc.locked { opacity: 0.55; }
 .mis-npc h3 { margin: 0 0 6px; font: 700 13px/1.2 "Segoe UI", system-ui, sans-serif; display: flex; gap: 8px; align-items: baseline; }
