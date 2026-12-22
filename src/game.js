@@ -46,6 +46,7 @@ import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, expl
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
+import { Village } from './world/village.js';
 import { ROCK } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
@@ -239,7 +240,7 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.village?.dispose(); this.village = null; this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
@@ -249,6 +250,8 @@ void main(){
     carveCamps(this.world);
     this.genMs = performance.now() - g0;
     this.reef.bind(this.world);
+    this.village = new Village(this.scene);
+    this.village.rebuild(this.world);
     // where this game begins: a saved position, or a fresh random start (the daily start is the same for everybody that day)
     if (save?.octo && !save.fresh) this.world.setSpawn(save.octo.x, save.octo.z);
     else this.world.pickSpawn(this.daily ? mulberry32(dailySeed()) : mulberry32((Math.random() * 4294967296) >>> 0));
@@ -565,6 +568,7 @@ void main(){
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
     if (playing) this.updateJournal();
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
+    if (!this.places?.indoor) this.village?.update(dt, world, o);
     if (playing && this.missions && !this.places?.indoor) {
       const band = world.bandAt(o.x, o.z);
       const ids = missionTick(this.missions, dt, {
