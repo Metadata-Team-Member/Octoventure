@@ -45,6 +45,8 @@ import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
 import { OpeningBeat } from './systems/opening.js';
 import { InkDecoy } from './systems/decoy.js';
+import { Haul } from './systems/haul.js';
+import { Toys } from './systems/toys.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
@@ -122,6 +124,8 @@ export class Game {
     this.seaBeat = new SeaBeat(this.scene);
     this.opening = new OpeningBeat(this.scene);
     this.decoy = new InkDecoy(this.scene);
+    this.haul = new Haul(this);
+    this.toys = new Toys(this);
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     // saves are for the real game: a fixed ?seed= / ?daily world (tests, sharing a link) never reads or overwrites the one in the browser
     this.saveEnabled = !params.has('seed') && !params.has('daily') && !params.has('nosave');
@@ -344,6 +348,10 @@ void main(){
     this.opening?.reset();
     if ((!save || save.fresh) && !this.feelState?.intro) this.opening?.begin(this);
     this.decoy?.reset(this.world);
+    this.haul?.reset();
+    this.toys?.reset(this.world);
+    this.clinkN = 0;
+    this.clinkWhy = '';
     this.placeTightGap();
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
@@ -523,6 +531,7 @@ void main(){
     const indoors = !!this.places?.indoor;
     o.reducedMotion = !!this.reduced;
     o.squeezeHeld = !!inp.squeeze;
+    o.spongeHeld = this.haul?.id === 'sponge';
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
@@ -549,7 +558,7 @@ void main(){
       this.env.updatePuddles(dt, o);
       // abilities: ink (water only) and the venom bite (last resort)
       if (o.alive && !talking && !marketing) {
-        if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact()) this.tryNip();
+        if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact() && !this.tryCarry()) this.tryNip();
         if (inp.shelter) this.abilities.quickShelter(); if (inp.boost) this.abilities.quickBoost(); if (inp.den) this.abilities.use('den');
       } else if (talking && !justOpened) {
         if (inp.ink) this.dialogueAct('close');
@@ -571,6 +580,7 @@ void main(){
       this.fx.update(dt, o, { step: (wet, spd) => this.audio.step(wet, spd) });
       this.collect.update(dt, o, this.runTime);
       if (this.world.bait) { this.world.bait.t -= dt; if (this.world.bait.t <= 0) this.world.bait = null; }
+      if (this.world.clink) { this.world.clink.t -= dt; if (this.world.clink.t <= 0) this.world.clink = null; }
       const flowerTouches = this.flowers.touches;
       this.flowers.update(dt, o, this.runTime);
       if (this.flowers.touches > flowerTouches) this.journal.seeHow('flower');
@@ -597,6 +607,9 @@ void main(){
       this.gather.update(dt, o);
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
+      if (o.clinkEvent) { const why = o.clinkEvent; o.clinkEvent = null; this.noteClink(why); }
+      this.haul?.update();
+      this.toys?.update(dt, o);
       if (o.tunnelEvent) {
         const tight = !!o.tunnelEvent.tight;
         o.tunnelEvent = null;
@@ -773,6 +786,26 @@ void main(){
     const a = { x: s.x + 3.4, z: s.z + 9 };
     const b = { x: a.x, z: a.z + 6.5 };
     w.tunnels.push({ a, b, kind: 'crack', wet: true, tight: true });
+  }
+
+  /** a soft clink: a tossed stone, a shell closing, or a jar settling */
+  noteClink(why) {
+    this.clinkN = (this.clinkN || 0) + 1;
+    this.clinkWhy = why || '';
+    this.audio?.clink?.();
+  }
+  /**
+   * Nip near a pebble, shell half, crab or sponge picks it up.
+   * Nip again clinks the stone down, or puts the sponge back.
+   * A predator in reach still gets the bite.
+   */
+  tryCarry() {
+    const o = this.octopus;
+    if (!o?.alive || o.tunnel || o.carried || o.dialogueSafe || !this.haul) return false;
+    if (this.decor?.carry) return false;
+    if (this.haul.id) return this.haul.release(o);
+    if (this.predators?.nearest(o, BITE.nipRange)) return false;
+    return this.haul.pickNear(o);
   }
 
   // ------------------------------------------------------------------ abilities

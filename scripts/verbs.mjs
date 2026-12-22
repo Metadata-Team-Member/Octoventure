@@ -5,12 +5,14 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GameAudio, SCOOP_NOTES, SCOOP_WINDOW } from '../src/audio.js';
 import { readSaveText, validateSave, SAVE_VERSION } from '../src/systems/save.js';
+import { HAUL_KINDS } from '../src/systems/haul.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
 
 {
   ok(SAVE_VERSION === 13, 'save version is 13');
+  ok(HAUL_KINDS.join() === 'pebble,shellhalf,crab,sponge', 'a pebble, a shell half, a crab or a sponge can be carried');
   const audio = new GameAudio();
   const a = audio.scoopChain(1);
   const b = audio.scoopChain(1.4);
@@ -263,6 +265,165 @@ const blob = await page.evaluate(() => {
 });
 ok(blob.first && blob.second === 'decoy' && blob.clouds === 1 && blob.cool > 5 && blob.charges === 0, `a second tap leaves a blob and does not spend another squirt (${blob.second}, clouds ${blob.clouds})`);
 ok(blob.spot && blob.learned && blob.state === 'sniff' && blob.d1 < blob.d0 - 0.3 && blob.fromOcto > blob.d1, `the blob pulls the dog off the octopus once (${blob.state}, ${blob.d0.toFixed(1)} -> ${blob.d1.toFixed(1)}, octopus ${blob.fromOcto.toFixed(1)})`);
+
+const carry = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+  G.clearPredators();
+  const spotOk = (x, z) => w.heightAt(x, z) > 0.45 && !w.waterAt(x, z) && !w.isSea(x, z) && !w.isRoad(x, z, 2);
+  let pebble = null, face = 0, dogAt = null;
+  for (const q of g.gather.items()) {
+    if (q.kind !== 'pebble' || q.got) continue;
+    for (let k = 0; k < 8 && !pebble; k++) {
+      const heading = k * Math.PI / 4;
+      const standX = q.x - Math.sin(heading) * 1.15, standZ = q.z - Math.cos(heading) * 1.15;
+      const clinkX = standX + Math.sin(heading) * 2.4, clinkZ = standZ + Math.cos(heading) * 2.4;
+      for (let j = 0; j < 8 && !pebble; j++) {
+        const a = j * Math.PI / 4;
+        const dogX = clinkX + Math.sin(a) * 6, dogZ = clinkZ + Math.cos(a) * 6;
+        if ([[q.x, q.z], [standX, standZ], [clinkX, clinkZ], [dogX, dogZ]].every(([x, z]) => spotOk(x, z))) {
+          pebble = q; face = heading; dogAt = { x: dogX, z: dogZ };
+        }
+      }
+    }
+  }
+  if (!pebble) return { missing: true };
+  G.teleport(pebble.x - Math.sin(face) * 1.15, pebble.z - Math.cos(face) * 1.15);
+  o.heading = face;
+  o.speed = 0;
+  const before = g.inv.count('pebble');
+  const picked = G.carryNow();
+  const held = g.haul.id;
+  const bag = g.inv.count('pebble');
+  const tossed = G.carryNow();
+  const clink = w.clink ? { x: w.clink.x, z: w.clink.z } : null;
+  const dog = g.predators.spawn('dog', dogAt.x, dogAt.z);
+  dog.state = 'chase'; dog.ignore = 0; dog.blind = 0;
+  const d0 = Math.hypot(dog.x - clink.x, dog.z - clink.z);
+  G.teleport(clink.x - 22, clink.z - 18);
+  G.advance(0.9);
+  const d1 = Math.hypot(dog.x - clink.x, dog.z - clink.z);
+  const state = dog.state;
+  G.clearPredators();
+  const half = g.gather.items().find((q) => q.kind === 'shellhalf' && !q.got && spotOk(q.x, q.z));
+  let live = null;
+  if (half) {
+    g.input.keys.clear();
+    g.input.pressed.clear();
+    G.teleport(half.x + 1.1, half.z);
+    o.heading = Math.PI;
+    G.pressKey('KeyX');
+    G.advance(0.05);
+    G.releaseKey('KeyX');
+    live = g.haul.id;
+    if (g.haul.id) G.carryNow();
+  }
+  return { missing: false, picked, held, bag, before, tossed, clink: !!clink, state, d0, d1, live, learned: !!g.verbsState.carry };
+});
+ok(!carry.missing && carry.picked === 'pick' && carry.held === 'pebble' && carry.bag === carry.before && carry.tossed === 'clink' && carry.clink, `a nip lifts a pebble and the next nip clinks it down (${carry.picked}, ${carry.tossed})`);
+ok(carry.learned && carry.state === 'sniff' && carry.d1 < carry.d0 - 0.3, `the clink draws the dog (${carry.state}, ${carry.d0?.toFixed?.(1)} -> ${carry.d1?.toFixed?.(1)})`);
+ok(carry.live === 'shellhalf', `the live nip key carries a shell half (${carry.live})`);
+
+const damp = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+  G.clearPredators();
+  let land = null;
+  for (let ring = 2; ring < 30 && !land; ring++) for (let a = 0; a < 8 && !land; a++) {
+    const x = o.x + Math.cos(a) * ring * 6, z = o.z + Math.sin(a) * ring * 6;
+    const t = w.typeAt(x, z);
+    if (w.waterAt(x, z) || w.isSea(x, z) || w.isRoad(x, z, 4) || w.heightAt(x, z) < 0.6) continue;
+    if (t === 'rock' || t === 'road') continue;
+    land = { x, z };
+  }
+  if (!land) return { missing: true };
+  G.setWeather('clear');
+  g.env.rain = 0; g.env.kind = 'clear'; g.world.raining = false;
+  g.input.keys.clear(); g.input.pressed.clear();
+  G.teleport(land.x, land.z);
+  o._wasWater = false; o.moistRun = 0; o.spongeHeld = false; o.health = 90; o.speed = 0;
+  if (g.haul.id) g.haul.stow();
+  G.advance(3);
+  const bare = 90 - o.health;
+  G.give('sponge', 1);
+  const held = G.hold('sponge');
+  o.health = 90; o.moistRun = 0; o._wasWater = false;
+  G.advance(3);
+  const wet = 90 - o.health;
+  if (g.haul.id) g.haul.stow();
+  G.teleportToOcean(4);
+  G.advance(0.4);
+  o.health = 80;
+  G.teleport(land.x, land.z);
+  G.advance(0.2);
+  const grace = o.moistRun;
+  o.health = 80;
+  G.advance(2);
+  const easy = 80 - o.health;
+  o.moistRun = 0; o.health = 80; o._wasWater = false;
+  G.advance(2);
+  const hard = 80 - o.health;
+  return { missing: false, held, bare, wet, grace, easy, hard };
+});
+ok(!damp.missing && damp.held && damp.wet < damp.bare * 0.75 && damp.wet > 0, `a wet sponge slows drying (${damp.bare.toFixed(2)} -> ${damp.wet.toFixed(2)})`);
+ok(damp.grace > 5 && damp.easy < damp.hard * 0.7 && damp.easy > 0, `the first moments out of the water are kinder (${damp.grace.toFixed(1)} s, ${damp.easy.toFixed(2)} vs ${damp.hard.toFixed(2)})`);
+
+const toys = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus, w = g.world;
+  G.clearPredators();
+  G.teleportToOcean(5);
+  const x0 = o.x;
+  const raft = G.toy('raft', o.x, o.z);
+  G.advance(1);
+  const raftMoved = raft.rode && o.x > x0 + 0.3;
+  G.teleportNearOcean(16);
+  let land = null;
+  for (let d = 0; d < 90 && !land; d += 3) {
+    const x = o.x - w.dir.x * d, z = o.z - w.dir.z * d;
+    if (!w.isSea(x, z) && !w.waterAt(x, z) && !w.isShallow(x, z) && !w.isRoad(x, z, 2) && w.heightAt(x, z) > 0.55) land = { x, z };
+  }
+  let sled = false, swing = false;
+  if (land) {
+    G.teleport(land.x, land.z);
+    o.heading = 0; o.speed = 1.2; g.input.yaw = Math.PI;
+    const cap = G.toy('sled', o.x, o.z);
+    G.pressKey('KeyW');
+    G.advance(0.55);
+    G.releaseKey('KeyW');
+    sled = !!cap.rode;
+    const home = o.x;
+    const kelp = G.toy('swing', o.x, o.z);
+    o.speed = 0;
+    G.advance(0.45);
+    swing = !!kelp.rode && Math.abs(o.x - home) > 0.2;
+  }
+  return { raftMoved, sled, swing, land: !!land };
+});
+ok(toys.raftMoved, 'a leaf raft carries the octopus a little way');
+ok(toys.sled && toys.swing, `a bottle-cap sled and a kelp swing answer a touch (${toys.sled}, ${toys.swing})`);
+
+const glass = await page.evaluate(() => {
+  const G = window.__game, g = G.game, o = g.octopus;
+  G.clearPredators();
+  g.input.keys.clear();
+  g.input.pressed.clear();
+  o.buff.shield = 0; o.buff.jar = 0; o.shieldClosed = 0; o.jarF = 0; o._shut = false; o._bottled = false;
+  o.speed = 0;
+  const n0 = g.clinkN || 0;
+  G.give('jar', 1); G.give('cap', 1);
+  const crafted = G.craft('hideaway');
+  const used = G.use('hideaway');
+  G.advance(0.8);
+  const jar = { crafted, used, n: (g.clinkN || 0) - n0, why: g.clinkWhy, jar: o.jarF };
+  o.buff.jar = 0; o.jarF = 0; o._bottled = false; o.buff.shield = 0; o.shieldClosed = 0; o._shut = false;
+  const n1 = g.clinkN || 0;
+  G.give('shellhalf', 2);
+  const made = G.craft('shield-shell');
+  const on = G.use('shield');
+  o.speed = 0;
+  G.advance(1.3);
+  return { jar, made, on, n: (g.clinkN || 0) - n1, why: g.clinkWhy, shut: o.shieldClosed };
+});
+ok(glass.jar.crafted && glass.jar.used && glass.jar.n >= 1 && glass.jar.why === 'jar', `a glass jar clinks as it settles (${glass.jar.why}, ${glass.jar.n})`);
+ok(glass.made && glass.on && glass.n >= 1 && glass.why === 'shield' && glass.shut > 0.8, `a shell shield clinks when it closes (${glass.why}, ${glass.shut.toFixed(2)})`);
 
 const chip = await page.evaluate(() => {
   const g = window.__game.game;

@@ -260,6 +260,7 @@ export class GameAudio {
     this._menu = null;
   }
   plop() { if (!this.ctx) return; this.tone(280, 0.12, 'sine', 0.06, -160, 0); this.noise(0.12, 900, 0.04, null, 0.8, 0.02); }
+  clink() { if (!this.ctx || this.muted) return; this.tone(980, 0.07, 'sine', 0.05, -420); this.tone(1480, 0.1, 'triangle', 0.028, -180, 0.045); }
   pageFlip() { if (!this.ctx) return; this.noise(0.18, 2600, 0.03, null, 0.9); this.tone(740, 0.08, 'sine', 0.02, -200, 0.02); }
 
   /** place ambience: counted even when the audio device is missing, so a quiet browser still proves the call */

@@ -221,6 +221,7 @@ export class Octopus {
     // satchel effects (t236u): seconds left of each buff, plus smoothed 0..1 blends for the visuals
     this.buff = { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 };
     this.shieldClosed = 0; this.jarF = 0; this.kelpF = 0; this.mimicF = 0; this.feastF = 0; this.restF = 0; this.restT = 0; this.restEvent = false;
+    this.moistRun = 0; this.spongeHeld = false; this._wasWater = false; this.clinkEvent = null; this._shut = false; this._bottled = false;
     this.inkCharges = 0; this.venomReady = false; this.moveMult = 1;
     this.pop = 0; this.blinkT = 0; this.blinkHold = 0; this.blinkGap = 2.4; this.reducedMotion = false;
     this.juice = { press: 0, bob: 0, lean: 0, blink: 0, pop: 0 };
@@ -346,6 +347,11 @@ export class Octopus {
 
       this.updateHideAndTunnels(dt, mag, world);
       this.updateSatchelState(dt, mag);
+      const wetNow = !!water;
+      if (this._wasWater && !wetNow) this.moistRun = 7;
+      if (wetNow) this.moistRun = 0;
+      else if (this.moistRun > 0) this.moistRun = Math.max(0, this.moistRun - dt);
+      this._wasWater = wetNow;
       // ---- drying / water -----------------------------------------------------------
       if (this.dialogueSafe) {
         // a conversation holds the moisture where it is
@@ -363,6 +369,8 @@ export class Octopus {
         rate *= this.dryScale;
         if (this.sprinting) rate *= O.sprintDryMult;
         if (this.camoWanted) rate *= C.dryMult;
+        if (this.moistRun > 0) rate *= 0.42;
+        if (this.spongeHeld) rate *= 0.5;
         this.health = Math.max(0, this.health - rate * dt);
         this.wetness = Math.max(0, this.wetness - dt * 0.03 * T.dry);
         if (this.health <= 0) { this.lastDamage = 'dry'; }
@@ -385,6 +393,12 @@ export class Octopus {
     const still = mag < 0.1 && this.speed < 0.6 * this.sz;
     this.shieldClosed = damp(this.shieldClosed, this.buff.shield > 0 && still && !this.carried ? 1 : 0, 5, dt);
     this.jarF = damp(this.jarF, this.buff.jar > 0 ? 1 : 0, 6, dt);
+    const shut = this.shieldClosed > 0.82;
+    if (shut && !this._shut) this.clinkEvent = 'shield';
+    this._shut = shut;
+    const bottled = this.jarF > 0.62;
+    if (bottled && !this._bottled) this.clinkEvent = 'jar';
+    this._bottled = bottled;
     this.kelpF = damp(this.kelpF, this.buff.kelp > 0 ? 1 : 0, 2.5, dt);
     this.mimicF = damp(this.mimicF, this.buff.mimic > 0 ? 1 : 0, 2.5, dt);
     this.feastF = damp(this.feastF, this.buff.feast > 0 ? 1 : 0, 2.5, dt);
