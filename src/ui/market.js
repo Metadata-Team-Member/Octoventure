@@ -43,11 +43,11 @@ export class MarketPanel {
       const costs = Object.entries(g.cost).map(([id, n]) => {
         const have = inv?.count(id) || 0;
         const short = have < n;
-        return `<span class="mkt-cost${short ? ' short' : ''}"><i>${icon(id)}</i><span>${n}</span></span>`;
+        return `<span class="mkt-cost${short ? ' short' : ''}"><i>${icon(id)}</i><span>${n}</span>${short ? '<b class="mkt-mark">short</b>' : ''}</span>`;
       }).join('');
       const uniqueOwned = g.kind !== 'consumable' && !!stalls?.owned?.includes(g.id);
       const afford = canTrade(inv, stalls, g.id);
-      const label = uniqueOwned ? 'Owned' : 'Trade';
+      const label = uniqueOwned ? 'Owned' : afford ? 'Trade' : 'Need more';
       return `<div class="mkt-row" data-good="${g.id}">
         <i class="mkt-ico">${icon(g.id)}</i>
         <div class="mkt-meta"><strong>${g.name}</strong><small>${g.desc}</small><div class="mkt-costs">${costs}</div></div>

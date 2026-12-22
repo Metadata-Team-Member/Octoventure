@@ -662,8 +662,12 @@ export class Octopus {
       this.pollenMesh.visible = false;
       this._tipOn = false;
     }
-    // outlines fade with camouflage (an outline would give the hiding octopus away)
-    const showLine = camo < 0.45 && this.hideBlend < 0.5;
+    // outlines fade with camouflage (an outline would give the hiding octopus away).
+    // in the water a darker rim stays until the octopus is deeply camouflaged, so it does not vanish into the teal.
+    const wet = !!this.waterKind;
+    const showLine = this.hideBlend < 0.5 && (wet ? camo < 0.8 : camo < 0.45);
+    if (wet && showLine) this.outlineMat.color.setHex(0x041018);
+    else this.outlineMat.color.setHex(0x2a1a14);
     for (const h of this.outlines) h.visible = showLine;
 
     // invisible inside a pipe; the shrink above tucks the whole body into a shell

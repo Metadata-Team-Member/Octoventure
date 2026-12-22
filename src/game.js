@@ -581,6 +581,14 @@ void main(){
   // ------------------------------------------------------------------ update
   update(dt) {
     const inp = this.input.read(dt);
+    if (inp.menu && this.state === 'playing') {
+      if (this.satchelOpen) this.closeSatchel();
+      if (this.session) this.closeTalk();
+      if (this.marketOpen) this.closeMarket();
+      this.setPaused(true);
+      return;
+    }
+    if (inp.bag && this.state === 'playing' && !this.satchelOpen) { this.openSatchel(); return; }
     if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
@@ -1441,6 +1449,15 @@ void main(){
     if (this.dev?.busy) { if (this.dev.fly) this.dev.update(dt); this.render(); this.frame++; this.raf = requestAnimationFrame(this.tick); return; }   // typing a dev command or flying: the world waits
     if (!this.paused) this.update(dt);
     else {
+      if (this.input._menuEdge) {
+        this.input._menuEdge = false;
+        if (this.satchelOpen) this.closeSatchel();
+        if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; }
+        this.setPaused(false);
+      } else if (this.input._bagEdge) {
+        this.input._bagEdge = false;
+        if (this.state === 'playing' && !this.satchelOpen) this.openSatchel();
+      }
       const gp = this.input.pad.poll(dt);
       if (gp && this.state === 'playing') {
         if (this.satchelOpen) {

@@ -99,13 +99,18 @@ export class Satchel {
     this.head = el('div', 'sat-head');
     this.portrait = el('div', 'sat-portrait', OCTO_SVG + `<b class="sat-level">1</b>`);
     this.tabsEl = el('div', 'sat-tabs');
+    const labels = { bag: 'Bag', journal: 'Journal', map: 'Map', collection: 'Collection', missions: 'Missions' };
     for (const id of TABS) {
       const glyph = { bag: 'bag', journal: 'journal', map: 'map', collection: 'collect', missions: 'missions' }[id] || 'bag';
-      const b = el('button', 'sat-tab', `<i>${icon('tab_' + glyph)}</i>`);
+      const b = el('button', 'sat-tab', `<i>${icon('tab_' + glyph)}</i><span>${labels[id] || id}</span>`);
       b.type = 'button'; b.dataset.tab = id; b.dataset.act = 'tab'; b.dataset.id = id;
       this.tabsEl.append(b);
     }
-    this.head.append(this.portrait, this.tabsEl);
+    this.closeBtn = el('button', 'sat-close', '×');
+    this.closeBtn.type = 'button';
+    this.closeBtn.dataset.act = 'close';
+    this.closeBtn.setAttribute('aria-label', 'Close');
+    this.head.append(this.portrait, this.tabsEl, this.closeBtn);
     this.bag = el('div', 'sat-bag'); this.recs = el('div', 'sat-recipes'); this.fxrow = el('div', 'sat-fx'); this.badgeRow = el('div', 'sat-badges');
     this.keeps = el('div', 'sat-keeps'); this.keeps.hidden = true;
     const left = el('div', 'sat-left'); left.append(this.keeps, this.bag, this.fxrow, this.badgeRow);
@@ -115,6 +120,9 @@ export class Satchel {
     this.mapCanvas = document.createElement('canvas'); this.mapCanvas.className = 'sat-map'; this.mapCanvas.width = 640; this.mapCanvas.height = 480;
     this.homeRow = el('div', 'sat-home'); this.homeRow.hidden = true;
     this.mapPage.append(this.homeRow, this.mapCanvas);
+    this.mapNote = el('p', 'sat-empty', 'You are here. Pale paper is coast you have not walked.');
+    this.mapNote.hidden = true;
+    this.mapPage.append(this.mapNote);
     this.colPage = el('div', 'sat-page sat-page-col');
     this.misPage = el('div', 'sat-page sat-page-mis');
     this.pages = { bag: this.bagPage, journal: this.journalPage, map: this.mapPage, collection: this.colPage, missions: this.misPage };
@@ -230,7 +238,7 @@ export class Satchel {
       const b = el('button', 'slot' + (s.n > 0 ? '' : ' none') + (USABLE.has(s.id) && s.n > 0 ? ' usable' : ''), `<i>${icon(s.id)}</i>` + (s.n > 0 ? `<b>${s.n}</b>` : ''));
       b.dataset.act = 'use'; b.dataset.id = s.id; b.dataset.tip = 'item:' + s.id; this.bag.append(b);
     }
-    for (let i = slots.length; i < 25; i++) this.bag.append(el('div', 'slot empty'));
+    for (let i = slots.length; i < 25; i++) this.bag.append(el('div', 'slot empty', 'Empty'));
     this.recs.innerHTML = '';
     const vis = inv.visibleRecipes();
     for (const r of vis) {
@@ -245,7 +253,7 @@ export class Satchel {
       h += `<u class="arr">${icon('arrow')}</u><span class="res" data-tip="item:${r.out}"><i>${icon(r.out)}</i></span>`;
       row.innerHTML = h; this.recs.append(row);
     }
-    if (!vis.length) this.recs.append(el('div', 'rec ghost'), el('div', 'rec ghost'));
+    if (!vis.length) this.recs.append(el('div', 'rec ghost', 'Empty'), el('div', 'rec ghost', 'Empty'));
     this.fxrow.innerHTML = '';
     const B = o.buff, add = (id, frac, n) => { const e = el('div', 'fxi', `<i>${icon(id)}</i>` + (n ? `<b>${n}</b>` : '') + (frac != null ? `<s style="width:${Math.round(clamp01(frac) * 100)}%"></s>` : '')); e.dataset.tip = 'item:' + id; this.fxrow.append(e); };
     if (B.shield > 0) add('shield', B.shield / FX.shield);
@@ -343,6 +351,8 @@ export class Satchel {
       marks: (g.places?.marks() || []).filter((p) => seen(p.x, p.z)),
       npcs: mapPins(g.missions, world.npcCamps, seen),
     });
+    const drawn = cells.filter((q) => seaOk || world.biomeAt(q.x, q.z) !== 'sea');
+    if (this.mapNote) this.mapNote.hidden = drawn.length > 0;
     this.paintHome();
   }
   paintHome() {
@@ -363,6 +373,7 @@ export class Satchel {
   renderCollection() {
     const g = this.game, page = this.colPage;
     page.innerHTML = '';
+    const hint = el('p', 'sat-empty', 'Silhouettes fill in when you find them.');
     const wall = el('div', 'sat-col');
     const babies = g.world?.babies || [];
     const got = g.progress?.rescued || new Set();
@@ -389,7 +400,7 @@ export class Satchel {
       if (found) { p.type = 'button'; p.dataset.tip = 'entry:' + id; }
       rares.append(p);
     }
-    page.append(wall, rares);
+    page.append(hint, wall, rares);
   }
   babyPortrait(id) {
     let h = 0; for (let i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
@@ -516,6 +527,7 @@ export class Satchel {
   }
   act(b) {
     const g = this.game;
+    if (b.dataset.act === 'close') { g.closeSatchel(); return; }
     if (b.dataset.act === 'tab') { this.setTab(b.dataset.id); return; }
     if (b.dataset.act === 'craft') {
       if (g.inv.craft(b.dataset.id)) { g.audio.craft?.(); g.audio.plop?.(); g.afterCraft?.(RECIPES.find((r) => r.id === b.dataset.id)); this.render(); this.pop(b.dataset.id); }

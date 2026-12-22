@@ -16,6 +16,7 @@ export class Input {
     this.pendPad = { lb: null, rb: null };
     this.padChord = false;
     this.touchSqueeze = false;
+    this._bagEdge = false; this._menuEdge = false;
     this.pad = new GamepadInput();
     this.looked = false;       // the player has steered the camera; cinematic pans must not pull it back
     this.yaw = Math.random() * Math.PI * 2; this.pitch = 0.42; this.zoom = 0;
@@ -137,6 +138,12 @@ export class Input {
     const hold = (el, key) => { on(el, 'touchstart', (e) => { this[key] = true; e.preventDefault(); }, { passive: false }); on(el, 'touchend', () => { this[key] = false; }); };
     hold(camo, 'touchCamo'); hold(sprint, 'touchSprint');
     if (talk) on(talk, 'touchstart', (e) => { this._talkEdge = true; e.preventDefault(); }, { passive: false });
+    const tap = (node, flag) => {
+      if (!node) return;
+      on(node, 'pointerdown', (e) => { this[flag] = true; e.preventDefault(); e.stopPropagation(); });
+    };
+    tap(document.getElementById('btn-bag'), '_bagEdge');
+    tap(document.getElementById('btn-menu'), '_menuEdge');
   }
 
   /** returns {fx, fz (screen-space forward/right in -1..1), sprint, camo} */
@@ -173,6 +180,8 @@ export class Input {
       }
     }
     let squeeze = (m0 && m2) || k.has('KeyZ') || this.touchSqueeze;   // Z, both clicks, the touch Squeeze button
+    const menu = !!this._menuEdge; this._menuEdge = false;
+    const bag = !!this._bagEdge; this._bagEdge = false;
     // gamepad: left stick moves, right stick looks, LT sprint, RT venomous bite, A camo, B ink, X beak bite, Y climb, Start pause
     const gp = this.pad.poll(dt);
     if (gp) {
@@ -194,7 +203,7 @@ export class Input {
       if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }
     pr.clear();
-    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze };
+    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze, menu, bag };
   }
   dispose() { for (const [el, ev, fn, o] of this.listeners) el.removeEventListener(ev, fn, o); }
 }

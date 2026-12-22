@@ -213,7 +213,9 @@ await sleep(500);
   // clicking in the panel
   await E(() => { const G = window.__game; G.game.inv.reset(); G.give('crab', 1); G.give('shellhalf', 1); G.game.openSatchel(); });
   const cl = await E(() => { window.__game.game.satchel.hideTip(); const rows = [...document.querySelectorAll('.sat-recipes .rec')]; return { n: rows.length, no: rows.filter((x) => x.classList.contains('no')).length, can: rows.filter((x) => !x.classList.contains('no')).length, text: document.querySelector('#satchel .sat-panel').innerText.trim() }; });
-  ok(cl.n === 4 && cl.can === 1 && cl.no === 3 && cl.text.replace(/[\d\s]/g, '') === '', `panel shows picture recipes only, the unaffordable ones greyed (${cl.n} rows, ${cl.can} ready, text "${cl.text}")`);
+  const bare = cl.text.replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, '').replace(/[\d\s]/g, '');
+  const named = ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => cl.text.includes(w));
+  ok(cl.n === 4 && cl.can === 1 && cl.no === 3 && named && bare === '', `panel shows labelled tabs, Empty slots, and picture recipes only (${cl.n} rows, ${cl.can} ready, leftover "${bare}")`);
   await page.click('.sat-recipes .rec:not(.no)'); await sleep(100);
   const cr = await E(() => { const G = window.__game; return { feast: G.inv.count('feast'), crab: G.inv.count('crab') }; });
   ok(cr.feast === 1 && cr.crab === 0, 'clicking a ready recipe crafts it');
@@ -353,10 +355,12 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
     const tip = document.querySelector('.sat-tip');
     window.__game.game.satchel.hideTip();
     const panel = document.querySelector('#satchel .sat-panel').innerText.replace(/\d+/g, '').trim();
-    return { n: el && el.textContent, words: /[a-z]{3,}/i.test(panel), panel, tipOn: !tip.hidden };
+    const stray = panel.replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, ' ');
+    const labelled = ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => panel.includes(w)) && /\bEmpty\b/.test(panel);
+    return { n: el && el.textContent, words: /[a-z]{3,}/i.test(stray), panel, stray, labelled, tipOn: !tip.hidden };
   });
   ok(lv.n === '4', `the satchel shows the current level as a number in the ring (${lv.n})`);
-  ok(!lv.words && !lv.tipOn, `with nothing hovered, the satchel itself still has no words and no tooltip (${JSON.stringify(lv.panel).slice(0, 80)})`);
+  ok(!lv.words && !lv.tipOn && lv.labelled, `with nothing hovered, the satchel shows only tab labels and Empty slots, and no tooltip (${JSON.stringify(lv.stray).slice(0, 80)})`);
   // ingredient tooltip
   const ing = await E(() => {
     const el = document.querySelector('#satchel .ing[data-tip="item:kelp"]');
@@ -470,6 +474,23 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   ok(j.tab === 'journal' && j.all > j.got && j.got >= 3, `the journal has silhouettes and discovered entries (${j.got} of ${j.all})`);
   ok(j.lockedTip, 'an undiscovered journal entry has no tooltip');
   ok(/kelp/i.test(j.kelpText), 'a discovered journal entry has a short octopus-flavoured note');
+  const blank = await E(() => {
+    const g = window.__game.game;
+    const saved = [...g.explored];
+    const bios = [...(g.levels.st.biomes || [])];
+    g.explored.clear();
+    g.levels.st.biomes.clear();
+    g.satchel.setTab('map');
+    const note = document.querySelector('#satchel .sat-page-map .sat-empty');
+    const labels = [...document.querySelectorAll('#satchel .sat-tab span')].map((s) => s.textContent);
+    const line = note && !note.hidden ? note.textContent : '';
+    g.explored.clear();
+    for (const n of saved) g.explored.add(n);
+    g.levels.st.biomes.clear();
+    for (const b of bios) g.levels.st.biomes.add(b);
+    return { line, labels, canvas: !!document.querySelector('#satchel .sat-map') };
+  });
+  ok(blank.labels.join(',') === 'Bag,Journal,Map,Collection,Missions' && blank.canvas && /You are here/.test(blank.line) && /not walked/.test(blank.line) && !/open sea/i.test(blank.line), `the map tab is labelled and shows where you are before any coast is walked (${blank.line})`);
   // map: ocean stays hidden until it has been found
   await E(() => {
     const G = window.__game, g = G.game, o = g.octopus;
@@ -518,6 +539,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   });
   ok(col.tab === 'collection' && col.ports >= 1 && col.rares >= 4, `collection shows baby portraits and rare finds (${col.ports} babies, ${col.rares} rares)`);
   ok(!col.nums, 'the collection has no numeric counter');
+  ok(/Silhouettes fill in when you find them/.test(col.text), `the collection names its silhouettes before any find (${col.text.slice(0, 80)})`);
   // keyboard Q/E and gamepad bumpers are wired (unit-level: setTab already covered)
   await E(() => { window.__game.game.closeSatchel(); window.__game.game.setPaused(false); });
 }

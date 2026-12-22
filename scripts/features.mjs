@@ -1222,6 +1222,150 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(byId.sun && byId.sun.slab >= 0.15 && byId.shell && byId.shell.bowl > 1.4 && byId.jetty && byId.jetty.deck > 2, `warm rock is a slab, the shell is an open bowl, the jetty is a pier (${byId.sun?.slab}, ${byId.shell?.bowl}, ${byId.jetty?.deck})`);
 }
 
+// ================================================================ colour, tide label, market contrast, phone layout
+{
+  const rim = await E(() => {
+    const o = window.__game.game.octopus;
+    const prev = { kind: o.waterKind, camo: o.camoBlend, hide: o.hideBlend, mimic: o.mimicF };
+    const hex = () => o.outlineMat.color.getHex();
+    const shown = () => o.outlines.every((h) => h.visible);
+    o.mimicF = 0; o.hideBlend = 0; o.camoBlend = 0; o.waterKind = 'sea';
+    o.animate(0.05);
+    const wet = { hex: hex(), shown: shown() };
+    o.waterKind = null; o.camoBlend = 0.7; o.hideBlend = 0;
+    o.animate(0.05);
+    const land = { hex: hex(), shown: shown() };
+    o.waterKind = prev.kind; o.camoBlend = prev.camo; o.hideBlend = prev.hide; o.mimicF = prev.mimic;
+    o.animate(0.05);
+    return { wet, land };
+  });
+  ok(rim.wet.shown && rim.wet.hex === 0x041018 && !rim.land.shown && rim.land.hex === 0x2a1a14, `a wet octopus keeps a dark rim, and land camouflage still hides the line (${rim.wet.hex.toString(16)}, ${rim.land.hex.toString(16)})`);
+
+  const tide = await E(() => {
+    const G = window.__game, g = G.game, clock = document.getElementById('clock');
+    const sun = clock.querySelector('.tc-sun'), glow = clock.querySelector('.tc-sun-glow');
+    const r = +(glow?.getAttribute('r') || 6);
+    const at = (t) => {
+      G.setTime(t);
+      g.tideClock.update(g.env, false);
+      const m = /translate\(\s*([-\d.]+)[ ,]([-\d.]+)\s*\)/.exec(sun.getAttribute('transform') || '');
+      const x = m ? +m[1] : -99, y = m ? +m[2] : -99;
+      return { x, y, inside: x - r >= 0 && y - r >= 1 && x + r <= 72 && y + r <= 63 };
+    };
+    const spots = { mid: at(0.5), dawn: at(0.3), dusk: at(0.7) };
+    G.setTime(0.45);
+    const host = clock.querySelector('.tc-name');
+    const label = host?.shadowRoot?.textContent || '';
+    const icon = !!host?.shadowRoot?.querySelector('svg');
+    const leaked = /\bTide\b/.test(document.body.innerText);
+    return { spots, label, icon, leaked, r };
+  });
+  ok(tide.spots.mid.inside && tide.spots.dawn.inside && tide.spots.dusk.inside, `the tide sun stays inside the shell (mid ${tide.spots.mid.y.toFixed(1)}, dawn ${tide.spots.dawn.x.toFixed(1)}, dusk ${tide.spots.dusk.x.toFixed(1)})`);
+  ok(/Tide/.test(tide.label) && tide.icon && !tide.leaked, 'the tide dial has an icon and the word Tide, and that word is not painted in the page text');
+
+  const cost = await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    g.inv.reset();
+    const stall = g.village.plan.stalls[0];
+    G.teleport(stall.x + 0.4, stall.z);
+    g.advance(0.05);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
+    g.advance(0.05);
+    const row = document.querySelector('#market .mkt-row');
+    const btn = row?.querySelector('button');
+    const mark = row?.querySelector('.mkt-mark');
+    const pill = row?.querySelector('.mkt-cost.short');
+    const ps = pill ? getComputedStyle(pill) : null;
+    const bs = btn ? getComputedStyle(btn) : null;
+    const close = document.querySelector('#market [data-act="close"]')?.textContent;
+    const out = {
+      open: g.marketOpen === true,
+      label: btn?.textContent || '',
+      mark: mark?.textContent || '',
+      dashed: !!ps && ps.borderTopStyle === 'dashed' && ps.opacity === '1',
+      btnDashed: !!bs && bs.borderTopStyle === 'dashed' && btn.disabled,
+      close,
+    };
+    g.closeMarket();
+    if (g.paused) g.setPaused(false);
+    return { ...out, closed: g.marketOpen === false };
+  });
+  ok(cost.open && cost.label === 'Need more' && cost.mark === 'short' && cost.dashed && cost.btnDashed && cost.close === 'Close' && cost.closed, `an unaffordable trade says Need more and short, and Close still closes (${cost.label}, ${cost.mark}, ${cost.close})`);
+}
+
+await page.setViewport({ width: 390, height: 844 });
+{
+  const phone = await E(() => {
+    const g = window.__game.game;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g.paused) g.setPaused(false);
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    const was = g.minimapOn;
+    g.minimapOn = true; g.minimap.setOn(true);
+    g.tideClock.update(g.env, false);
+    const touch = document.getElementById('touch');
+    touch.hidden = false;
+    const ids = ['stick', 'btn-camo', 'clock', 'minimap', 'btn-bag', 'btn-menu'];
+    const box = (id) => {
+      const el = document.getElementById(id);
+      const r = el.getBoundingClientRect();
+      return { id, w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom };
+    };
+    const boxes = ids.map(box);
+    const hit = (a, b) => a.w > 2 && b.w > 2 && !(a.r <= b.l + 0.5 || a.l >= b.r - 0.5 || a.b <= b.t + 0.5 || a.t >= b.b - 0.5);
+    const pairs = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) pairs.push(boxes[i].id + '+' + boxes[j].id);
+    const bag = document.getElementById('btn-bag'), menu = document.getElementById('btn-menu');
+    const bagOn = bag.textContent === 'BAG' && boxes.find((b) => b.id === 'btn-bag').w > 20;
+    const menuOn = menu.textContent === 'MENU' && boxes.find((b) => b.id === 'btn-menu').w > 20;
+    g.openSatchel();
+    const close = document.querySelector('#satchel .sat-close');
+    const closeShown = !!close && getComputedStyle(close).display !== 'none' && close.textContent === '×';
+    close?.click();
+    const closeWorks = closeShown && g.satchelOpen === false;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    bag.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    g.advance(0.05);
+    const bagOpened = g.satchelOpen === true;
+    if (g.satchelOpen) g.closeSatchel();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    g.setPaused(true);
+    menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    const armed = g.paused === true && g.input._menuEdge === true;
+    g.tick();
+    const resumed = armed && g.paused === false && g.input._menuEdge === false;
+    touch.hidden = true;
+    g.minimapOn = was; g.minimap.setOn(!!was);
+    return { pairs, bag: bagOn, menu: menuOn, bagOpened, resumed, closeWorks, sizes: boxes.map((b) => b.id + ':' + Math.round(b.w) + 'x' + Math.round(b.h)) };
+  });
+  await E(() => {
+    const G = window.__game, g = G.game;
+    if (g.input._menuEdge) { g.input._menuEdge = false; }
+    if (g.satchelOpen) g.closeSatchel();
+    if (g.marketOpen) g.closeMarket();
+    if (g.session) g.closeTalk();
+    if (g._reLock) { clearTimeout(g._reLock); g._reLock = null; }
+    if (g.paused) g.setPaused(false);
+    document.getElementById('touch').hidden = true;
+    const o = g.octopus, shell = g.world.shell || g.world.start;
+    o.pushT = 0;
+    G.teleport(shell.x, shell.z);
+    g.advance(0.2);
+    const hint = document.getElementById('talk-hint');
+    if (hint) hint.hidden = true;
+  });
+  ok(phone.pairs.length === 0 && phone.bag && phone.menu && phone.bagOpened && phone.resumed && phone.closeWorks, `at 390px the stick, CAMO, tide dial and map stay apart, BAG opens the satchel, MENU resumes, and Close is a tap (${phone.pairs.join(', ') || 'clear'}; ${phone.sizes.join(' ')})`);
+}
+await page.setViewport({ width: 1000, height: 560 });
+
 // ================================================================ the screen stays clean
 {
   await E(() => { const G = window.__game; if (G.paused) G.game.setPaused(false); });
