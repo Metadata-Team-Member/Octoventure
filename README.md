@@ -69,7 +69,7 @@ npm test
 
 **Tab** opens your satchel: what you have gathered on the left, what you can make on the right, all in pictures. The game is fully paused while it is open. Gather small things by touching them as you go; work out what they are good for.
 
-Your progress is saved automatically in this browser (no account): press **Play** and you carry on where you were. The pause menu has tiny **New start**, **Copy code** and **Paste code** chips; a code moves your game to another browser.
+Your progress is saved automatically in this browser (no account): press **Play** and you carry on where you were. A brand new swim begins with one glinting shell, a soft light and a fish ahead in the sea; that little hello does not play again on the same save. The pause menu has tiny **New start**, **Copy code** and **Paste code** chips; a code moves your game to another browser.
 
 Mouse-look uses Pointer Lock; Esc releases it and pauses (nothing dries or moves). If the browser refuses the lock it falls back to click-and-drag. Touch screens get an on-screen joystick, RUN and CAMO buttons, and a small camera button for Photo mode (shown only once you touch the screen).
 

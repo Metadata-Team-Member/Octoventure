@@ -36,7 +36,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   };
   const up = readSaveText(JSON.stringify(v12));
   ok(up && up.v === 13 && up.missions.met.join() === 'sea' && up.home.owned.join() === 'pearl_lantern' && up.events.seen.join() === 'bloom' && up.guide.landmarks.join() === 'village' && up.guide.photos === 2, 'a v12 save keeps missions, market, events and the guide');
-  ok(up.feel.firsts.length === 0 && up.verbs.squeeze === false && up.verbs.inkDecoy === false && up.verbs.carry === false && up.daily.done === false && up.calendar.days.length === 0 && up.inv.counts.pebble === 3, 'v12 gains empty verb, milestone, request and calendar fields');
+  ok(up.feel.firsts.length === 0 && up.feel.intro === false && up.verbs.squeeze === false && up.verbs.inkDecoy === false && up.verbs.carry === false && up.daily.done === false && up.calendar.days.length === 0 && up.inv.counts.pebble === 3, 'v12 gains empty verb, milestone, request and calendar fields');
   ok(up.octo.x === 8 && up.dens.length === 1 && up.babies.join() === 'm0', 'position, dens and babies stay put');
   const dirty = validateSave({ ...up, feel: { firsts: ['shell', 'nope', 'shell', 'lv5'] }, verbs: { squeeze: 1, inkDecoy: 0, carry: 'yes', extra: true }, daily: { lastKey: '2026-12-22', request: 'bring-cowrie', done: 1, n: 9 }, calendar: { days: [{ key: '2026-12-22', marks: ['visit', 'nope!', 'visit'] }, { key: 'bad' }, null] } });
   ok(dirty.feel.firsts.join() === 'shell,lv5' && dirty.verbs.squeeze === true && dirty.verbs.inkDecoy === false && dirty.verbs.carry === true && dirty.daily.lastKey === '2026-12-22' && dirty.daily.request === 'bring-cowrie' && dirty.daily.done === true && dirty.calendar.days.length === 1 && dirty.calendar.days[0].marks.join() === 'visit', 'damaged feel blocks are cleaned');
@@ -66,6 +66,30 @@ page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text().sli
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 await page.goto(pathToFileURL(file).href + '?autostart=1&seed=45&nosave=1', { waitUntil: 'load', timeout: 120000 });
 await page.waitForFunction(() => window.__game && window.__game.frame > 3 && window.__game.state === 'playing', { timeout: 240000 });
+
+const opening = await page.evaluate(() => {
+  const g = window.__game.game;
+  const text = document.body.innerText;
+  const first = {
+    on: !!g.opening?.on,
+    intro: !!g.feelState?.intro,
+    shell: !!g.opening?.shell?.visible,
+    fish: !!g.opening?.fish?.visible,
+    lamp: !!g.opening?.lamp?.visible,
+    glints: g.opening?.glintCount || 0,
+    chime: (g.audio?.placeHits?.kelp || 0) >= 1,
+  };
+  const again = g.opening.begin(g);
+  g.feelState.intro = false;
+  g.opening.reset();
+  const replay = g.opening.begin(g);
+  g.explored.add(1);
+  return { first, again, replay, text: /tutorial|press w|click to|swim to/i.test(text) };
+});
+ok(opening.first.on && opening.first.intro && opening.first.shell && opening.first.fish && opening.first.lamp, 'a fresh start plays the opening once (shell, light, fish)');
+ok(opening.first.chime && opening.first.glints > 0, `the opening chimes and leaves sea glints (${opening.first.glints})`);
+ok(opening.again === false && opening.replay === true, 'a save that has already seen the opening does not play it; a new one does');
+ok(!opening.text, 'the opening adds no tutorial text');
 
 const scoops = await page.evaluate(() => {
   const G = window.__game, g = G.game;

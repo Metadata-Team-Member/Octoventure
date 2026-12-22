@@ -157,7 +157,7 @@ function cleanFeel(raw) {
     if (typeof id === 'string' && FIRST_OK.has(id) && !firsts.includes(id)) firsts.push(id);
     if (firsts.length >= 16) break;
   }
-  return { firsts };
+  return { firsts, intro: !!(raw && raw.intro) };
 }
 function cleanVerbs(raw) {
   const v = raw && typeof raw === 'object' ? raw : {};

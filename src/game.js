@@ -43,6 +43,7 @@ import { TIER, PEOPLE, BITE, killTier, nipsFor, killXP, lethal } from './systems
 import { BIOMES } from './world/biomes.js';
 import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
+import { OpeningBeat } from './systems/opening.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
@@ -118,6 +119,7 @@ export class Game {
     this.journal = new Journal();
     this.shimmer = new Shimmer(this.scene);
     this.seaBeat = new SeaBeat(this.scene);
+    this.opening = new OpeningBeat(this.scene);
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     // saves are for the real game: a fixed ?seed= / ?daily world (tests, sharing a link) never reads or overwrites the one in the browser
     this.saveEnabled = !params.has('seed') && !params.has('daily') && !params.has('nosave');
@@ -319,7 +321,7 @@ void main(){
     this.stalls = emptyMarket();
     this.eventLog = { seen: [] };
     this.guideState = { landmarks: [], photos: 0 };
-    this.feelState = { firsts: [] };
+    this.feelState = { firsts: [], intro: false };
     this.verbsState = { squeeze: false, inkDecoy: false, carry: false };
     this.dailyRequest = { lastKey: '', request: '', done: false };
     this.calendarState = { days: [] };
@@ -337,6 +339,8 @@ void main(){
     this.places = new Places(this);
     this.places.applyDebug(this.params);
     this.lv.babies = this.progress.babies; this.lv.shells = this.progress.shells; this.applyPerks();
+    this.opening?.reset();
+    if ((!save || save.fresh) && !this.feelState?.intro) this.opening?.begin(this);
     this.npcs = new NpcManager(this);
     this.updateCamera(0.016, true);
   }
@@ -623,6 +627,7 @@ void main(){
 
     this.updateSeaMoment(dt);
     this.updateGrottoMoment(dt);
+    if (playing) this.opening?.update(dt, this);
     this.shimmer.update(dt, o);
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
@@ -737,7 +742,7 @@ void main(){
   }
   /** remember a milestone once. No words and no numbers: the world just notices. */
   markFirst(id) {
-    if (!this.feelState) this.feelState = { firsts: [] };
+    if (!this.feelState) this.feelState = { firsts: [], intro: false };
     if (this.feelState.firsts.includes(id)) return false;
     this.feelState.firsts.push(id);
     return true;

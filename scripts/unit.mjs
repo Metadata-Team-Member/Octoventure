@@ -567,7 +567,7 @@ for (const seed of [1, 42, 2026]) {
     home: { owned: [], charm: null },
     events: { seen: [] },
     guide: { landmarks: [], photos: 0 },
-    feel: { firsts: [] },
+    feel: { firsts: [], intro: false },
     verbs: { squeeze: false, inkDecoy: false, carry: false },
     daily: { lastKey: '', request: '', done: false },
     calendar: { days: [] },
