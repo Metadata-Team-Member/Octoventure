@@ -3,6 +3,8 @@ import { Game } from './game.js';
 import { installDebugHooks } from './debug.js';
 import { loadSave } from './systems/save.js';
 import { ensureNpcModels } from './entities/npcs.js';
+import { installSeagullFromUrl } from './world/seagullModel.js';
+import seagullUrl from './assets/models/seagull.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -14,6 +16,7 @@ installDebugHooks(game);
 // parsing elders before the page is allowed to finish.
 async function boot() {
   try { await ensureNpcModels(); } catch { /* camps still exist; elders simply do not appear */ }
+  try { await installSeagullFromUrl(seagullUrl); } catch { /* the gulls keep the procedural model */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();
