@@ -117,7 +117,7 @@ export const CONFIG = {
     biteCooldown: 14, biteRange: 3.6, biteScare: 9,      // venomous bite: right-click / B (gamepad RT). Cooldown now lives in systems/combat.js BITE
     climbPush: 0.55,                                     // seconds of pushing into a fence/wall before the octopus climbs by itself (R / gamepad Y: instantly)
     hideNoticeMult: 0.22,                                // sight range multiplier while tucked into a shell / tin / under a rock
-    swimSpeedMult: 1.2,                                  // extra speed in deep sea water (on top of the wading boost)
+    swimSpeedMult: 1.45,                                 // extra speed in deep sea water (on top of the wading boost)
     tunnelSpeed: 9, tunnelWetGain: 14,                   // squeezing through pipes: speed (m/s), rehydration per second in wet tunnels
     carryTime: 3.6, carryDamage: 18, carDamage: 38,      // bucket people / cars
   },

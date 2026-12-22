@@ -17,6 +17,7 @@ export class Input {
     this.padChord = false;
     this.touchSqueeze = false;
     this.pad = new GamepadInput();
+    this.looked = false;       // the player has steered the camera; cinematic pans must not pull it back
     this.yaw = Math.random() * Math.PI * 2; this.pitch = 0.42; this.zoom = 0;
     this.touchMove = { x: 0, y: 0 }; this.touchCamo = false; this.touchSprint = false; this._talkEdge = false;
     this.listeners = [];
@@ -65,6 +66,7 @@ export class Input {
     });
     on(window, 'pointermove', (e) => {
       if (!this.dragging || e.pointerType === 'touch' || this.isLocked) return;
+      this.looked = true;
       this.yaw -= (e.clientX - this.lx) * 0.006; this.pitch = clamp(this.pitch + (e.clientY - this.ly) * 0.005, 0.08, 1.35);
       this.lx = e.clientX; this.ly = e.clientY;
     });
@@ -87,6 +89,7 @@ export class Input {
   /** mouse movement while the pointer is captured: orbit the camera (no button needed) */
   mouseLook(dx, dy) {
     if (!this.isLocked) return;
+    this.looked = true;
     const sens = CONFIG.camera.mouseSensitivity, sgn = this.invertY ? -1 : 1;
     this.yaw -= dx * sens;
     this.pitch = clamp(this.pitch + dy * sens * sgn, CONFIG.camera.minPitch, CONFIG.camera.maxPitch);

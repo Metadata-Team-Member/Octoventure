@@ -56,13 +56,20 @@ export class OpeningBeat {
     if (game.feelState?.intro) return false;
     const o = game.octopus, w = game.world;
     if (!o || !w?.dir) return false;
-    const dx = w.dir.x, dz = w.dir.z;
-    const x = o.x + dx * 4.2, z = o.z + dz * 4.2;
-    const y = w.heightAt(x, z) + 0.16;
+    const arch = game.village?.plan?.arch;
+    const dx = arch ? arch.x - o.x : w.dir.x;
+    const dz = arch ? arch.z - o.z : w.dir.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const reach = Math.min(3.4, Math.max(1.6, len * 0.55));
+    const x = o.x + ux * reach, z = o.z + uz * reach;
+    const y = Math.min(w.seaLevel - 0.15, w.heightAt(x, z) + 0.2);
     this.shellPos = { x, y, z };
     this.shell.position.set(x, y, z);
-    this.lamp.position.set(x, y + 0.55, z);
-    this.fish.position.set(x + w.perp.x * 1.3, Math.min(w.seaLevel - 0.35, y + 0.8), z + w.perp.z * 1.3);
+    const ax = arch ? arch.x : x, az = arch ? arch.z : z;
+    const ay = Math.min(w.seaLevel - 0.25, w.heightAt(ax, az) + 0.45);
+    this.lamp.position.set(ax, ay + 0.35, az);
+    this.fish.position.set(ax + w.perp.x * 0.9, ay, az + w.perp.z * 0.9);
     this.shell.visible = true;
     this.lamp.visible = true;
     this.fish.visible = true;
@@ -108,7 +115,7 @@ export class OpeningBeat {
     if (!o || !w) return;
     if (this.on) {
       this.t += dt;
-      if (!game.reduced && this.t < 4) {
+      if (!game.reduced && this.t < 4 && !game.input?.looked) {
         const want = Math.atan2(-(this.shellPos.x - o.x), -(this.shellPos.z - o.z));
         let d = want - game.input.yaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));

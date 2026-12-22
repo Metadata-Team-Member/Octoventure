@@ -17,15 +17,30 @@
   <!-- on-screen controls: only revealed once a touch screen is actually used -->
   <div id="touch" hidden>
     <div id="stick"><div id="knob"></div></div>
-    <button id="btn-sprint">RUN</button>
-    <button id="btn-camo">CAMO</button>
-    <button id="btn-talk">TALK</button>
-    <button id="btn-photo" type="button">CAM</button>
+    <button id="btn-sprint" type="button">RUN</button>
+    <button id="btn-camo" type="button">CAMO</button>
+    <button id="btn-talk" type="button">TALK</button>
     <button id="btn-squeeze" type="button">SQUEEZE</button>
+    <button id="btn-bag" type="button">BAG</button>
+    <button id="btn-menu" type="button">MENU</button>
+    <button id="btn-photo" type="button">CAM</button>
   </div>
 
+  <div id="whisper" hidden></div>
+
   <div id="start" class="overlay">
-    <button id="play" class="big">Play</button>
+    <div class="title-card">
+      <p class="wordmark">Octoventure</p>
+      <p class="premise">You are a small blue-ringed octopus on a big Australian coast. Stay wet, hide, and explore.</p>
+      <ul class="title-keys">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></li>
+        <li><kbd>Mouse</kbd><span>Look</span></li>
+        <li><kbd>Space</kbd><span>Camouflage</span></li>
+        <li><kbd>E</kbd><span>Talk</span></li>
+        <li><kbd>Esc</kbd><span>Pause</span></li>
+      </ul>
+      <button id="play" class="big">Play</button>
+    </div>
   </div>
 
   <div id="pause" class="overlay" hidden>

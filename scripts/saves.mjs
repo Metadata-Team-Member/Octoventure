@@ -28,7 +28,7 @@ await E((k) => localStorage.clear());
 await load();
 {
   const r = await E(() => ({ start: [...document.querySelectorAll('#start button')].map((b) => b.innerText.trim()).join('|'), vis: document.getElementById('start').hidden, text: document.getElementById('start').innerText.trim(), state: window.__game.state, key: localStorage.getItem('octo.save.v1') }));
-  ok(r.start === 'Play' && r.text === 'Play' && !r.vis && r.state === 'menu' && r.key === null, 'first visit: the start screen is only Play and nothing is saved yet');
+  ok(r.start === 'Play' && /Octoventure/.test(r.text) && /Stay wet, hide, and explore/.test(r.text) && /\bPlay\b/.test(r.text) && !r.vis && r.state === 'menu' && r.key === null, 'first visit: the title screen offers Play and nothing is saved yet');
 }
 await page.click('#play');
 await E(() => { const G = window.__game; G.clearPredators(); G.freezeTime(true); G.setTime(0.45); G.setWeather('clear'); G.game.world.rain.length = 0; });
@@ -72,7 +72,7 @@ let before;
 {
   await load();
   const r = await E(() => { const G = window.__game, g = G.game; return { seed: G.seed, state: G.state, start: document.getElementById('start').innerText.trim(), buttons: [...document.querySelectorAll('#start button')].map((b) => b.innerText.trim()).join('|') }; });
-  ok(r.seed === seed1 && r.state === 'menu' && r.start === 'Play' && r.buttons === 'Play', 'reload: the same world, start screen still just Play');
+  ok(r.seed === seed1 && r.state === 'menu' && /Octoventure/.test(r.start) && /Stay wet/.test(r.start) && r.buttons === 'Play', 'reload: the same world, title screen still offers Play');
   await page.click('#play');
   await E(() => { const G = window.__game; G.clearPredators(); G.freezeTime(true); });
   await sleep(300);

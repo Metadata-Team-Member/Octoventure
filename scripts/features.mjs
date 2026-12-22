@@ -702,7 +702,7 @@ const uiBefore = await E(() => document.body.innerText.trim());
   const r = await E(() => {
     const G = window.__game, g = G.game;
     const keys = document.getElementById('keys');
-    const out = { inPause: !!keys && document.getElementById('pause').contains(keys), startHas: document.getElementById('start').innerText, hiddenWhilePlaying: keys.offsetParent === null };
+    const out = { inPause: !!keys && document.getElementById('pause').contains(keys), startHas: document.getElementById('start').textContent, hiddenWhilePlaying: keys.offsetParent === null };
     g.setPaused(true);
     const rows = [...keys.querySelectorAll('dt')].map((dt) => [dt.innerText.replace(/\s+/g, ' ').trim(), dt.nextElementSibling.innerText.trim()]);
     out.rows = rows; out.pad = keys.querySelector('p').innerText; out.shown = keys.offsetParent !== null;
@@ -716,7 +716,9 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(['Move', 'Look', 'Sprint', 'Camouflage (hold)', 'Bite', 'Venomous bite', 'Pause'].every((a) => r.rows.some((x) => x[1] === a)), 'it lists move, look, sprint, camouflage, bite, venomous bite and pause');
   ok(/gamepad/i.test(r.pad), 'a compact gamepad line follows the list');
   ok(!r.leak, 'no hidden mechanics are mentioned in the controls list');
-  ok(!/move|sprint|esc/i.test(r.startHas), `the start screen carries no controls or hints ("${r.startHas.replace(/\s+/g, ' ').trim()}")`);
+  const title = r.startHas.replace(/\s+/g, ' ');
+  ok(/Octoventure/.test(title) && /Stay wet, hide, and explore/.test(title) && /Move/.test(title) && /Look/.test(title) && /Camouflage/.test(title) && /Talk/.test(title) && /Pause/.test(title), `the title screen names the game, the premise and the basic controls ("${title.slice(0, 140)}")`);
+  ok(!/shell|armou?r|cicada|tentacle/.test(title), 'the title screen does not mention hidden mechanics');
 }
 
 // ================================================================ flowers react to a touch

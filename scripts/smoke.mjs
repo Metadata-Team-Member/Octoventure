@@ -33,8 +33,9 @@ await page.waitForFunction(() => window.__game && window.__game.frame > 3, { tim
 // ---- start screen -> playing ---------------------------------------------------
 ok(await page.evaluate(() => window.__game.webgl), 'WebGL context created');
 ok(await page.evaluate(() => window.__game.state) === 'menu', 'starts on the menu');
-const startText = await page.evaluate(() => document.getElementById('start').innerText.trim());
-ok(startText === 'Play', `start screen shows only a Play button (text: "${startText}")`);
+const startText = await page.evaluate(() => document.getElementById('start').innerText.replace(/\s+/g, ' ').trim());
+ok(/Octoventure/.test(startText) && /Stay wet, hide, and explore/.test(startText) && /\bPlay\b/.test(startText) && /Move/.test(startText) && /Camouflage/.test(startText) && /Talk/.test(startText) && /Pause/.test(startText), `title screen shows Octoventure, the premise, the controls and Play ("${startText.slice(0, 160)}")`);
+ok(await page.evaluate(() => [...document.querySelectorAll('#start button')].map((b) => b.innerText.trim()).join('|')) === 'Play', 'the only start button is still Play');
 await page.click('#play');
 ok(await page.evaluate(() => window.__game.state) === 'playing', 'Play button starts the game');
 const f0 = await page.evaluate(() => window.__game.frame);
@@ -332,9 +333,15 @@ ok(await page.evaluate(() => window.__game.lockRequests) > reqR, 'Restart re-cap
 await page.waitForFunction(() => window.__game.state === 'playing', { timeout: 30000 });
 const after = await page.evaluate(() => ({ h: window.__game.health, seed: window.__game.seed, vis: window.__game.restartVisible }));
 ok(after.h > 98 && !after.vis, 'restart resets health and hides the overlay');
-const startAfter = await page.evaluate(() => ({ ...window.__game.game.world.start, ox: window.__game.game.octopus.x, oz: window.__game.game.octopus.z }));
 ok(after.seed === seedBefore, 'restart keeps the ONE world (same seed)');
-ok(Math.hypot(startAfter.x - startBefore.x, startAfter.z - startBefore.z) > 0.5 && Math.hypot(startAfter.ox - startAfter.x, startAfter.oz - startAfter.z) < 1, 'restart begins at a new spot by the big shell (the octopus is there)');
+const startAfter = await page.evaluate(() => {
+  const g = window.__game.game, w = g.world, a = g.village?.plan?.arch;
+  const dx = a ? a.x - w.start.x : 0, dz = a ? a.z - w.start.z : 99;
+  const want = Math.atan2(-dx, -dz);
+  const dy = Math.atan2(Math.sin(g.input.yaw - want), Math.cos(g.input.yaw - want));
+  return { x: w.start.x, z: w.start.z, ox: g.octopus.x, oz: g.octopus.z, sea: w.isSea(w.start.x, w.start.z), arch: Math.hypot(dx, dz), facing: Math.abs(dy) < 0.5 };
+});
+ok(Math.hypot(startAfter.x - startBefore.x, startAfter.z - startBefore.z) > 0.5 && Math.hypot(startAfter.ox - startAfter.x, startAfter.oz - startAfter.z) < 1 && startAfter.sea && startAfter.arch < 8 && startAfter.facing, 'restart begins at a new spot in the sea by the Coralhaven arch (the octopus is there, looking at it)');
 
 // ---- the sea is part of the world: arriving is a quiet moment, play continues ------------------------------
 await page.evaluate(() => { const G = window.__game; G.clearPredators(); G.setHealth(40); });
@@ -374,11 +381,17 @@ for (let i = 0; i < 4; i++) {
   const prevStart = await page.evaluate(() => JSON.stringify(window.__game.game.world.start));
   await page.evaluate(() => window.__game.restart());
   await page.waitForFunction((s) => JSON.stringify(window.__game.game.world.start) !== s && window.__game.state === 'playing', { timeout: 30000 }, prevStart);
-  starts.push(await page.evaluate(() => { const w = window.__game.game.world; return { x: w.start.x, z: w.start.z, sea: w.isSea(w.start.x, w.start.z), shell: Math.hypot(w.start.x - w.shell.x, w.start.z - w.shell.z) }; }));
+  starts.push(await page.evaluate(() => {
+    const g = window.__game.game, w = g.world, a = g.village?.plan?.arch;
+    const dx = a ? a.x - w.start.x : 0, dz = a ? a.z - w.start.z : 99;
+    const want = Math.atan2(-dx, -dz);
+    const dy = Math.atan2(Math.sin(g.input.yaw - want), Math.cos(g.input.yaw - want));
+    return { x: w.start.x, z: w.start.z, sea: w.isSea(w.start.x, w.start.z), arch: Math.hypot(dx, dz), facing: Math.abs(dy) < 0.5 };
+  }));
   angles.push(await page.evaluate(() => window.__game.seaAngle));
 }
 ok(new Set(angles.map((a) => a.toFixed(3))).size === 1, `the sea is always in the same direction in the one world (${(angles[0] * 57.3).toFixed(0)}°)`);
-ok(new Set(starts.map((p) => p.x.toFixed(1) + ',' + p.z.toFixed(1))).size === 4 && starts.every((p) => p.sea && p.shell < 30), `each new game starts at a new spot in the sea by the big shell (${starts.map((p) => p.shell.toFixed(0) + ' m').join(', ')})`);
+ok(new Set(starts.map((p) => p.x.toFixed(1) + ',' + p.z.toFixed(1))).size === 4 && starts.every((p) => p.sea && p.arch < 8 && p.facing), `each new game starts at a new spot in the sea by the Coralhaven arch (${starts.map((p) => p.arch.toFixed(1) + ' m').join(', ')})`);
 
 // ---- screenshot ------------------------------------------------------------------------------------
 await page.evaluate(() => {

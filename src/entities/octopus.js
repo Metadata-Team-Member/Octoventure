@@ -539,7 +539,14 @@ export class Octopus {
       target = lerp(surfaceY, deepY, this.dive);
     } else this.dive = damp(this.dive, 0, 5, dt);
     if (this.carryY != null && this.carried) target = this.carryY;
-    this.y = this.swim > 0.02 || this.carried ? damp(this.y, target, this.carried ? 20 : 5, dt) : target;
+    const depthLeft = world.seaLevel - floor;
+    const leaving = !sea && !this.carried && !this.climb && this.swim > 0.02 && depthLeft < 1.35;
+    if (leaving) {
+      // the shore is a low step, not a launch: sit on the sand and keep walking
+      this.swim = 0;
+      this.dive = 0;
+      this.y = floor;
+    } else this.y = this.swim > 0.02 || this.carried ? damp(this.y, target, this.carried ? 20 : 5, dt) : target;
     if (this.climb) this.y = floor + (this.climbLift || 0);
     if (this.tunnel) this.y = floor - 0.2;
   }
