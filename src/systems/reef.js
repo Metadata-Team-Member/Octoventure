@@ -5,6 +5,8 @@ import { toonMat, outlineMat, outline, addPatch } from '../world/toon.js';
 import { merge, at, smooth } from '../world/models.js';
 import { damp, smoothstep as ss } from '../util/rng.js';
 import { EDGE } from '../world/bands.js';
+import { reefFishTemplate } from '../world/reefFishModel.js';
+import { seaStarTemplate } from '../world/seaStarModel.js';
 
 const FISH = 18;
 const STARS = 7;
@@ -232,7 +234,7 @@ export class Reef {
   clearProps() {
     const kill = (m) => {
       if (!m) return;
-      m.traverse?.((o) => { o.geometry?.dispose?.(); });
+      m.traverse?.((o) => { if (!o.geometry?.userData?.shared) o.geometry?.dispose?.(); });
     };
     while (this.root.children.length) {
       const c = this.root.children.pop();
@@ -251,8 +253,10 @@ export class Reef {
     const sandMat = toonMat({ color: 0xe7d3a1 });
     const kelpMat = toonMat({ color: 0x2f8f4e });
     const rockMat = toonMat({ color: 0x6d7c78 });
-    const starMat = toonMat({ color: 0xe07a3d });
-    const fishMat = addPatch(toonMat({ color: 0xf2c14e }), 'wag1', wagPatch);
+    const starTpl = seaStarTemplate();
+    const fishTpl = reefFishTemplate();
+    const starMat = starTpl ? toonMat({ vertexColors: true, roughness: 0.72 }) : toonMat({ color: 0xe07a3d });
+    const fishMat = addPatch(fishTpl ? toonMat({ vertexColors: true, roughness: 0.55 }) : toonMat({ color: 0xf2c14e }), 'wag1', wagPatch);
     this.fishMat = fishMat;
     const shellMat = toonMat({ color: 0xf4e2c4 });
 
@@ -291,7 +295,7 @@ export class Reef {
     }
     this.root.add(this.arches);
 
-    const starGeo = starGeometry();
+    const starGeo = starTpl?.staticGeo || starGeometry();
     this.starMesh = new THREE.InstancedMesh(starGeo, starMat, STARS);
     this.starMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < STARS; i++) {
@@ -302,12 +306,24 @@ export class Reef {
       _dummy.updateMatrix();
       this.starMesh.setMatrixAt(i, _dummy.matrix);
     }
+    if (starTpl) {
+      const starTints = [0xffffff, 0xffe6dc, 0xfff2d6, 0xffdce8, 0xffe8d0, 0xf8e4ff, 0xfff6dc];
+      const c = new THREE.Color();
+      for (let i = 0; i < STARS; i++) this.starMesh.setColorAt(i, c.setHex(starTints[i % starTints.length]));
+      if (this.starMesh.instanceColor) this.starMesh.instanceColor.needsUpdate = true;
+    }
     this.starMesh.count = STARS;
     this.root.add(this.starMesh);
     outline(this.starMesh, outlineMat());
 
-    const fishGeo = fishGeometry();
+    const fishGeo = fishTpl?.staticGeo || fishGeometry();
     this.fishMesh = new THREE.InstancedMesh(fishGeo, fishMat, FISH);
+    if (fishTpl) {
+      const fishTints = [0xffffff, 0xffe8da, 0xdff8ff, 0xfff4cc, 0xffe2ee, 0xe8ffe8];
+      const c = new THREE.Color();
+      for (let i = 0; i < FISH; i++) this.fishMesh.setColorAt(i, c.setHex(fishTints[i % fishTints.length]));
+      if (this.fishMesh.instanceColor) this.fishMesh.instanceColor.needsUpdate = true;
+    }
     this.fishMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.fishMesh.frustumCulled = false;
     this.root.add(this.fishMesh);
@@ -374,7 +390,7 @@ export class Reef {
     for (let i = 0; i < STARS; i++) {
       this.starMesh.getMatrixAt(i, _dummy.matrix);
       _dummy.matrix.decompose(_dummy.position, _dummy.quaternion, _dummy.scale);
-      _dummy.position.y = wld.heightAt(_dummy.position.x, _dummy.position.z) + 0.08;
+      _dummy.position.y = wld.heightAt(_dummy.position.x, _dummy.position.z) + (seaStarTemplate() ? 0.05 : 0.08);
       _dummy.updateMatrix();
       this.starMesh.setMatrixAt(i, _dummy.matrix);
     }

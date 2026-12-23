@@ -29,6 +29,12 @@ import { installButterflyFromUrl } from './world/butterflyModel.js';
 import butterflyUrl from './assets/models/butterfly.glb?url';
 import { installBabyOctopusFromUrl } from './world/babyOctopusModel.js';
 import babyOctopusUrl from './assets/models/baby_octopus.glb?url';
+import { installReefFishFromUrl } from './world/reefFishModel.js';
+import reefFishUrl from './assets/models/reef_fish.glb?url';
+import { installSeaStarFromUrl } from './world/seaStarModel.js';
+import seaStarUrl from './assets/models/sea_star.glb?url';
+import { installFireflyFromUrl } from './world/fireflyModel.js';
+import fireflyUrl from './assets/models/firefly.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -53,6 +59,9 @@ async function boot() {
   try { await installBeeFromUrl(beeUrl); } catch { /* bees keep the procedural model */ }
   try { await installButterflyFromUrl(butterflyUrl); } catch { /* butterflies keep the procedural model */ }
   try { await installBabyOctopusFromUrl(babyOctopusUrl); } catch { /* babies keep the procedural model */ }
+  try { await installReefFishFromUrl(reefFishUrl); } catch { /* reef fish keep the procedural model */ }
+  try { await installSeaStarFromUrl(seaStarUrl); } catch { /* sea stars keep the procedural model */ }
+  try { await installFireflyFromUrl(fireflyUrl); } catch { /* fireflies keep the procedural model */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

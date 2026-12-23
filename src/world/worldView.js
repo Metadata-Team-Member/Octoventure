@@ -9,6 +9,7 @@
 //  small stuff (grass, flowers ...) is further culled by distance.
 // =====================================================================
 import * as THREE from 'three';
+import { reefFishTemplate } from './reefFishModel.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonMat, addPatch } from './toon.js';
 import { CONFIG, TERRAIN } from '../config.js';
@@ -1056,11 +1057,12 @@ export class WorldView {
 
   // ------------------------------------------------------------ fish (ambient life in the sea)
   _buildFish() {
-    const body = merge([at(tint(puff(1, 1), 0xffffff), 0, 0, 0, 0, 0, 0, 0.36, 0.15, 0.11), at(tint(puff(1, 0), 0xe0e0e0), -0.4, 0, 0, 0, 0, 0, 0.13, 0.15, 0.03)]);   // soft round fish (was two cones)
+    const fishTpl = reefFishTemplate();
+    const geo = fishTpl?.staticGeo || this.track(merge([at(tint(puff(1, 1), 0xffffff), 0, 0, 0, 0, 0, 0, 0.36, 0.15, 0.11), at(tint(puff(1, 0), 0xe0e0e0), -0.4, 0, 0, 0, 0, 0, 0.13, 0.15, 0.03)]));
     this.fishN = 36;
-    this.fishMesh = new THREE.InstancedMesh(this.track(body), this.track(toonMat({ vertexColors: true, roughness: 0.5 })), this.fishN);
+    this.fishMesh = new THREE.InstancedMesh(geo, this.track(toonMat({ vertexColors: true, roughness: 0.5 })), this.fishN);
     this.fishMesh.frustumCulled = false; this.fishMesh.count = 0;
-    for (let i = 0; i < this.fishN; i++) this.fishMesh.setColorAt(i, _c.setHSL(0.05 + (i % 3) * 0.14 + (i % 7) * 0.01, 0.6, 0.6));
+    for (let i = 0; i < this.fishN; i++) this.fishMesh.setColorAt(i, _c.setHSL(0.05 + (i % 3) * 0.14 + (i % 7) * 0.01, fishTpl ? 0.35 : 0.6, fishTpl ? 0.88 : 0.6));
     this.root.add(this.fishMesh);
     this.schools = [];
     for (let i = 0; i < 4; i++) this.schools.push({ x: 0, z: 0, y: -2, r: 5 + i, a: i * 1.7, ok: false });

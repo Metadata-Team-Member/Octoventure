@@ -26,6 +26,7 @@ import { bakeToonSkinned, bakeToonMapped, toonMappedMat, crossFadeGait } from '.
 import { tint, merge, at } from '../world/models.js';
 import { separate } from '../util/separate.js';
 import { butterflyTemplate } from '../world/butterflyModel.js';
+import { fireflyTemplate } from '../world/fireflyModel.js';
 import antUrl from '../assets/models/ant.glb?url';
 import frogUrl from '../assets/models/frog.glb?url';
 import skinkUrl from '../assets/models/skink.glb?url';
@@ -319,7 +320,7 @@ export class Critters {
     this.skMesh = mk(skinkGeo(), NS);
     this.skMesh.count = 0;
     this.skMesh.visible = false;
-    this.flyMesh = mk(flyGeo(), NF); this.crMesh = mk(crabGeo(), NC);
+    this.flyMesh = mk(fireflyTemplate()?.staticGeo || flyGeo(), NF); this.crMesh = mk(crabGeo(), NC);
     this.hmMesh = mk(hermitGeo(), NH);
     this.hmMesh.count = 0;
     this.hmMesh.visible = false;
