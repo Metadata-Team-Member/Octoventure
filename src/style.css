@@ -28,7 +28,21 @@ button.link { display: block; margin: 14px auto 0; background: none; border: 0; 
 #btn-camo { bottom: 36px; }
 #btn-sprint { bottom: 134px; background: rgba(255,150,60,0.55); }
 #btn-talk { bottom: 232px; background: rgba(30,107,255,0.7); }
-#btn-squeeze { bottom: 330px; width: 84px; height: 64px; border-radius: 32px; font-size: 12px; background: rgba(14,60,70,0.88); }
+#touch #btn-squeeze { bottom: 330px; width: 84px; height: 64px; border-radius: 32px; font-size: 12px; background: rgba(14,60,70,0.88); }
+#touch #btn-ink, #touch #btn-bubble, #touch #btn-burst {
+  right: 18px; width: 64px; height: 56px; border-radius: 16px;
+  background: rgba(14,60,70,0.92); color: #f2fbff;
+  border: 2px solid rgba(242,251,255,0.55);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; font: 700 10px/1 "Segoe UI", system-ui, sans-serif; padding: 2px;
+}
+#touch #btn-ink { bottom: 534px; }
+#touch #btn-bubble { bottom: 468px; }
+#touch #btn-burst { bottom: 402px; }
+.pow-ico { width: 16px; height: 16px; display: block; flex: none; }
+.pow-ico.ink { border-radius: 50%; background: #14121f; border: 1.5px solid #f2fbff; box-shadow: inset 4px 0 0 #7fd8ff; }
+.pow-ico.bubble { border-radius: 50%; border: 1.5px solid #f2fbff; background: radial-gradient(circle at 35% 30%, #f2fbff 0 2px, #7fd8ff 3px, #1a6d78 72%); }
+.pow-ico.burst { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid #f2c14e; }
 #btn-photo { top: 16px; right: 16px; bottom: auto; width: 52px; height: 52px; font-size: 11px; letter-spacing: 0.04em; background: rgba(14,60,70,0.88); }
 @media (max-width: 720px) { .card { padding: 18px; } .card h1 { font-size: 24px; } }
 
@@ -64,7 +78,7 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #chip-motion { display: block; margin: 8px auto 0; opacity: 0.72; }
 
 /* controls on the pause screen only: a quiet two-column key / action list */
-#keys { color: rgba(236, 250, 255, 0.86); text-shadow: 0 1px 6px rgba(0, 30, 40, 0.55); text-align: center; max-width: 92vw; cursor: default; }
+#keys { color: rgba(236, 250, 255, 0.86); text-shadow: 0 1px 6px rgba(0, 30, 40, 0.55); text-align: center; max-width: 92vw; max-height: min(360px, 48vh); overflow: auto; cursor: default; }
 #keys dl { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 16px; row-gap: 7px; margin: 0; font: 500 12px/1.2 system-ui, sans-serif; letter-spacing: .03em; }
 #keys dt { display: flex; gap: 4px; justify-content: flex-end; }
 #keys dd { margin: 0; text-align: left; opacity: .85; }
@@ -248,8 +262,8 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 #talk-hint { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 14px; border-radius: 16px; background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94)); color: #f2fbff; border: 1px solid rgba(242,251,255,0.4); font: 700 13px/1.35 "Segoe UI", system-ui, sans-serif; z-index: 6; pointer-events: none; max-width: min(560px, 92vw); text-align: center; }
 #talk-hint[hidden] { display: none; }
-#market, #chest, #armour { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; z-index: 8; }
-#market[hidden], #chest[hidden], #armour[hidden] { display: none; }
+#market, #chest, #armour, #ability { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; z-index: 8; }
+#market[hidden], #chest[hidden], #armour[hidden], #ability[hidden] { display: none; }
 .mkt-card { width: min(640px, calc(100% - 24px)); max-height: min(70vh, 520px); overflow: auto; background: linear-gradient(180deg, rgba(14,60,70,0.97), rgba(9,38,48,0.97)); color: #f2fbff; border: 1px solid rgba(255,255,255,0.24); border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.4); }
 .mkt-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .mkt-top strong { font: 700 16px/1.2 "Segoe UI", system-ui, sans-serif; }
@@ -286,6 +300,9 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .arm-price { display: block; margin-top: 3px; font: 700 12px/1.2 "Segoe UI", system-ui, sans-serif; }
 .arm-price s { opacity: 0.7; margin-right: 4px; }
 .arm-state { display: block; }
+.pips { display: inline-flex; gap: 3px; margin-top: 3px; }
+.pips i { width: 8px; height: 8px; border: 1.5px solid #f2fbff; border-radius: 2px; display: inline-block; }
+.pips i.on { background: #f2c14e; }
 .octo { width: 14px; height: 14px; border-radius: 50% 50% 46% 46%; background: #e8b030; border: 1.5px solid #1a1208; box-shadow: inset -4px -3px 0 #1e6bff; display: inline-block; flex: none; }
 .shield { width: 22px; height: 26px; flex: none; position: relative; border: 2px solid #f2fbff; border-radius: 4px 4px 11px 11px; background: transparent; }
 .shield i { position: absolute; left: 3px; right: 3px; height: 3px; background: #f2c14e; border-radius: 1px; }

@@ -21,6 +21,9 @@
     <button id="btn-camo" type="button">CAMO</button>
     <button id="btn-talk" type="button">TALK</button>
     <button id="btn-squeeze" type="button">SQUEEZE</button>
+    <button id="btn-ink" type="button" hidden><i class="pow-ico ink"></i><span>Ink</span></button>
+    <button id="btn-bubble" type="button" hidden><i class="pow-ico bubble"></i><span>Bubble</span></button>
+    <button id="btn-burst" type="button" hidden><i class="pow-ico burst"></i><span>Burst</span></button>
     <button id="btn-bag" type="button">BAG</button>
     <button id="btn-menu" type="button">MENU</button>
     <button id="btn-photo" type="button">CAM</button>
@@ -75,9 +78,12 @@
         <dt><kbd>M</kbd></dt><dd>Map</dd>
         <dt><kbd>N</kbd></dt><dd>Sound (all, effects, off)</dd>
         <dt><kbd>P</kbd></dt><dd>Photo mode</dd>
+        <dt><kbd>J</kbd></dt><dd>Ink Cannon</dd>
+        <dt><kbd>K</kbd></dt><dd>Bubble Cannon</dd>
+        <dt><kbd>L</kbd></dt><dd>Super Burst</dd>
         <dt><kbd>Esc</kbd></dt><dd>Pause</dd>
       </dl>
-      <p>Gamepad &nbsp;L stick move &middot; R stick look &middot; LT sprint &middot; X bite &middot; X on a little thing carries it &middot; RT venomous bite &middot; A camo &middot; R3 (right stick click) talks up close &middot; B ink &middot; B twice an ink blob &middot; LB+RB squeeze (hold both; LB or RB on its own acts a moment later) &middot; Y climb &middot; View satchel &middot; LB shelter &middot; RB quick use &middot; Start pause</p>
+      <p>Gamepad &nbsp;L stick move &middot; R stick look &middot; LT sprint &middot; X bite &middot; X on a little thing carries it &middot; RT venomous bite &middot; A camo &middot; R3 (right stick click) talks up close &middot; B ink &middot; B twice an ink blob &middot; LB+RB squeeze (hold both; LB or RB on its own acts a moment later) &middot; Y climb &middot; View satchel &middot; LB shelter &middot; RB quick use &middot; D-pad left Ink Cannon, right Bubble Cannon, up Super Burst (only while the satchel is closed; in the satchel the d-pad still moves the cursor) &middot; Start pause</p>
     </div>
   </div>
 
@@ -122,6 +128,16 @@
         <button type="button" data-act="close">Close</button>
       </div>
       <div id="armour-list"></div>
+    </div>
+  </div>
+  <div id="ability" hidden>
+    <div class="mkt-card" role="dialog" aria-label="Ability shop">
+      <div class="mkt-top">
+        <strong>Ability shop</strong>
+        <span id="ability-off" class="arm-off"></span>
+        <button type="button" data-act="close">Close</button>
+      </div>
+      <div id="ability-list"></div>
     </div>
   </div>
   <div id="photo" hidden>

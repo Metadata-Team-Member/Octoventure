@@ -40,6 +40,7 @@ export class GamepadInput {
       back: edge(8), shelter: edge(4), boost: edge(5), a: edge(0), talk: edge(11),   // R3 (right stick click) talks to a nearby biome octopus
       lb, rb,
       navX: this.stickEdge(0, ax(0), b(14), b(15)), navY: this.stickEdge(1, ax(1), b(12), b(13)),
+      dpadLeft: edge(14), dpadRight: edge(15), dpadUp: edge(12),
     };
     edge(3); edge(6);
     return out;

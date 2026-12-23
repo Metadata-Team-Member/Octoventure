@@ -221,6 +221,7 @@ export class Octopus {
     this.wetness = 0.5;
     this.splashT = 0;
     this.inkCool = 0; this.biteCool = 0; this.nipCool = 0; this.nipT = 0; this.nipHard = 0; this.lethalDose = false; this.biteReady = 1; this.hiddenIn = null; this.hideBlend = 0;
+    this.burstT = 0;
     this.tunnel = null; this.climb = null; this.pushT = 0; this.carried = null; this.swim = 0; this.dive = 0; this.invuln = 0;
     this.shake = 0; this.thump = 0; this.group.visible = true; this.pendingBabyGlow = 0;
     this.armor = 0;                // hidden: fraction of damage absorbed (set by the game from collected shells)
@@ -373,7 +374,11 @@ export class Octopus {
       const armourMul = water && this.swim > 0.3 && this.armourSwim != null ? this.armourSwim : 1;
       const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul * armourMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
-      const targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
+      let targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
+      if ((this.burstT || 0) > 0) {
+        this.burstT = Math.max(0, this.burstT - dt);
+        targetSpeed = Math.max(targetSpeed, base * 1.9 * this.moveMult);
+      }
       this.speed = damp(this.speed, targetSpeed, 12, dt);
       this.moving = this.speed > 0.5 * this.sz;
       this.sprinting = sprint && this.moving;

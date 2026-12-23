@@ -38,6 +38,10 @@ export class Effects {
     this.bMat = new THREE.PointsMaterial({ color: 0xd7f6ff, size: 4.4, sizeAttenuation: false, map: dotTexture(), transparent: true, opacity: 0.85, depthWrite: false });
     this.bPts = new THREE.Points(bg, this.bMat); this.bPts.frustumCulled = false; scene.add(this.bPts);
     for (let i = 0; i < this.bN; i++) this.bp[i * 3 + 1] = -999;
+    this.blob = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: 0x14121f }));
+    this.blob.visible = false;
+    this.blob.frustumCulled = false;
+    scene.add(this.blob);
     this.stepT = 0; this.wasWater = false;
   }
 
@@ -73,6 +77,27 @@ export class Effects {
       this.bv[k * 3 + 1] = 0.7 + Math.random() * 1.1;
       this.bv[k * 3 + 2] = Math.cos(back + spread) * (0.8 + Math.random());
       this.bl[k] = 0.55;
+    }
+  }
+  /** one hidden ink blob while a cannon shot is in the air (no draw when hidden) */
+  placeBlob(x, y, z, on) {
+    if (!this.blob) return;
+    this.blob.visible = !!on;
+    if (on) this.blob.position.set(x, y, z);
+  }
+  /** stamp the existing bubble points. No extra mesh. */
+  bubbleShot(x, y, z, hx, hz) {
+    for (let i = 0; i < 3; i++) {
+      const k = this.bI++ % this.bN;
+      const spread = (Math.random() - 0.5) * 0.4;
+      const sp = 1.6 + Math.random() * 1.4;
+      this.bp[k * 3] = x;
+      this.bp[k * 3 + 1] = y + 0.12;
+      this.bp[k * 3 + 2] = z;
+      this.bv[k * 3] = hx * sp + spread;
+      this.bv[k * 3 + 1] = 0.35 + Math.random() * 0.7;
+      this.bv[k * 3 + 2] = hz * sp + spread * 0.6;
+      this.bl[k] = 0.42;
     }
   }
 
@@ -131,7 +156,7 @@ export class Effects {
     this.vPts.geometry.attributes.position.needsUpdate = true;
   }
   dispose() {
-    for (const o of [this.inkMesh, this.dPts, this.vPts, this.bPts]) { this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); o.dispose?.(); }
+    for (const o of [this.inkMesh, this.dPts, this.vPts, this.bPts, this.blob]) { if (!o) continue; this.scene.remove(o); o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }
     this.world.ink = [];
   }
 }

@@ -718,6 +718,14 @@ export class Predator {
     this.blind = 0; if (this.carrying) this.release();
     this.cue(0.45);
   }
+  /** a bubble tap: a short pause, not a flee and not a lasting hurt */
+  startle(sec = 1.1) {
+    if (this.dead || this.carrying) return;
+    this.state = 'confused';
+    this.timer = sec;
+    this.ignore = sec;
+    this.cue(0.15);
+  }
   /** beak nip (t250u): a flinch (the whole body jerks back) and one nip closer to the end */
   nip() { this.flinch = 1; this.hp = (this.hp ?? nipsFor(TIER[this.kind] ?? 2)) - 1; return this.hp; }
   /** killed by a bite: it stops, keels over onto its side (birds drop to the ground), lies still, then sinks away */
