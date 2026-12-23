@@ -15,10 +15,11 @@ import { Journal } from './journal.js';
 import { cleanMissions } from './missions.js';
 import { isDecorId } from './placeables.js';
 import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
+import { cleanPowers, clampRangeBest } from './powers.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -115,6 +116,12 @@ export const MIGRATIONS = {
     chest: [],
     armour: { owned: ['none'], equipped: 'none' },
     pearlGot: [],
+  }),
+  // v15 adds the three Coralhaven abilities (0 = locked) and the target-range best score.
+  14: (o) => ({
+    ...o, v: 15,
+    abilities: { inkCannon: 0, bubbleCannon: 0, superBurst: 0 },
+    rangeBest: 0,
   }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
@@ -263,6 +270,8 @@ export function validateSave(o) {
     chest: cleanChest(o.chest),
     armour: cleanArmour(o.armour),
     pearlGot: cleanPearlGot(o.pearlGot),
+    abilities: cleanPowers(o.abilities),
+    rangeBest: clampRangeBest(o.rangeBest),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -310,6 +319,8 @@ export function snapshot(game) {
     chest: cleanChest(game.chest),
     armour: cleanArmour(game.armour),
     pearlGot: cleanPearlGot(game.pearlGot),
+    abilities: cleanPowers(game.powers),
+    rangeBest: clampRangeBest(game.rangeBest),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -337,6 +348,13 @@ export function applySave(game, s) {
   game.chest = s.chest;
   game.armour = s.armour;
   game.pearlGot = s.pearlGot.slice();
+  game.powers = s.abilities;
+  game.rangeBest = s.rangeBest;
+  game.powerCool = { inkCannon: 0, bubbleCannon: 0, superBurst: 0 };
+  game.rangeOn = false;
+  game.rangeLeft = 0;
+  game.rangeScore = 0;
+  game.shots = [];
   game.village?.setPearlGot?.(s.pearlGot);
   game.syncShopArmour?.();
   if (game.octopus) game.octopus.polish = game.stalls.polish ? 0.08 : 0;

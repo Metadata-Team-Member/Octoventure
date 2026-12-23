@@ -46,6 +46,7 @@ import pearlUrl from './assets/models/pearl.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
+const rangeSlot = import.meta.glob('./assets/models/coralhaven_range.glb', { query: '?url', import: 'default', eager: true });
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -80,7 +81,8 @@ async function boot() {
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
-    if (npcs || chest) await installCoralhavenSlotsFromUrls({ npcs, chest });
+    const range = Object.values(rangeSlot)[0];
+    if (npcs || chest || range) await installCoralhavenSlotsFromUrls({ npcs, chest, range });
   } catch { /* vendor, armourer and chest keep procedural stand-ins */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);

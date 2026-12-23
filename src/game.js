@@ -58,7 +58,10 @@ import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
 import { ChestPanel } from './ui/chest.js';
 import { ArmourPanel } from './ui/armour.js';
+import { AbilityPanel } from './ui/ability.js';
 import { emptyMarket, emptyArmour, emptyChest, clampPearls, armourCut, armourSwim, armourTier } from './systems/market.js';
+import { emptyPowers, cooldownOf, staminaOf, burstSeconds, addRangeScore, bestRange, RANGE_SECONDS } from './systems/powers.js';
+import { strikeTarget } from './world/rangeDress.js';
 import { WorldEvents } from './systems/events.js';
 import { PhotoMode } from './ui/photo.js';
 import { ROCK } from './world/bands.js';
@@ -150,10 +153,20 @@ export class Game {
     this.chestUi = new ChestPanel(this);
     this.armourOpen = false;
     this.armourUi = new ArmourPanel(this);
+    this.abilityOpen = false;
+    this.abilityUi = new AbilityPanel(this);
     this.pearls = 0;
     this.chest = emptyChest();
     this.armour = emptyArmour();
     this.pearlGot = [];
+    this.powers = emptyPowers();
+    this.powerCool = { inkCannon: 0, bubbleCannon: 0, superBurst: 0 };
+    this.rangeBest = 0;
+    this.rangeOn = false;
+    this.rangeLeft = 0;
+    this.rangeScore = 0;
+    this.shots = [];
+    this._atRange = false;
     this.missions = emptyMissions();
     this.session = null;
     this.talking = false;
@@ -191,7 +204,7 @@ export class Game {
       if (this.satchelOpen) { this.satchelKey(e); return; }
       if (e.code === 'KeyP' && !e.repeat && (this.state === 'playing' || this.photo?.on)) {
         this.input.pressed.delete('KeyP');
-        if (!this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.paused && !this.dev?.busy) {
+        if (!this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.paused && !this.dev?.busy) {
           if (this.photo?.on) this.photo.exit();
           else this.photo?.enter();
         }
@@ -208,10 +221,11 @@ export class Game {
         this.closeMarket();
         return;
       }
-      if (e.code === 'Escape' && !e.repeat && (this.chestOpen || this.armourOpen)) {
+      if (e.code === 'Escape' && !e.repeat && (this.chestOpen || this.armourOpen || this.abilityOpen)) {
         this.input.pressed.delete('Escape');
         if (this.chestOpen) this.closeChest();
         if (this.armourOpen) this.closeArmour();
+        if (this.abilityOpen) this.closeAbility();
         return;
       }
       if (e.code === 'Escape' && !e.repeat && this.session) {
@@ -234,7 +248,7 @@ export class Game {
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
-      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.photo?.on && !this.paused) {
+      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.photo?.on && !this.paused) {
         this.useQuick(+e.code.slice(5) - 1);
         return;
       }
@@ -242,6 +256,7 @@ export class Game {
         if (this.marketOpen) this.closeMarket();
         if (this.chestOpen) this.closeChest();
         if (this.armourOpen) this.closeArmour();
+        if (this.abilityOpen) this.closeAbility();
         this.openSatchel();
         return;
       }
@@ -465,6 +480,15 @@ void main(){
     this.marketOpen = false;
     this.chestOpen = false;
     this.armourOpen = false;
+    this.abilityOpen = false;
+    this.powers = emptyPowers();
+    this.powerCool = { inkCannon: 0, bubbleCannon: 0, superBurst: 0 };
+    this.rangeBest = 0;
+    this.rangeOn = false;
+    this.rangeLeft = 0;
+    this.rangeScore = 0;
+    this.shots = [];
+    this._atRange = false;
     this.eventLog = { seen: [] };
     this.guideState = { landmarks: [], photos: 0 };
     this.feelState = { firsts: [], intro: false };
@@ -553,7 +577,7 @@ void main(){
     if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); if (!this._rebuilding) this.setPaused(false); return; }
     if (!locked && this.photo?.on) return;   // a click on the photo strip drops the lock; that is not a pause
     if (this._photoLeave) { this._photoLeave = false; return; }
-    if (this.talking || this.marketOpen || this.chestOpen || this.armourOpen || this._rebuilding) return;
+    if (this.talking || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this._rebuilding) return;
     if (this.state === 'playing' && this.input.everLocked) {
       if (this._escAt && performance.now() - this._escAt < 280) return;
       this._lockPauseAt = performance.now();
@@ -685,11 +709,12 @@ void main(){
       if (this.marketOpen) this.closeMarket();
       if (this.chestOpen) this.closeChest();
       if (this.armourOpen) this.closeArmour();
+      if (this.abilityOpen) this.closeAbility();
       this.setPaused(true);
       return;
     }
     if (inp.bag && this.state === 'playing' && !this.satchelOpen) { this.openSatchel(); return; }
-    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); if (this.chestOpen) this.closeChest(); if (this.armourOpen) this.closeArmour(); this.setPaused(true); return; }
+    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); if (this.chestOpen) this.closeChest(); if (this.armourOpen) this.closeArmour(); if (this.abilityOpen) this.closeAbility(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
     const playing = this.state === 'playing';
@@ -702,15 +727,17 @@ void main(){
 
     if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
-    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && inp.talk) {
+    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && inp.talk) {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
       else if (this.village?.stallNear(o.x, o.z, 3.2)) { this.openMarket(); justOpened = true; }
       else if (this.village?.chestNear(o.x, o.z, 3.2)) { this.openChest(); justOpened = true; }
       else if (this.village?.armourNear(o.x, o.z, 3.2)) { this.openArmour(); justOpened = true; }
+      else if (this.village?.rangeNear(o.x, o.z, 3.2)) { this.startRange(); justOpened = true; }
+      else if (this.village?.abilityNear(o.x, o.z, 3.2)) { this.openAbility(); justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
-    const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen));
+    const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen));
     this.talking = talking;
     if (world) { world.talking = talking; world.sunny = this.env?.kind === 'clear' || this.env?.kind === 'heatwave'; }
     o.dialogueSafe = talking || marketing;
@@ -772,6 +799,9 @@ void main(){
       if (o.alive && !talking && !marketing) {
         if (inp.ink) this.tryInk(); if (inp.bite) this.tryBite(); if (inp.nip && !this.decor?.interact() && !this.tryCarry()) this.tryNip();
         if (inp.shelter) this.abilities.quickShelter(); if (inp.boost) this.abilities.quickBoost(); if (inp.den) this.abilities.use('den');
+        if (inp.inkPow) this.tryInkCannon();
+        if (inp.bubPow) this.tryBubbleCannon();
+        if (inp.burstPow) this.trySuperBurst();
       } else if (talking && !justOpened) {
         if (inp.ink) this.dialogueAct('close');
         else if (inp.talk) this.dialogueAdvance();
@@ -850,6 +880,7 @@ void main(){
         o.alarm = damp(o.alarm, 0, 8, dt);
       }
       this.updateLevels(dt);
+      this.tickPowers(dt);
       if (!o.alive) this.onDeath();
       else if (!away && this.inland && world.isSea(o.x, o.z) && o.y < world.seaLevel - 0.2 && this.progress.markSea(this.runTime)) this.onSeaReached();
     } else {
@@ -874,6 +905,7 @@ void main(){
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) {
       this.village?.setBabyCount(this.progress?.babies || 0);
+      if (this.village) this.village.rangeActive = !!(playing && this.rangeOn && this.village.dress?.visible);
       this.village?.update(dt, world, o);
     }
     if (playing && !this.places?.indoor) this.tickEvents(dt);
@@ -926,13 +958,18 @@ void main(){
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
       const chest = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.chestNear(o.x, o.z, 3.2);
       const armour = !quiet && !npcNear && !stall && !chest && playing && !talking && !marketing && !this.places?.indoor && this.village?.armourNear(o.x, o.z, 3.2);
-      const plot = !quiet && !npcNear && !stall && !chest && !armour && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
-      const bench = !quiet && !npcNear && !stall && !chest && !armour && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
-      const climb = !quiet && !npcNear && !stall && !chest && !armour && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
-      hint.hidden = !(npcNear || stall || chest || armour || climb || plot || bench);
+      const range = !quiet && !npcNear && !stall && !chest && !armour && playing && !talking && !marketing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 3.2);
+      const ability = !quiet && !npcNear && !stall && !chest && !armour && !range && playing && !talking && !marketing && !this.places?.indoor && this.village?.abilityNear(o.x, o.z, 3.2);
+      const plot = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
+      const bench = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
+      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      this._atRange = !!(playing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 8));
+      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (chest) hint.textContent = 'Press E — Storage chest';
       else if (armour) hint.textContent = 'Press E — Armourer';
+      else if (range) hint.textContent = 'Press E — Target range';
+      else if (ability) hint.textContent = 'Press E — Ability shop';
       else if (plot && bench) hint.textContent = 'Home Plot. Press Tab for the Satchel, craft at this bench if you need to, choose Den, and place it in the marked square. Decorate it with things you carry.';
       else if (plot) hint.textContent = 'Home Plot. Open the Satchel with Tab, choose Den, and place it in the marked square. Then decorate it with things you carry.';
       else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench.';
@@ -942,6 +979,7 @@ void main(){
     if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
     if (playing && this.chestOpen && !this.places?.indoor && !this.village?.chestNear(o.x, o.z, 4.4)) this.closeChest();
     if (playing && this.armourOpen && !this.places?.indoor && !this.village?.armourNear(o.x, o.z, 4.4)) this.closeArmour();
+    if (playing && this.abilityOpen && !this.places?.indoor && !this.village?.abilityNear(o.x, o.z, 4.4)) this.closeAbility();
     this.music.update(dt, this);
     if (this.params.get('debug') === '1') {
       this.hud.setDebug(`fps ${this.fps.toFixed(0)}  state ${this.state}\npos ${o.x.toFixed(0)},${o.z.toFixed(0)}  h ${o.y.toFixed(1)}\nseed ${world.seed}  sea-dir ${(world.angle * 57.3).toFixed(0)}°  to-sea ${(-world.distToSea(o.x, o.z)).toFixed(0)}m\nterrain ${o.terrain}  water ${o.waterKind}\npredators ${this.predators.list.length}`);
@@ -1523,7 +1561,7 @@ void main(){
     if (this.state === 'playing') this.input?.requestLock?.();
   }
   openMarket() {
-    if (this.marketOpen || this.session || this.chestOpen || this.armourOpen || this.state !== 'playing') return false;
+    if (this.marketOpen || this.session || this.chestOpen || this.armourOpen || this.abilityOpen || this.state !== 'playing') return false;
     this.marketOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; this.octopus.polish = this.stalls?.polish ? 0.08 : 0; }
     this.marketUi?.open();
@@ -1539,7 +1577,7 @@ void main(){
     return true;
   }
   openChest() {
-    if (this.chestOpen || this.session || this.marketOpen || this.armourOpen || this.state !== 'playing') return false;
+    if (this.chestOpen || this.session || this.marketOpen || this.armourOpen || this.abilityOpen || this.state !== 'playing') return false;
     this.chestOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.chestUi?.open();
@@ -1555,7 +1593,7 @@ void main(){
     return true;
   }
   openArmour() {
-    if (this.armourOpen || this.session || this.marketOpen || this.chestOpen || this.state !== 'playing') return false;
+    if (this.armourOpen || this.session || this.marketOpen || this.chestOpen || this.abilityOpen || this.state !== 'playing') return false;
     this.armourOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.armourUi?.open();
@@ -1569,6 +1607,131 @@ void main(){
     if (this.octopus) this.octopus.dialogueSafe = !!this.session;
     if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
     return true;
+  }
+  openAbility() {
+    if (this.abilityOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.state !== 'playing') return false;
+    this.abilityOpen = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
+    this.abilityUi?.open();
+    this.input?.releaseLock?.();
+    return true;
+  }
+  closeAbility() {
+    if (!this.abilityOpen) return false;
+    this.abilityOpen = false;
+    this.abilityUi?.close();
+    if (this.octopus) this.octopus.dialogueSafe = !!this.session;
+    if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
+    return true;
+  }
+  panelsBusy() {
+    return !!(this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.paused || this.photo?.on || this.satchelOpen);
+  }
+  startRange() {
+    if (this.rangeOn || this.panelsBusy()) return false;
+    this.rangeOn = true;
+    this.rangeLeft = RANGE_SECONDS;
+    this.rangeScore = 0;
+    return true;
+  }
+  tryInkCannon() {
+    const o = this.octopus;
+    if (!o?.alive || o.tunnel || o.carried || this.panelsBusy()) return false;
+    const lv = this.powers?.inkCannon | 0;
+    if (lv < 1 || (this.powerCool?.inkCannon || 0) > 0) return false;
+    const water = !!(o.waterKind || this.world?.isShallow(o.x, o.z));
+    if ((o.inkCharges || 0) > 0) o.inkCharges--;
+    else if (!water) return false;
+    this.powerCool.inkCannon = cooldownOf('inkCannon', lv);
+    const h = o.heading || 0;
+    this.shots.push({ kind: 'ink', id: 'inkCannon', x: o.x + Math.sin(h) * 0.7, y: o.y + 0.35, z: o.z + Math.cos(h) * 0.7, hx: Math.sin(h), hz: Math.cos(h), speed: 14, t: 0, life: 0.48 });
+    this.audio?.ink?.();
+    return true;
+  }
+  tryBubbleCannon() {
+    const o = this.octopus;
+    if (!o?.alive || o.tunnel || o.carried || this.panelsBusy()) return false;
+    const lv = this.powers?.bubbleCannon | 0;
+    if (lv < 1 || (this.powerCool?.bubbleCannon || 0) > 0) return false;
+    this.powerCool.bubbleCannon = cooldownOf('bubbleCannon', lv);
+    const h = o.heading || 0;
+    this.shots.push({ kind: 'bubble', id: 'bubbleCannon', x: o.x + Math.sin(h) * 0.55, y: o.y + 0.28, z: o.z + Math.cos(h) * 0.55, hx: Math.sin(h), hz: Math.cos(h), speed: 12, t: 0, life: 0.5 });
+    this.audio?.plop?.();
+    return true;
+  }
+  trySuperBurst() {
+    const o = this.octopus;
+    if (!o?.alive || o.tunnel || o.carried || this.panelsBusy()) return false;
+    const lv = this.powers?.superBurst | 0;
+    if (lv < 1 || (this.powerCool?.superBurst || 0) > 0) return false;
+    const cost = staminaOf('superBurst', lv);
+    if ((o.stamina ?? 0) < cost) return false;
+    o.stamina = Math.max(0, o.stamina - cost);
+    o.burstT = burstSeconds(lv);
+    this.powerCool.superBurst = cooldownOf('superBurst', lv);
+    return true;
+  }
+  startleNear(x, z, r) {
+    const list = this.predators?.list || [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.dead || p.carrying) continue;
+      if (Math.hypot(p.x - x, p.z - z) <= r) p.startle(1.1);
+    }
+  }
+  scoreAt(id, x, z, r) {
+    const v = this.village;
+    if (!this.rangeOn || !v?.dress?.visible) return;
+    const hit = strikeTarget(v, x, z, r);
+    if (hit < 0) return;
+    this.rangeScore = addRangeScore(this.rangeScore, id);
+    this.rangeBest = bestRange(this.rangeBest, this.rangeScore);
+    const y = (v.rangeState?.[hit]?.y || 0) + 1.1;
+    this.fx?.splash?.(x, y, z, 8);
+    this.audio?.plop?.();
+  }
+  tickShots(dt) {
+    let blob = null;
+    for (const s of this.shots) {
+      s.t += dt;
+      s.x += s.hx * s.speed * dt;
+      s.z += s.hz * s.speed * dt;
+      if (s.kind === 'bubble') {
+        this.fx?.bubbleShot?.(s.x, s.y, s.z, s.hx, s.hz);
+        this.startleNear(s.x, s.z, 1.15);
+        this.scoreAt(s.id, s.x, s.z, 0.95);
+      } else if (s.t < s.life) {
+        blob = s;
+        this.scoreAt(s.id, s.x, s.z, 0.95);
+      }
+      if (s.t >= s.life) {
+        if (s.kind === 'ink') {
+          this.fx?.ink?.(s.x, s.y, s.z);
+          this.scoreAt(s.id, s.x, s.z, 1.45);
+        }
+        s.dead = true;
+      }
+    }
+    if (blob) this.fx?.placeBlob?.(blob.x, blob.y, blob.z, true);
+    else this.fx?.placeBlob?.(0, 0, 0, false);
+    if (this.shots.some((s) => s.dead)) this.shots = this.shots.filter((s) => !s.dead);
+  }
+  tickPowers(dt) {
+    const c = this.powerCool;
+    if (c) {
+      if (c.inkCannon > 0) c.inkCannon = Math.max(0, c.inkCannon - dt);
+      if (c.bubbleCannon > 0) c.bubbleCannon = Math.max(0, c.bubbleCannon - dt);
+      if (c.superBurst > 0) c.superBurst = Math.max(0, c.superBurst - dt);
+    }
+    if (this.rangeOn) {
+      this.rangeLeft = Math.max(0, (this.rangeLeft || 0) - dt);
+      if (this.rangeLeft <= 0) {
+        this.rangeOn = false;
+        this.rangeBest = bestRange(this.rangeBest, this.rangeScore);
+        this.saveSoon?.('range');
+      }
+    }
+    this.tickShots(dt);
   }
   syncShopArmour() {
     const o = this.octopus;
@@ -1683,7 +1846,7 @@ void main(){
     if (!p && !esc) return;
     if (p) pr.delete('KeyP');
     if (esc) pr.delete('Escape');
-    if (this.satchelOpen || this.session || this.marketOpen || this.paused || this.dev?.busy || this.state !== 'playing') return;
+    if (this.satchelOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.paused || this.dev?.busy || this.state !== 'playing') return;
     if (esc) { this._photoLeave = true; this.photo.exit(); return; }
     if (p) this.photo.toggle();
   }

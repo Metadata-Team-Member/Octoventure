@@ -16,6 +16,7 @@ export class Input {
     this.pendPad = { lb: null, rb: null };
     this.padChord = false;
     this.touchSqueeze = false;
+    this._inkPow = false; this._bubPow = false; this._burstPow = false;
     this._bagEdge = false; this._menuEdge = false;
     this.pad = new GamepadInput();
     this.looked = false;       // the player has steered the camera; cinematic pans must not pull it back
@@ -146,6 +147,9 @@ export class Input {
     };
     tap(document.getElementById('btn-bag'), '_bagEdge');
     tap(document.getElementById('btn-menu'), '_menuEdge');
+    tap(document.getElementById('btn-ink'), '_inkPow');
+    tap(document.getElementById('btn-bubble'), '_bubPow');
+    tap(document.getElementById('btn-burst'), '_burstPow');
   }
 
   /** returns {fx, fz (screen-space forward/right in -1..1), sprint, camo} */
@@ -164,6 +168,10 @@ export class Input {
     let climb = k.has('KeyR');
     const pr = this.pressed;
     let ink = pr.has('KeyF') || pr.has('KeyQ'), pause = false;
+    let inkPow = pr.has('KeyJ') || this._inkPow;
+    let bubPow = pr.has('KeyK') || this._bubPow;
+    let burstPow = pr.has('KeyL') || this._burstPow;
+    this._inkPow = this._bubPow = this._burstPow = false;
     let shelter = pr.has('KeyG'), boost = pr.has('KeyH'), den = pr.has('KeyV'), satchel = false;
     const m0 = this.heldButtons.has('Mouse0'), m2 = this.heldButtons.has('Mouse2');
     const pm = this.pendMouse, step = Math.max(0, dt || 0);
@@ -202,10 +210,13 @@ export class Input {
         if (pp.rb != null) { pp.rb += step; if (pp.rb >= this.chordWait) { boost = true; pp.rb = null; } }
       }
       squeeze = squeeze || !!(gp.lb && gp.rb);
+      inkPow = inkPow || !!gp.dpadLeft;
+      bubPow = bubPow || !!gp.dpadRight;
+      burstPow = burstPow || !!gp.dpadUp;
       if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }
     pr.clear();
-    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze, menu, bag };
+    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze, menu, bag, inkPow, bubPow, burstPow };
   }
   dispose() { for (const [el, ev, fn, o] of this.listeners) el.removeEventListener(ev, fn, o); }
 }

@@ -2,6 +2,7 @@
 // empty for the checks that refuse a written HUD, while the player still sees it.
 import { loreOf } from '../systems/items.js';
 import { missionById, progressLabel } from '../systems/missions.js';
+import { cooldownOf } from '../systems/powers.js';
 
 const ABILITIES = [
   { id: 'camo', name: 'Camo', kind: 'ability' },
@@ -81,7 +82,22 @@ export class PlayHud {
       @keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(-18px); opacity: 1; } }
       @keyframes popring { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
       .gather { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); border-radius: 999px; padding: 5px 10px; font: 700 12px/1 system-ui, sans-serif; }
-      .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden] { display: none !important; }
+      .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden], .powers[hidden], .range-score[hidden] { display: none !important; }
+      .powers { position: absolute; top: 132px; left: 12px; display: flex; gap: 6px; }
+      .pow { width: 46px; display: grid; justify-items: center; gap: 2px; padding: 4px 2px 3px; border-radius: 12px; background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94)); border: 1px solid rgba(242,251,255,0.38); }
+      .pow[hidden] { display: none !important; }
+      .cd { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#7fd8ff calc(var(--p, 0) * 1turn), rgba(242,251,255,0.18) 0); box-shadow: inset 0 0 0 2px rgba(9,38,48,0.65); }
+      .cd b { font: 800 11px/1 system-ui, sans-serif; color: #f2fbff; }
+      .pow small { font: 700 9px/1 system-ui, sans-serif; }
+      .ico { width: 12px; height: 12px; display: block; }
+      .ico.ink { border-radius: 50%; background: #14121f; border: 1.5px solid #f2fbff; }
+      .ico.bubble { border-radius: 50%; border: 1.5px solid #f2fbff; background: radial-gradient(circle at 35% 30%, #f2fbff 0 1.5px, #7fd8ff 2px, #1a6d78 70%); }
+      .ico.burst { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid #f2c14e; filter: drop-shadow(0 0 0 #f2fbff); }
+      .range-score { position: absolute; top: 12px; right: 140px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 14px; background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94)); border: 1px solid rgba(242,251,255,0.38); }
+      .range-score div { display: grid; gap: 1px; }
+      .range-score b { font: 700 9px/1 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
+      .range-score span { font: 800 13px/1 system-ui, sans-serif; }
+      .buoy { width: 12px; height: 12px; border-radius: 50%; background: #e24b4b; border: 2px solid #f2fbff; box-shadow: 0 7px 0 -3px #5c4636; display: inline-block; flex: none; }
       @media (max-width: 720px) {
         .tracker { top: 96px; left: 8px; width: min(188px, 52vw); padding: 6px 8px; }
         .vitals { left: 8px; bottom: 248px; width: 148px; padding: 5px 6px 6px; gap: 3px; }
@@ -91,6 +107,8 @@ export class PlayHud {
         .legend { display: none !important; }
         .main { font-size: 12px; }
         .toasts { top: 214px; width: min(240px, 86vw); }
+        .range-score { top: 158px; left: auto; right: 8px; }
+        .powers { top: 248px; left: 8px; }
       }
     </style>
     <div class="tracker">
@@ -106,6 +124,17 @@ export class PlayHud {
       <div class="pearls"><i class="pearl"></i><b class="pearl-n">0</b><span>Pearls</span></div>
     </div>
     <div class="quick"></div>
+    <div class="powers" hidden>
+      <div class="pow" data-id="inkCannon" hidden><span class="cd" style="--p:0"><i class="ico ink"></i></span><b>J</b><small>Ink</small></div>
+      <div class="pow" data-id="bubbleCannon" hidden><span class="cd" style="--p:0"><i class="ico bubble"></i></span><b>K</b><small>Bubble</small></div>
+      <div class="pow" data-id="superBurst" hidden><span class="cd" style="--p:0"><i class="ico burst"></i></span><b>L</b><small>Burst</small></div>
+    </div>
+    <div class="range-score" hidden>
+      <i class="buoy" aria-hidden="true"></i>
+      <div><b>Score</b><span class="sc">0</span></div>
+      <div><b>Best</b><span class="be">0</span></div>
+      <div><b>Time</b><span class="tm">—</span></div>
+    </div>
     <div class="legend">
       <span><i class="diamond"></i>Coralhaven</span>
       <span><i class="shell"></i>Home</span>
@@ -132,6 +161,8 @@ export class PlayHud {
       spark: root.querySelector('.spark'),
       gather: root.querySelector('.gather'),
       vitals: root.querySelector('.vitals'),
+      powers: root.querySelector('.powers'),
+      range: root.querySelector('.range-score'),
     };
     this.el.quick.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -186,6 +217,8 @@ export class PlayHud {
     const near = g.gatherPrompt?.();
     this.el.gather.hidden = !near;
     if (near) this.el.gather.textContent = near;
+    this.syncPowers();
+    this.syncRange();
     if (this.showing) {
       this.showing.t -= dt;
       if (this.showing.t <= 0) { this.showing = null; this.el.toasts.innerHTML = ''; }
@@ -197,6 +230,50 @@ export class PlayHud {
     }
     this.pops = this.pops.filter((p) => (p.t -= dt) > 0);
     this.el.pops.innerHTML = this.pops.map((p) => `<div class="pop">${p.text}</div>`).join('');
+  }
+
+  syncPowers() {
+    const g = this.game;
+    const own = g?.powers || {};
+    const cool = g?.powerCool || {};
+    const box = this.el.powers;
+    if (!box) return;
+    let any = false;
+    for (const node of box.querySelectorAll('.pow')) {
+      const id = node.dataset.id;
+      const lv = own[id] | 0;
+      const on = lv > 0;
+      node.hidden = !on;
+      if (!on) continue;
+      any = true;
+      const cd = Math.max(0, cool[id] || 0);
+      const max = cooldownOf(id, lv) || 1;
+      node.querySelector('.cd')?.style.setProperty('--p', cd > 0 ? String(Math.min(1, cd / max)) : '0');
+      const num = node.querySelector('b');
+      if (num) num.textContent = cd > 0.05 ? String(Math.ceil(cd)) : (id === 'inkCannon' ? 'J' : id === 'bubbleCannon' ? 'K' : 'L');
+    }
+    box.hidden = !any;
+    const touch = { inkCannon: 'btn-ink', bubbleCannon: 'btn-bubble', superBurst: 'btn-burst' };
+    for (const id in touch) {
+      const el = document.getElementById(touch[id]);
+      if (el) el.hidden = !((own[id] | 0) > 0);
+    }
+  }
+
+  syncRange() {
+    const g = this.game;
+    const el = this.el.range;
+    if (!el) return;
+    const on = !!g?._atRange;
+    el.hidden = !on;
+    if (!on) return;
+    const time = g.rangeOn ? String(Math.max(0, Math.ceil(g.rangeLeft || 0))) : '—';
+    const sig = `${g.rangeScore | 0}|${g.rangeBest | 0}|${time}`;
+    if (sig === this._rs) return;
+    this._rs = sig;
+    el.querySelector('.sc').textContent = String(g.rangeScore | 0);
+    el.querySelector('.be').textContent = String(g.rangeBest | 0);
+    el.querySelector('.tm').textContent = time;
   }
 }
 

@@ -84,6 +84,12 @@ export function planVillage(world) {
   const armourer = { kind: 'armourer', slot: 'Armourer', ...local(22, -4.2), rot: Math.PI * 0.15 };
   const chest = { kind: 'chest', slot: 'StorageChest', ...local(20.8, 5.2), rot: -0.35 };
   const vendor = { kind: 'vendor', slot: 'MarketVendor', ...local(-13.9, 2.2), rot: Math.PI / 2 };
+  const range = {
+    kind: 'range', slot: 'TargetRangeHull', ...local(-36, 28), rot: 0,
+    sign: { kind: 'sign', slot: 'TargetRangeSign', ...local(-36, 22.6), rot: Math.PI },
+    targets: [0, 1, 2, 3, 4].map((i) => ({ ...local(-36 + (i - 2) * 2.15, 25.2) })),
+  };
+  const ability = { kind: 'ability', slot: 'AbilityShop', ...local(-24, 36), rot: Math.PI };
   const pearls = planPearls(seed, local);
   const wall = planWall(local);
   const pillars = [];
@@ -102,11 +108,11 @@ export function planVillage(world) {
   const shark = { x: cx + 34, z: cz + 6, r: 10 };
   const spawn = { kind: 'spawn', ...local(0, 11) };
   const buildings = [
-    ...homes, ...lanterns, plaza, arch, gate, hall, ...stalls, plot, bench, armourer, chest, vendor, ...pearls, ...pillars, ...terraces,
+    ...homes, ...lanterns, plaza, arch, gate, hall, ...stalls, plot, bench, armourer, chest, vendor, range, ability, ...pearls, ...pillars, ...terraces,
     { kind: 'shark', x: shark.x, z: shark.z, r: shark.r },
   ];
   return {
     x: cx, z: cz, r: 30, depth, yaw, buildings, stalls, homes, lanterns, plaza, arch, gate, hall, shark,
-    pillars, terraces, plot, bench, armourer, chest, vendor, pearls, wall, spawn,
+    pillars, terraces, plot, bench, armourer, chest, vendor, pearls, wall, spawn, range, ability,
   };
 }
