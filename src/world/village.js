@@ -505,7 +505,7 @@ export class Village {
       this.shark.userData.ang += dt * 0.18;
       this.placeShark(this.shark.userData.ang, world);
     }
-    if (this.dress?.visible) syncHavenDress(this, world, this.t);
+    if (this.dress?.visible) syncHavenDress(this, world, this.t, dt, !!this.rangeActive);
   }
 
   setBabyCount(n) {
@@ -584,6 +584,18 @@ export class Village {
 
   armourNear(x, z, r = 3.2) {
     const c = this.plan?.armourer;
+    if (!c) return null;
+    return Math.hypot(x - c.x, z - c.z) <= r ? c : null;
+  }
+
+  rangeNear(x, z, r = 3.2) {
+    const c = this.plan?.range?.sign;
+    if (!c) return null;
+    return Math.hypot(x - c.x, z - c.z) <= r ? c : null;
+  }
+
+  abilityNear(x, z, r = 3.2) {
+    const c = this.plan?.ability;
     if (!c) return null;
     return Math.hypot(x - c.x, z - c.z) <= r ? c : null;
   }
@@ -928,6 +940,8 @@ export class Village {
     }
     if (plan.chest) world._addBox(plan.chest.x, plan.chest.z, 0.55, 0.4, { kind: 'haven', climb: false });
     if (plan.armourer) world._addBox(plan.armourer.x, plan.armourer.z, 0.7, 0.5, { kind: 'haven', climb: false });
+    if (plan.range) world._addCircle(plan.range.x, plan.range.z, 1.35, { kind: 'haven', climb: false });
+    if (plan.ability) world._addBox(plan.ability.x, plan.ability.z, 0.7, 0.45, { kind: 'haven', climb: false });
     const posts = plan.wall || [];
     for (let i = 0; i < posts.length; i++) {
       const a = posts[i], b = posts[(i + 1) % posts.length];

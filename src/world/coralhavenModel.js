@@ -44,11 +44,16 @@ export const CORALHAVEN_PIECES = [
 ];
 
 /** Drop-in Blender slots. Gameplay places these by name; a missing file uses a procedural stand-in. */
-export const CORALHAVEN_SLOTS = ['MarketVendor', 'Armourer', 'StorageChest'];
+export const CORALHAVEN_SLOTS = ['MarketVendor', 'Armourer', 'StorageChest', 'TargetRangeHull', 'TargetRangeSign', 'TargetPost', 'TargetPop', 'AbilityShop'];
 const SLOT_FILE = {
   MarketVendor: 'coralhaven_npcs.glb',
   Armourer: 'coralhaven_npcs.glb',
   StorageChest: 'coralhaven_chest.glb',
+  TargetRangeHull: 'coralhaven_range.glb',
+  TargetRangeSign: 'coralhaven_range.glb',
+  TargetPost: 'coralhaven_range.glb',
+  TargetPop: 'coralhaven_range.glb',
+  AbilityShop: 'coralhaven_range.glb',
 };
 
 let _kit = null;
@@ -189,10 +194,11 @@ async function parseSlotBuffer(buffer) {
   return out;
 }
 
-/** Browser: pass the inlined urls for coralhaven_npcs.glb and coralhaven_chest.glb when those files exist. */
-export async function installCoralhavenSlotsFromUrls({ npcs, chest } = {}) {
+/** Browser: pass inlined urls for the optional Coralhaven slot files when they exist. */
+export async function installCoralhavenSlotsFromUrls({ npcs, chest, range } = {}) {
   if (npcs) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(npcs)));
   if (chest) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(chest)));
+  if (range) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(range)));
   return _slots;
 }
 
