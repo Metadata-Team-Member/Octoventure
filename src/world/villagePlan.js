@@ -7,6 +7,44 @@ function hash(seed, i) {
   return (h ^ (h >>> 15)) >>> 0;
 }
 
+function planWall(local) {
+  const posts = [];
+  const R = 62;
+  const segs = 28;
+  for (let i = 0; i < segs; i++) {
+    const a = ((i + 0.5) / segs) * Math.PI * 2;
+    const lx = Math.sin(a) * R;
+    const lz = -Math.cos(a) * R;
+    if (lz < -R * 0.42 && Math.abs(lx) < 22) continue;
+    const p = local(lx, lz);
+    posts.push({ x: p.x, z: p.z, a: +a.toFixed(4), i });
+  }
+  return posts;
+}
+
+function planPearls(seed, local) {
+  const n = 3 + (hash(seed, 41) % 4);
+  const spots = [];
+  for (let i = 0; spots.length < n && i < 90; i++) {
+    const h = hash(seed, 90 + i);
+    const ang = ((h % 10000) / 10000) * Math.PI * 2;
+    const rad = 9 + ((h >>> 12) % 10000) / 10000 * 24;
+    const lx = Math.sin(ang) * rad;
+    const lz = Math.cos(ang) * rad;
+    // The north swim channel stays clear (north is −z).
+    if (lz < -10 && Math.abs(lx) < 20) continue;
+    if (lx * lx + lz * lz < 49) continue;
+    if (Math.hypot(lx - 15, lz - 2) < 7) continue;
+    if (Math.hypot(lx + 16.5, lz - 2.2) < 8) continue;
+    if (Math.hypot(lx - 22, lz + 4.2) < 4.5) continue;
+    if (Math.hypot(lx - 20.8, lz - 5.2) < 3.5) continue;
+    const p = local(lx, lz);
+    if (spots.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 5)) continue;
+    spots.push({ id: 'pearl' + spots.length, kind: 'pearl', x: p.x, z: p.z });
+  }
+  return spots;
+}
+
 /**
  * Coralhaven on the amphitheatre floor. North (−z) stays open: that is the swim back to the beach.
  * The welcome arch sits just south of Nana Pearl so a new game faces her and the channel beyond.
@@ -43,6 +81,11 @@ export function planVillage(world) {
   const plaza = { kind: 'plaza', x: cx, z: cz, r: 5.4 };
   const plot = { kind: 'plot', x: H.plot.x, z: H.plot.z, r: H.plot.r };
   const bench = { kind: 'bench', ...local(15, -1.6), rot: Math.PI };
+  const armourer = { kind: 'armourer', slot: 'Armourer', ...local(22, -4.2), rot: Math.PI * 0.15 };
+  const chest = { kind: 'chest', slot: 'StorageChest', ...local(20.8, 5.2), rot: -0.35 };
+  const vendor = { kind: 'vendor', slot: 'MarketVendor', ...local(-13.9, 2.2), rot: Math.PI / 2 };
+  const pearls = planPearls(seed, local);
+  const wall = planWall(local);
   const pillars = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -59,11 +102,11 @@ export function planVillage(world) {
   const shark = { x: cx + 34, z: cz + 6, r: 10 };
   const spawn = { kind: 'spawn', ...local(0, 11) };
   const buildings = [
-    ...homes, ...lanterns, plaza, arch, gate, hall, ...stalls, plot, bench, ...pillars, ...terraces,
+    ...homes, ...lanterns, plaza, arch, gate, hall, ...stalls, plot, bench, armourer, chest, vendor, ...pearls, ...pillars, ...terraces,
     { kind: 'shark', x: shark.x, z: shark.z, r: shark.r },
   ];
   return {
     x: cx, z: cz, r: 30, depth, yaw, buildings, stalls, homes, lanterns, plaza, arch, gate, hall, shark,
-    pillars, terraces, plot, bench, spawn,
+    pillars, terraces, plot, bench, armourer, chest, vendor, pearls, wall, spawn,
   };
 }

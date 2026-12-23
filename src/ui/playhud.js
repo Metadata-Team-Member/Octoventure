@@ -53,6 +53,8 @@ export class PlayHud {
       .lv { display: flex; align-items: center; gap: 6px; font: 700 12px/1 system-ui, sans-serif; }
       .hex { width: 22px; height: 22px; display: grid; place-items: center; background: #f2c14e; color: #1a1208; font: 800 11px/1 system-ui, sans-serif; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
       .bar { display: grid; grid-template-columns: 14px 1fr; gap: 5px; align-items: center; }
+      .pearls { display: flex; align-items: center; gap: 6px; font: 700 12px/1 system-ui, sans-serif; }
+      .pearl { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1.5px solid #083044; background: radial-gradient(circle at 35% 32%, #f7fffe 0 2px, #d7fff6 3px, #7fd8c8 72%, #145e68 100%); }
       .bar b { font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.03em; }
       .track { height: 8px; border-radius: 99px; background: rgba(242,251,255,0.16); border: 1px solid rgba(242,251,255,0.45); overflow: hidden; }
       .track i { display: block; height: 100%; width: 0%; background: #7fd8ff; }
@@ -82,7 +84,8 @@ export class PlayHud {
       .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden] { display: none !important; }
       @media (max-width: 720px) {
         .tracker { top: 96px; left: 8px; width: min(188px, 52vw); padding: 6px 8px; }
-        .vitals { left: 8px; bottom: 236px; width: 140px; }
+        .vitals { left: 8px; bottom: 248px; width: 148px; padding: 5px 6px 6px; gap: 3px; }
+        .pearls { font-size: 11px; gap: 4px; }
         .quick { left: 8px; right: auto; bottom: 168px; transform: none; gap: 4px; padding: 4px; }
         .quick button { width: 44px; min-height: 40px; }
         .legend { display: none !important; }
@@ -100,6 +103,7 @@ export class PlayHud {
       <div class="lv"><i class="hex">1</i><span>Level</span></div>
       <div class="bar"><i class="drop"></i><div><b>Moisture</b><div class="track moist"><i></i></div></div></div>
       <div class="bar"><i class="bolt"></i><div><b>Stamina</b><div class="track stam"><i></i></div></div></div>
+      <div class="pearls"><i class="pearl"></i><b class="pearl-n">0</b><span>Pearls</span></div>
     </div>
     <div class="quick"></div>
     <div class="legend">
@@ -120,6 +124,7 @@ export class PlayHud {
       hex: root.querySelector('.hex'),
       moist: root.querySelector('.moist i'),
       stam: root.querySelector('.stam i'),
+      pearls: root.querySelector('.pearl-n'),
       quick: root.querySelector('.quick'),
       legend: root.querySelector('.legend'),
       toasts: root.querySelector('.toasts'),
@@ -172,6 +177,7 @@ export class PlayHud {
     const stam = Math.max(0, Math.min(1, (o?.stamina ?? 100) / (o?.staminaMax || 100)));
     this.el.moist.style.width = (moist * 100).toFixed(1) + '%';
     this.el.stam.style.width = (stam * 100).toFixed(1) + '%';
+    if (this.el.pearls) this.el.pearls.textContent = String(g.pearls | 0);
     const slots = quickSlots(g);
     const html = slots.map((s, i) => `<button type="button" data-i="${i}" data-id="${s.id}"><kbd>${i + 1}</kbd><small>${s.name}</small></button>`).join('');
     if (this._q !== html) { this._q = html; this.el.quick.innerHTML = html; }

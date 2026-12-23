@@ -729,6 +729,8 @@ export class WorldView {
     const inBowl = dx * dx + dz * dz < (H.rimR + 12) * (H.rimR + 12)
       || (Math.abs(dx) < H.channelHalf + 8 && pz > H.channelZ - 10 && pz < H.z);
     const deep = inBowl && this.world.seaDepth(px, pz) > 6;
+    const dress = this.scene.getObjectByName('haven-dress');
+    if (dress) dress.visible = !!deep;
     if (!deep) {
       if (this.ranges) this.ranges.visible = true;
       if (this.landmarkGroup) this.landmarkGroup.visible = true;

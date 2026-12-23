@@ -56,7 +56,9 @@ import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
-import { emptyMarket } from './systems/market.js';
+import { ChestPanel } from './ui/chest.js';
+import { ArmourPanel } from './ui/armour.js';
+import { emptyMarket, emptyArmour, emptyChest, clampPearls, armourCut, armourSwim, armourTier } from './systems/market.js';
 import { WorldEvents } from './systems/events.js';
 import { PhotoMode } from './ui/photo.js';
 import { ROCK } from './world/bands.js';
@@ -144,6 +146,14 @@ export class Game {
     this.stalls = emptyMarket();
     this.marketOpen = false;
     this.marketUi = new MarketPanel(this);
+    this.chestOpen = false;
+    this.chestUi = new ChestPanel(this);
+    this.armourOpen = false;
+    this.armourUi = new ArmourPanel(this);
+    this.pearls = 0;
+    this.chest = emptyChest();
+    this.armour = emptyArmour();
+    this.pearlGot = [];
     this.missions = emptyMissions();
     this.session = null;
     this.talking = false;
@@ -181,7 +191,7 @@ export class Game {
       if (this.satchelOpen) { this.satchelKey(e); return; }
       if (e.code === 'KeyP' && !e.repeat && (this.state === 'playing' || this.photo?.on)) {
         this.input.pressed.delete('KeyP');
-        if (!this.session && !this.marketOpen && !this.paused && !this.dev?.busy) {
+        if (!this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.paused && !this.dev?.busy) {
           if (this.photo?.on) this.photo.exit();
           else this.photo?.enter();
         }
@@ -196,6 +206,12 @@ export class Game {
       if (e.code === 'Escape' && !e.repeat && this.marketOpen) {
         this.input.pressed.delete('Escape');
         this.closeMarket();
+        return;
+      }
+      if (e.code === 'Escape' && !e.repeat && (this.chestOpen || this.armourOpen)) {
+        this.input.pressed.delete('Escape');
+        if (this.chestOpen) this.closeChest();
+        if (this.armourOpen) this.closeArmour();
         return;
       }
       if (e.code === 'Escape' && !e.repeat && this.session) {
@@ -218,12 +234,14 @@ export class Game {
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
-      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.photo?.on && !this.paused) {
+      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.photo?.on && !this.paused) {
         this.useQuick(+e.code.slice(5) - 1);
         return;
       }
       if (e.code === 'Tab' && !e.repeat && this.state === 'playing') {
         if (this.marketOpen) this.closeMarket();
+        if (this.chestOpen) this.closeChest();
+        if (this.armourOpen) this.closeArmour();
         this.openSatchel();
         return;
       }
@@ -440,6 +458,13 @@ void main(){
     this.journal.reset();
     this.missions = emptyMissions();
     this.stalls = emptyMarket();
+    this.pearls = 0;
+    this.chest = emptyChest();
+    this.armour = emptyArmour();
+    this.pearlGot = [];
+    this.marketOpen = false;
+    this.chestOpen = false;
+    this.armourOpen = false;
     this.eventLog = { seen: [] };
     this.guideState = { landmarks: [], photos: 0 };
     this.feelState = { firsts: [], intro: false };
@@ -528,7 +553,7 @@ void main(){
     if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); if (!this._rebuilding) this.setPaused(false); return; }
     if (!locked && this.photo?.on) return;   // a click on the photo strip drops the lock; that is not a pause
     if (this._photoLeave) { this._photoLeave = false; return; }
-    if (this.talking || this.marketOpen || this._rebuilding) return;
+    if (this.talking || this.marketOpen || this.chestOpen || this.armourOpen || this._rebuilding) return;
     if (this.state === 'playing' && this.input.everLocked) {
       if (this._escAt && performance.now() - this._escAt < 280) return;
       this._lockPauseAt = performance.now();
@@ -658,11 +683,13 @@ void main(){
       if (this.satchelOpen) this.closeSatchel();
       if (this.session) this.closeTalk();
       if (this.marketOpen) this.closeMarket();
+      if (this.chestOpen) this.closeChest();
+      if (this.armourOpen) this.closeArmour();
       this.setPaused(true);
       return;
     }
     if (inp.bag && this.state === 'playing' && !this.satchelOpen) { this.openSatchel(); return; }
-    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); this.setPaused(true); return; }
+    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); if (this.chestOpen) this.closeChest(); if (this.armourOpen) this.closeArmour(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
     const playing = this.state === 'playing';
@@ -675,17 +702,21 @@ void main(){
 
     if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
-    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && inp.talk) {
+    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && inp.talk) {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
       else if (this.village?.stallNear(o.x, o.z, 3.2)) { this.openMarket(); justOpened = true; }
+      else if (this.village?.chestNear(o.x, o.z, 3.2)) { this.openChest(); justOpened = true; }
+      else if (this.village?.armourNear(o.x, o.z, 3.2)) { this.openArmour(); justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
-    const marketing = !!(playing && this.marketOpen);
+    const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen));
     this.talking = talking;
     if (world) { world.talking = talking; world.sunny = this.env?.kind === 'clear' || this.env?.kind === 'heatwave'; }
     o.dialogueSafe = talking || marketing;
     o.polish = this.stalls?.polish ? 0.08 : 0;
+    o.shopArmor = armourCut(this.armour);
+    o.armourSwim = armourSwim(this.armour);
     if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
@@ -786,6 +817,7 @@ void main(){
         }
       }
       this.gather.update(dt, o);
+      if (!talking && !marketing) this.scoopPearl();
       this.abilities.update(dt);
       if (o.restEvent) { o.restEvent = false; this.saveSoon?.('den'); }
       if (o.clinkEvent) { const why = o.clinkEvent; o.clinkEvent = null; this.noteClink(why); }
@@ -840,7 +872,10 @@ void main(){
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
-    if (!this.places?.indoor) this.village?.update(dt, world, o);
+    if (!this.places?.indoor) {
+      this.village?.setBabyCount(this.progress?.babies || 0);
+      this.village?.update(dt, world, o);
+    }
     if (playing && !this.places?.indoor) this.tickEvents(dt);
     if (playing && this.missions && !this.places?.indoor) {
       const band = world.bandAt(o.x, o.z);
@@ -889,11 +924,15 @@ void main(){
       const quiet = !!(this.seaMoment || this.grottoMoment);
       const npcNear = !quiet && playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
-      const plot = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
-      const bench = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
-      const climb = !quiet && !npcNear && !stall && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
-      hint.hidden = !(npcNear || stall || climb || plot || bench);
+      const chest = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.chestNear(o.x, o.z, 3.2);
+      const armour = !quiet && !npcNear && !stall && !chest && playing && !talking && !marketing && !this.places?.indoor && this.village?.armourNear(o.x, o.z, 3.2);
+      const plot = !quiet && !npcNear && !stall && !chest && !armour && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
+      const bench = !quiet && !npcNear && !stall && !chest && !armour && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
+      const climb = !quiet && !npcNear && !stall && !chest && !armour && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      hint.hidden = !(npcNear || stall || chest || armour || climb || plot || bench);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
+      else if (chest) hint.textContent = 'Press E — Storage chest';
+      else if (armour) hint.textContent = 'Press E — Armourer';
       else if (plot && bench) hint.textContent = 'Home Plot. Press Tab for the Satchel, craft at this bench if you need to, choose Den, and place it in the marked square. Decorate it with things you carry.';
       else if (plot) hint.textContent = 'Home Plot. Open the Satchel with Tab, choose Den, and place it in the marked square. Then decorate it with things you carry.';
       else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench.';
@@ -901,6 +940,8 @@ void main(){
       else if (climb) hint.textContent = 'R · Climb';
     }
     if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
+    if (playing && this.chestOpen && !this.places?.indoor && !this.village?.chestNear(o.x, o.z, 4.4)) this.closeChest();
+    if (playing && this.armourOpen && !this.places?.indoor && !this.village?.armourNear(o.x, o.z, 4.4)) this.closeArmour();
     this.music.update(dt, this);
     if (this.params.get('debug') === '1') {
       this.hud.setDebug(`fps ${this.fps.toFixed(0)}  state ${this.state}\npos ${o.x.toFixed(0)},${o.z.toFixed(0)}  h ${o.y.toFixed(1)}\nseed ${world.seed}  sea-dir ${(world.angle * 57.3).toFixed(0)}°  to-sea ${(-world.distToSea(o.x, o.z)).toFixed(0)}m\nterrain ${o.terrain}  water ${o.waterKind}\npredators ${this.predators.list.length}`);
@@ -1452,6 +1493,11 @@ void main(){
   openTalk(npcId) {
     if (!this.missions) return;
     const session = beginTalk(npcId, this.missions);
+    if (npcId === 'sea' && (this.progress?.babies || 0) > 0 && this.feelState && !this.feelState.firsts.includes('kinder')) {
+      this.feelState.firsts.push('kinder');
+      session.lines.unshift('Every little one you bring home makes the market kinder to you.');
+      this.saveSoon?.('kinder');
+    }
     const extra = this.favourLine(npcId);
     if (extra) session.lines.push(extra);
     this.session = session;
@@ -1477,7 +1523,7 @@ void main(){
     if (this.state === 'playing') this.input?.requestLock?.();
   }
   openMarket() {
-    if (this.marketOpen || this.session || this.state !== 'playing') return false;
+    if (this.marketOpen || this.session || this.chestOpen || this.armourOpen || this.state !== 'playing') return false;
     this.marketOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; this.octopus.polish = this.stalls?.polish ? 0.08 : 0; }
     this.marketUi?.open();
@@ -1491,6 +1537,58 @@ void main(){
     if (this.octopus) this.octopus.dialogueSafe = !!this.session;
     if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
     return true;
+  }
+  openChest() {
+    if (this.chestOpen || this.session || this.marketOpen || this.armourOpen || this.state !== 'playing') return false;
+    this.chestOpen = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
+    this.chestUi?.open();
+    this.input?.releaseLock?.();
+    return true;
+  }
+  closeChest() {
+    if (!this.chestOpen) return false;
+    this.chestOpen = false;
+    this.chestUi?.close();
+    if (this.octopus) this.octopus.dialogueSafe = !!this.session;
+    if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
+    return true;
+  }
+  openArmour() {
+    if (this.armourOpen || this.session || this.marketOpen || this.chestOpen || this.state !== 'playing') return false;
+    this.armourOpen = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
+    this.armourUi?.open();
+    this.input?.releaseLock?.();
+    return true;
+  }
+  closeArmour() {
+    if (!this.armourOpen) return false;
+    this.armourOpen = false;
+    this.armourUi?.close();
+    if (this.octopus) this.octopus.dialogueSafe = !!this.session;
+    if (this.state === 'playing' && !this.paused) this.input?.requestLock?.();
+    return true;
+  }
+  syncShopArmour() {
+    const o = this.octopus;
+    if (!o) return;
+    const tier = armourTier(this.armour?.equipped || 'none');
+    o.shopArmor = tier.cut;
+    o.armourSwim = tier.swim;
+    o.setShopBands?.(tier.bands);
+  }
+  scoopPearl() {
+    const o = this.octopus;
+    const spot = this.village?.scoopPearls(o.x, o.z, 1.6);
+    if (!spot || this.pearlGot.includes(spot.id)) return;
+    this.pearlGot.push(spot.id);
+    this.pearls = clampPearls((this.pearls || 0) + 1);
+    this.village.notePearl(spot.id);
+    this.playHud?.pop('+1 Pearl');
+    this.audio?.scoopChain?.(this.runTime);
+    o.scoopToward?.(spot.x, spot.y ?? o.y, spot.z);
+    this.saveSoon?.('pearl');
   }
   dialogueAct(action) {
     if (!this.session) return;

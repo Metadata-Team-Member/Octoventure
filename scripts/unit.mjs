@@ -554,7 +554,7 @@ for (const seed of [1, 42, 2026]) {
 // ================================================================ saves (t238u)
 {
   const fixture = () => ({
-    v: 13, seed: WORLD, fresh: false, saved: 1700000000000,
+    v: 14, seed: WORLD, fresh: false, saved: 1700000000000,
     octo: { x: 120.5, z: -33.25, heading: 1.2, health: 61.5, energy: 40 }, run: 812.4, sea: true,
     shells: { n: 3, o: [4, 9, 12], r: ['r1_2_s3'] }, babies: ['0', 'r4_4_b1'],
     inv: { counts: { crab: 2, kelp: 3, shield: 1 }, seen: ['crab', 'kelp', 'shield'], made: ['shield'] },
@@ -571,11 +571,15 @@ for (const seed of [1, 42, 2026]) {
     verbs: { squeeze: false, inkDecoy: false, carry: false },
     daily: { lastKey: '', request: '', done: false },
     calendar: { days: [] },
+    pearls: 0,
+    chest: [],
+    armour: { owned: ['none'], equipped: 'none' },
+    pearlGot: [],
   });
   const f = fixture(), v = validateSave(f);
   ok(v && JSON.stringify(v) === JSON.stringify(f), 'a good save validates unchanged');
   ok(JSON.stringify(readSaveText(JSON.stringify(f))) === JSON.stringify(f), 'a save round-trips through text');
-  ok(SAVE_VERSION === 13 && SAVE_KEY === 'octo.save.v2' && LEGACY_KEYS.includes('octo.save.v1'), 'save key / version (v1 stays readable through the legacy key)');
+  ok(SAVE_VERSION === 14 && SAVE_KEY === 'octo.save.v2' && LEGACY_KEYS.includes('octo.save.v1'), 'save key / version (v1 stays readable through the legacy key)');
   // corruption
   const junk = ['', 'null', '[]', '42', '"x"', '{', '{"v":1}', '{"v":2}', '{"v":"1","seed":1}', '{"v":2,"seed":9,"octo":{"x":"q","z":1}}', '{"v":2,"seed":-4,"octo":{"x":1,"z":1}}', '{"v":1,"seed":-4,"octo":{"x":1,"z":1}}', '{"v":1,"seed":1.5,"octo":{"x":1,"z":1}}', '{"v":1,"seed":5,"octo":{"x":"a","z":1}}', '{"v":1,"seed":5,"octo":{"x":1e12,"z":1}}', '{"v":-1,"seed":5}', '{"v":99,"seed":5,"octo":{"x":1,"z":1}}', 'not json at all \u0000\ufffd', '{"v":1,"seed":5,"octo":null}'];
   ok(junk.every((t) => readSaveText(t) === null), `${junk.length} kinds of damaged saves are all rejected, none throws`);
@@ -592,7 +596,7 @@ for (const seed of [1, 42, 2026]) {
   // migration
   const old = { v: 0, seed: 77, pos: { x: 5, z: -6 }, hp: 44 };
   const m0 = migrate(old, 1); ok(m0 && m0.v === 1 && m0.octo.x === 5 && m0.octo.health === 44, 'a v0 save is carried to v1');
-  const m02 = migrate(old); ok(m02 && m02.v === 13 && m02.fresh === true && m02.seed === WORLD && m02.fx.lethal === false && Array.isArray(m02.journal?.seen) && Array.isArray(m02.decor) && Array.isArray(m02.lv.st.pollen), 'and on to the current save: the one world, a fresh start, no lethal dose, empty journal, no decor yet');
+  const m02 = migrate(old); ok(m02 && m02.v === 14 && m02.fresh === true && m02.seed === WORLD && m02.fx.lethal === false && Array.isArray(m02.journal?.seen) && Array.isArray(m02.decor) && Array.isArray(m02.lv.st.pollen), 'and on to the current save: the one world, a fresh start, no lethal dose, empty journal, no decor yet');
   ok(validateSave(m02) && validateSave(m02).seed === WORLD && validateSave(m02).octo.health === 44, 'a migrated save validates');
   const v8 = fixture(); v8.v = 8; delete v8.lv.st.pollen;
   const up9 = migrate(v8, 9), up = migrate(v8);
@@ -601,14 +605,14 @@ for (const seed of [1, 42, 2026]) {
   { // v9 -> v10: the banded world. The old map is gone: begin fresh by the big shell, keep what the octopus is and has earned
     const v9 = { ...fixture(), v: 9, decor: [{ id: 'pebble', x: 1, z: 2, rot: 0, denx: 0, denz: 0 }, { id: 'kelp', x: 3, z: 2, rot: 0, denx: 0, denz: 0 }], carry: 'crab' };
     const m = readSaveText(JSON.stringify(v9));
-    ok(m && m.v === 13 && m.fresh === true && m.octo.x === null && m.octo.z === null, 'v9 -> v10: no old position (the game picks a valid spot by the shell)');
+    ok(m && m.v === 14 && m.fresh === true && m.octo.x === null && m.octo.z === null, 'v9 -> v10: no old position (the game picks a valid spot by the shell)');
     ok(m.inv.counts.crab === 3 && m.inv.counts.kelp === 4 && m.inv.counts.pebble === 1 && m.inv.counts.shield === 1, 'v9 -> v10: den decorations and the carried item go back into the satchel');
     ok(m.lv.xp === 200 && m.lv.b.join() === 'wander,baby1' && m.lv.st.kills === 2 && m.lv.st.biomes.join() === 'bush,farm', 'v9 -> v10: level, badges and tallies are kept');
     ok(m.fx.venom === true && m.fx.lethal === true && m.fx.ink === 2 && m.octo.health === 61.5 && m.shells.n === 3 && m.babies.join() === 'm0,m1' && m.sea === true && m.env.kind === 'rain', 'v9 -> v10: effects, health, shell and baby tallies, clock and weather are kept');
     ok(m.got.length === 0 && m.dens.length === 0 && m.explored.length === 0 && m.shells.o.length === 0 && m.shells.r.length === 0 && m.decor.length === 0 && m.carry === null && (m.trail || []).length === 0, 'v9 -> v10: everything tied to the old map is dropped');
     ok(JSON.stringify(validateSave(m)) === JSON.stringify(m), 'a migrated v9 save is stable under validation');
   }
-  ok(migrate({ v: 14, seed: 1 }) === null && migrate({ v: 1.5 }) === null && migrate({}) === null && migrate(null) === null, 'saves from a newer game or without a version are ignored');
+  ok(migrate({ v: 15, seed: 1 }) === null && migrate({ v: 1.5 }) === null && migrate({}) === null && migrate(null) === null, 'saves from a newer game or without a version are ignored');
   const table = { 0: MIGRATIONS[0], 1: (o) => ({ ...o, v: 2, extra: 'x' }), 2: (o) => ({ ...o, v: 3, more: 1 }) };
   const m3 = migrate({ v: 0, seed: 1 }, 3, table); ok(m3 && m3.v === 3 && m3.extra === 'x' && m3.more === 1, 'migrations chain one step at a time (v0 -> v3)');
   ok(migrate({ v: 1 }, 3, { 1: () => ({ v: 7 }) }) === null && migrate({ v: 1 }, 3, {}) === null && migrate({ v: 1 }, 2, { 1: () => { throw new Error('x'); } }) === null, 'a broken migration step fails safely');
@@ -622,7 +626,7 @@ for (const seed of [1, 42, 2026]) {
     env: { t: 0.62, abs: 900, kind: 'rain', target: 'storm', timer: 55, heat: 0, rain: 0.8, dark: 0.3 },
   };
   const mv = readSaveText(JSON.stringify(v1));
-  ok(mv && mv.v === 13 && mv.fresh === true && mv.seed === WORLD && mv.octo.x === null && mv.octo.z === null && mv.journal.tab === 'bag' && mv.decor.length === 0 && mv.carry === null && mv.lv.st.home === false && mv.lv.st.grotto === false && Array.isArray(mv.lv.st.rare), 'a v1 save loads into the one world with no position (a fresh start is picked)');
+  ok(mv && mv.v === 14 && mv.fresh === true && mv.seed === WORLD && mv.octo.x === null && mv.octo.z === null && mv.journal.tab === 'bag' && mv.decor.length === 0 && mv.carry === null && mv.lv.st.home === false && mv.lv.st.grotto === false && Array.isArray(mv.lv.st.rare), 'a v1 save loads into the one world with no position (a fresh start is picked)');
   ok(mv.inv.counts.crab === 2 && mv.inv.counts.kelp === 3 && mv.inv.counts.shield === 1 && mv.fx.ink === 2 && mv.fx.venom === true && mv.fx.buff.kelp === 40 && mv.fx.buff.tonic === 0, 'v1: the satchel, ink, venom and effects are kept');
   ok(mv.shells.n === 3 && mv.babies.length === 2 && mv.octo.health === 61.5 && mv.octo.energy === 40 && mv.run === 812.4 && mv.sea === true && mv.env.kind === 'rain', 'v1: armour, baby tally, health, clock and weather are kept');
   ok(mv.dens.length === 0 && mv.got.length === 0 && mv.explored.length === 0 && mv.shells.o.length === 0 && mv.shells.r.length === 0, 'v1: everything tied to the old random map is dropped');
@@ -632,15 +636,15 @@ for (const seed of [1, 42, 2026]) {
   const weird = { ...v1, inv: 'x', fx: 7, babies: 'many', shells: null, env: [] }; ok(readSaveText(JSON.stringify(weird)) !== undefined, 'odd field types in a v1 save never throw');
   // v2 -> v3 (levels & badges)
   { const v3 = { ...fixture(), v: 3, fx: { ...fixture().fx } }; delete v3.fx.lethal; delete v3.lv.st.kills; delete v3.lv.st.bigKill; const m = readSaveText(JSON.stringify(v3));
-    ok(m && m.v === 13 && m.fx.lethal === false && m.lv.st.kills === 0 && m.lv.st.bigKill === 0 && m.lv.xp === 200 && m.fx.venom === true && m.octo.x === null && m.journal.seen.length === 0 && m.decor.length === 0 && m.lv.st.home === false && m.lv.st.grotto === false && Array.isArray(m.lv.st.rare), 'a v3 save migrates: no lethal dose, no kills yet, empty journal, no decor, cave unfound, no secrets yet, everything else kept'); }
+    ok(m && m.v === 14 && m.fx.lethal === false && m.lv.st.kills === 0 && m.lv.st.bigKill === 0 && m.lv.xp === 200 && m.fx.venom === true && m.octo.x === null && m.journal.seen.length === 0 && m.decor.length === 0 && m.lv.st.home === false && m.lv.st.grotto === false && Array.isArray(m.lv.st.rare), 'a v3 save migrates: no lethal dose, no kills yet, empty journal, no decor, cave unfound, no secrets yet, everything else kept'); }
   { const v2 = { ...fixture(), v: 2 }; delete v2.lv; const m = readSaveText(JSON.stringify(v2));
-    ok(m && m.v === 13 && m.lv.xp === 0 && m.lv.st.cells === 2 && m.lv.st.babies === 2 && m.lv.st.sea === true && m.lv.st.shells === 3 && m.lv.st.home === false && m.lv.st.grotto === false && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v2 save migrates forward: level 1, what it already did counts towards badges (and a fresh start in the banded world)'); }
+    ok(m && m.v === 14 && m.lv.xp === 0 && m.lv.st.cells === 2 && m.lv.st.babies === 2 && m.lv.st.sea === true && m.lv.st.shells === 3 && m.lv.st.home === false && m.lv.st.grotto === false && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v2 save migrates forward: level 1, what it already did counts towards badges (and a fresh start in the banded world)'); }
   { const v6 = { ...fixture(), v: 6, lv: { ...fixture().lv, st: { ...fixture().lv.st, grotto: true, home: false } } }; delete v6.decor; delete v6.carry;
     const m = readSaveText(JSON.stringify(v6));
-    ok(m && m.v === 13 && m.decor.length === 0 && m.carry === null && m.lv.st.grotto === true && m.lv.st.home === false && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v6 grotto save migrates: empty decor, nothing carried, cave flag kept'); }
+    ok(m && m.v === 14 && m.decor.length === 0 && m.carry === null && m.lv.st.grotto === true && m.lv.st.home === false && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v6 grotto save migrates: empty decor, nothing carried, cave flag kept'); }
   { const v7 = { ...fixture(), v: 7, decor: [{ id: 'pebble', x: 1, z: 2, rot: 0, denx: 0, denz: 0 }], carry: 'kelp', lv: { ...fixture().lv, st: { ...fixture().lv.st, grotto: true, home: true } } };
     const m = readSaveText(JSON.stringify(v7));
-    ok(m && m.v === 13 && m.decor.length === 0 && m.inv.counts.pebble === 1 && m.inv.counts.kelp === 4 && m.carry === null && m.lv.st.grotto === true && m.lv.st.home === true && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v7 den save migrates: pieces and carry come back to the satchel (v10), no secrets yet'); }
+    ok(m && m.v === 14 && m.decor.length === 0 && m.inv.counts.pebble === 1 && m.inv.counts.kelp === 4 && m.carry === null && m.lv.st.grotto === true && m.lv.st.home === true && Array.isArray(m.lv.st.rare) && m.octo.x === null, 'a v7 den save migrates: pieces and carry come back to the satchel (v10), no secrets yet'); }
   { const w = fixture(); w.lv = { xp: -5, b: ['hax', 'sea'], st: { cells: 'x', biomes: ['<b>', 'desert'], babies: 1e12 } }; const c = validateSave(w);
     ok(c && c.lv.xp === 0 && c.lv.b.join() === 'sea' && c.lv.st.cells === 0 && c.lv.st.biomes.join() === 'desert' && c.lv.st.babies === 1e7, 'damaged level data is cleaned'); }
   // storage
@@ -648,11 +652,11 @@ for (const seed of [1, 42, 2026]) {
   const st = mem({}); ok(loadSave(st) === null, 'no save: nothing loaded');
   ok(writeSave(f, st) && JSON.stringify(loadSave(st)) === JSON.stringify(f), 'write then load');
   st.d[SAVE_KEY] = '{{{ garbage'; ok(loadSave(st) === null && !(SAVE_KEY in st.d), 'a damaged save is dropped, not kept');
-  st.d[SAVE_KEY] = JSON.stringify({ v: 14, seed: 1 }); ok(loadSave(st) === null && (SAVE_KEY in st.d), 'a save from a newer game is ignored but left alone');
+  st.d[SAVE_KEY] = JSON.stringify({ v: 15, seed: 1 }); ok(loadSave(st) === null && (SAVE_KEY in st.d), 'a save from a newer game is ignored but left alone');
   clearSave(st); ok(!(SAVE_KEY in st.d), 'clear removes it');
   { // a save left by the previous game under the old key is carried forward once, then the old key is forgotten
     const lg = mem({ [LEGACY_KEYS[0]]: JSON.stringify(v1) }), got = loadSave(lg);
-    ok(got && got.v === 13 && got.fresh && got.inv.counts.crab === 2 && !(LEGACY_KEYS[0] in lg.d) && JSON.parse(lg.d[SAVE_KEY]).v === 13, 'a legacy v1 save in storage migrates, is re-saved under the new key and the old one is removed');
+    ok(got && got.v === 14 && got.fresh && got.inv.counts.crab === 2 && !(LEGACY_KEYS[0] in lg.d) && JSON.parse(lg.d[SAVE_KEY]).v === 14, 'a legacy v1 save in storage migrates, is re-saved under the new key and the old one is removed');
     const lg2 = mem({ [LEGACY_KEYS[0]]: '{broken' }); ok(loadSave(lg2) === null && !(LEGACY_KEYS[0] in lg2.d), 'a damaged legacy save is dropped');
     const lg3 = mem({ [SAVE_KEY]: JSON.stringify(f), [LEGACY_KEYS[0]]: JSON.stringify(v1) }); ok(loadSave(lg3).octo.x === f.octo.x, 'a current save wins over a legacy one');
   }
@@ -668,6 +672,63 @@ for (const seed of [1, 42, 2026]) {
   ok(res.every((r) => r === null), 'damaged, tampered, truncated or foreign codes are all refused');
   const bigCode = await encodeCode(validateSave(big)); ok(bigCode.length < 40000, `even a very full save makes a manageable code (${bigCode.length} chars)`);
   ok(!/[0-9]{9,}@|mail|user|name|ip/.test(JSON.stringify(f).replace(/"[a-z]*"\s*:/g, '')) && !('name' in f) && !('email' in f), 'the save carries no personal data');
+  {
+    const v13 = fixture(); v13.v = 13; delete v13.pearls; delete v13.chest; delete v13.armour; delete v13.pearlGot;
+    const m = readSaveText(JSON.stringify(v13));
+    ok(m && m.v === 14 && m.pearls === 0 && m.chest.length === 0 && m.armour.owned.join() === 'none' && m.armour.equipped === 'none' && m.pearlGot.length === 0 && m.octo.x === 120.5, 'a v13 save gains an empty pearl wallet, chest and armour');
+    ok(JSON.stringify(validateSave(m)) === JSON.stringify(m), 'a migrated v13 save is stable under validation');
+    const wildP = fixture();
+    wildP.pearls = -8; wildP.chest = [{ id: 'kelp', n: 3 }, { id: 'nope', n: 4 }, { id: 'kelp', n: 2 }, { id: 'pebble', n: 0 }];
+    wildP.armour = { owned: ['light', 'nope', 'heavy', 'light'], equipped: 'medium' };
+    wildP.pearlGot = ['pearl0', 'nope', 'pearl0', 'pearl12', 'pearl'];
+    wildP.feel = { firsts: ['kinder', 'kinder', 'nope'], intro: false };
+    const cp = validateSave(wildP);
+    ok(cp.pearls === 0 && cp.chest.length === 1 && cp.chest[0].id === 'kelp' && cp.chest[0].n === 5 && cp.armour.owned.join() === 'none,light,heavy' && cp.armour.equipped === 'none' && cp.pearlGot.join() === 'pearl0,pearl12' && cp.feel.firsts.join() === 'kinder', 'bad pearls, chest stacks, armour and picked pearls are cleaned');
+  }
+}
+
+{
+  const { sellItems, sellQuote, sellLine, shopDiscount, pearlPrice, buyArmour, equipArmour, combinedArmour, moveStack, emptyArmour, cleanChest, PEARL_MAX, CHEST_SLOTS, SELL_PRICE, KEPT_ITEMS } = await import('../src/systems/market.js');
+  const priced = Object.keys(SELL_PRICE);
+  ok(ALL_ITEMS.every((id) => KEPT_ITEMS.includes(id) || priced.includes(id)) && KEPT_ITEMS.every((id) => !priced.includes(id)), 'every satchel item is either priced or kept');
+  ok(priced.every((id) => { const p = SELL_PRICE[id]; return (p >= 1 && p <= 2) || (p >= 3 && p <= 5) || (p >= 8 && p <= 15); }), 'sell prices stay inside the common, uncommon and rare bands');
+  const inv = new Inventory(); inv.add('kelp', 4);
+  const q = sellQuote(inv, 'kelp', true);
+  ok(q.ok && q.n === 4 && q.total === 4 && sellLine(q) === 'Sell 4 Kelp for 4 Pearls?', 'a sell quote names the stack and the pearl total');
+  const one = sellItems(inv, 10, 'kelp', false);
+  ok(one.ok && one.n === 1 && one.pearls === 11 && inv.count('kelp') === 3, 'selling one kelp pays one pearl');
+  const rest = sellItems(inv, one.pearls, 'kelp', true);
+  ok(rest.ok && rest.n === 3 && rest.total === 3 && inv.count('kelp') === 0, 'sell all pays for the rest of the stack');
+  inv.add('den', 1);
+  ok(sellItems(inv, 0, 'den', true).reason === 'kept' && inv.count('den') === 1, 'a quest item cannot be sold');
+  ok(sellItems(new Inventory(), 0, 'nope', false).reason === 'unknown', 'an unknown id is refused');
+  inv.add('pebble', 5);
+  const full = sellItems(inv, PEARL_MAX, 'pebble', true);
+  const some = sellItems(inv, PEARL_MAX - 2, 'pebble', true);
+  ok(!full.ok && full.reason === 'full' && some.ok && some.n === 2 && some.pearls === PEARL_MAX && inv.count('pebble') === 3, 'a full wallet sells only as many as still fit');
+  ok(shopDiscount(0) === 0 && shopDiscount(4) === 12 && shopDiscount(11) === 30, 'each rescued baby is 3% off, capped at 30%');
+  ok(pearlPrice(300, 4) === 264 && pearlPrice(2200, 10) === 1540 && pearlPrice(1, 10) === 1 && pearlPrice(900, 0) === 900, 'pearl prices round up and never drop below 1');
+  const poor = buyArmour(10, emptyArmour(), 'light', 0);
+  ok(!poor.ok && poor.reason === 'poor' && poor.armour.owned.join() === 'none', 'armour is not bought without the pearls');
+  const bought = buyArmour(1000, emptyArmour(), 'light', 4);
+  ok(bought.ok && bought.cost === 264 && bought.pearls === 736 && bought.armour.equipped === 'none' && bought.armour.owned.join() === 'none,light', 'buying light armour does not equip it');
+  ok(buyArmour(bought.pearls, bought.armour, 'light', 0).reason === 'owned', 'owned armour is not bought twice');
+  const eq = equipArmour(bought.armour, 'light');
+  const off = equipArmour(eq.armour, 'none');
+  ok(eq.ok && eq.armour.equipped === 'light' && off.ok && off.armour.equipped === 'none' && !equipArmour(off.armour, 'heavy').ok, 'equip and unequip are free, and an unowned tier stays locked');
+  ok(combinedArmour(0.06, 0, 0, 0) === 0.06 && combinedArmour(0.5, 0, 0, 0.1) === 0.6 && combinedArmour(0.8, 0.08, 0.08, 0.3) === 0.92, 'shop armour adds to the hidden shell armour inside the 0.92 cap');
+  const bag = new Inventory(); bag.add('pebble', 5);
+  const moved = moveStack(bag, [], 'pebble', 'in', false);
+  const afterOne = bag.count('pebble');
+  const allIn = moveStack(bag, moved.chest, 'pebble', 'in', true);
+  const afterAll = bag.count('pebble');
+  const back = moveStack(bag, allIn.chest, 'pebble', 'out', false);
+  ok(moved.ok && moved.chest[0].n === 1 && afterOne === 4 && allIn.ok && allIn.chest[0].n === 5 && afterAll === 0 && back.ok && back.n === 1 && bag.count('pebble') === 1 && back.chest[0].n === 4, 'the chest moves one or a whole stack both ways');
+  const packed = ALL_ITEMS.filter((id) => id !== 'pebble').slice(0, CHEST_SLOTS).map((id) => ({ id, n: 1 }));
+  const blocked = moveStack(bag, packed, 'pebble', 'in', false);
+  ok(CHEST_SLOTS === 24 && packed.length === 24 && !blocked.ok && blocked.reason === 'full' && bag.count('pebble') === 1, 'the chest holds 24 stacks and then refuses a new one');
+  const cleaned = cleanChest([{ id: 'kelp', n: 2 }, { id: 'hax', n: 9 }, { id: 'kelp', n: 4 }]);
+  ok(cleaned.length === 1 && cleaned[0].n === 6, 'unknown chest items are dropped and matching stacks merge');
 }
 
 // ================================================================ ink deterrence (t253u)
