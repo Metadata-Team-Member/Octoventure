@@ -37,7 +37,7 @@ export class PlayHud {
     this.root = root;
     root.innerHTML = `<style>
       :host { position: fixed; inset: 0; pointer-events: none; z-index: 4; color: #f2fbff; font-family: "Segoe UI", system-ui, sans-serif; }
-      .tracker, .vitals, .quick, .legend, .toast, .pop {
+      .tracker, .vitals, .quick, .legend, .toast, .pop, .gather {
         background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94));
         border: 1px solid rgba(242,251,255,0.38);
         color: #f2fbff;
@@ -87,7 +87,7 @@ export class PlayHud {
         .quick button { width: 44px; min-height: 40px; }
         .legend { display: none !important; }
         .main { font-size: 12px; }
-        .toasts { top: 148px; width: min(240px, 86vw); }
+        .toasts { top: 214px; width: min(240px, 86vw); }
       }
     </style>
     <div class="tracker">

@@ -290,7 +290,7 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #dlg-close { background: #123642; }
 
 /* map (kelp paper) */
-.sat-page-map { padding: 8px 14px 14px; }
+.sat-page-map { flex-direction: column; padding: 8px 14px 14px; }
 .sat-home { display: flex; gap: 14px; justify-content: center; padding: 0 0 6px; }
 .sat-home[hidden] { display: none; }
 .sat-nest { display: flex; align-items: center; gap: 3px; }
@@ -344,7 +344,7 @@ body.is-mobile #minimap { width: 84px; height: 84px; bottom: 230px; right: 16px;
 
 @media (max-width: 720px) {
   .tide-clock { right: auto; left: 12px; bottom: auto; top: 12px; }
-  #whisper { bottom: 164px; max-width: calc(100vw - 24px); }
+  #whisper { display: none !important; }
   #minimap, body.is-mobile #minimap { width: 72px; height: 72px; right: 16px; bottom: auto; top: 78px; }
   #touch #btn-bag, #touch #btn-menu { left: 156px; right: auto; width: 58px; height: 52px; border-radius: 14px; font-size: 11px; background: rgba(14,60,70,0.9); }
   #touch #btn-bag { bottom: 36px; }
