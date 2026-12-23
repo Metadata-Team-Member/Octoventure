@@ -29,6 +29,8 @@ import { installButterflyFromUrl } from './world/butterflyModel.js';
 import butterflyUrl from './assets/models/butterfly.glb?url';
 import { installBabyOctopusFromUrl } from './world/babyOctopusModel.js';
 import babyOctopusUrl from './assets/models/baby_octopus.glb?url';
+import { installJettyFromUrl } from './world/jettyModel.js';
+import jettyUrl from './assets/models/jetty.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -53,6 +55,7 @@ async function boot() {
   try { await installBeeFromUrl(beeUrl); } catch { /* bees keep the procedural model */ }
   try { await installButterflyFromUrl(butterflyUrl); } catch { /* butterflies keep the procedural model */ }
   try { await installBabyOctopusFromUrl(babyOctopusUrl); } catch { /* babies keep the procedural model */ }
+  try { await installJettyFromUrl(jettyUrl); } catch { /* jetty keeps procedural fallback */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

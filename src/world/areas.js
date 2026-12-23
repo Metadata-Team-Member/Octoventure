@@ -587,22 +587,61 @@ function coastBits(ctx) {
     prop('post', x, z, { rot: rnd() * 6.28, collide: false }); n++;
   }
   dressShore(ctx);
-  // estuary: the jetty, boats, crab pots, a fishing shack
+  // estuary: elevated open-deck timber jetty with octopus-friendly slipway ramps (no stairs)
   const eu = w.coast.estuaryU + 70;
   let landT = 0.9;
   for (let t = 0.85; t < 1.0; t += 0.004) { const p = w.shorePoint(eu, t); if (w.heightAt(p.x, p.z) < 0.5) { landT = t; break; } }
   const a = w.shorePoint(eu, landT - 0.03), b = w.shorePoint(eu, 1.0 + 0.1);
   const len = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.floor(len / 4);
+  const jettyRot = Math.atan2(w.dir.x, w.dir.z);
+  const deckBaseY = 1.55, deckTopY = deckBaseY + 0.09;
+  const ramps = [];
   for (let i = 0; i <= steps; i++) {
     const x = lerp(a.x, b.x, i / steps), z = lerp(a.z, b.z, i / steps);
-    prop('plank', x, z, { y: 1.55, rot: Math.atan2(w.dir.x, w.dir.z), collide: false });
+    const hL = w.heightAt(x - w.perp.x * 1.44, z - w.perp.z * 1.44);
+    const hR = w.heightAt(x + w.perp.x * 1.44, z + w.perp.z * 1.44);
+    const minG = Math.min(hL, hR);
+    const bayKind = minG >= 0.06 ? 'jettybay0' : minG >= -1.44 ? 'jettybay1' : 'jettybay2';
+    prop(bayKind, x, z, { y: deckBaseY, rot: jettyRot, collide: false, extra: { fixedY: true } });
     if (i % 2 === 0) for (const s of [-1, 1]) {
-      const px = x + w.perp.x * s * 1.5, pz = z + w.perp.z * s * 1.5;
-      prop('pylon', px, pz, { y: Math.min(w.heightAt(px, pz), 0) - 0.6 });
+      const px = x + w.perp.x * s * 1.44, pz = z + w.perp.z * s * 1.44;
+      w._addCircle(px, pz, 0.22, { kind: 'pylon', climb: false, h: 0 });
+    }
+  }
+  // 1) Landward octopus-friendly timber ramp connecting dry beach smoothly onto the jetty deck
+  {
+    const rx = a.x - w.dir.x * 2.08, rz = a.z - w.dir.z * 2.08;
+    const rampRot = jettyRot + Math.PI;
+    prop('jettyramp_land', rx, rz, { y: deckBaseY, rot: rampRot, collide: false, extra: { fixedY: true } });
+    ramps.push({ x: rx, z: rz, yaw: rampRot, halfW: 1.45, len: 5.4, y0: deckTopY, y1: deckTopY - 0.96 });
+    // Weathered timber approach landing pad on the sand at the toe of the ramp
+    const lx = rx - w.dir.x * 7.2, lz = rz - w.dir.z * 7.2;
+    prop('plank', lx, lz, { rot: jettyRot, collide: false });
+  }
+  // 2) Waterline side timber slipway ramp (inspired by coastal pier side-access, smooth ramp instead of stairs)
+  {
+    let best = null;
+    for (let i = 2; i <= steps - 3; i++) {
+      const x = lerp(a.x, b.x, i / steps), z = lerp(a.z, b.z, i / steps);
+      for (const side of [1, -1]) {
+        const sx = x + w.perp.x * side * 1.56, sz = z + w.perp.z * side * 1.56;
+        const fx = sx + w.perp.x * side * 6.2, fz = sz + w.perp.z * side * 6.2;
+        const gMid = w.heightAt(sx + w.perp.x * side * 3.1, sz + w.perp.z * side * 3.1);
+        const gFoot = w.heightAt(fx, fz);
+        const minF = Math.min(gMid, gFoot), maxF = Math.max(gMid, gFoot);
+        if (minF < -0.15 || maxF > 0.62) continue;
+        const score = Math.abs(gFoot - 0.12) + Math.abs(gMid - 0.25) * 0.4;
+        if (!best || score < best.score) best = { sx, sz, side, score };
+      }
+    }
+    if (best) {
+      const sideRot = Math.atan2(w.perp.x * best.side, w.perp.z * best.side);
+      prop('jettyramp_water', best.sx, best.sz, { y: deckBaseY, rot: sideRot, collide: false, extra: { fixedY: true } });
+      ramps.push({ x: best.sx, z: best.sz, yaw: sideRot, halfW: 1.45, len: 6.2, y0: deckTopY, y1: deckTopY - 1.74 });
     }
   }
   w.landmarks.push({ kind: 'jetty', x: a.x, z: a.z, bx: b.x, bz: b.z });
-  w.jetty = { a, b, len };
+  w.jetty = { a, b, len, dirX: w.dir.x, dirZ: w.dir.z, perpX: w.perp.x, perpZ: w.perp.z, deckY: deckTopY, halfW: 1.58, ramps };
   const sh = w.shorePoint(eu - 22, landT - 0.045);
   if (!w._blocked(sh.x, sh.z, 4) && w.heightAt(sh.x, sh.z) > 0.6) prop('shack', sh.x, sh.z, {});
   for (let i = 0; i < Math.round(3 * K); i++) {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { tint, merge, at, rbox, puff } from './models.js';
 import { bigShell } from './shells.js';
+import { getJettyGeo } from './jettyModel.js';
 
 /** every box is bevelled (rounded edges) now - no raw default cubes anywhere (t256u) */
 const box = (w, h, d, hex, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, r = Math.min(0.12, Math.min(w, h, d) * 0.3)) => at(tint(rbox(w, h, d, r), hex), x, y, z, rx, ry, rz);
@@ -109,8 +110,13 @@ export const PROP_GEO = {
   drain: () => merge([box(1.3, 0.08, 0.8, 0x1b1c1f, 0, 0.02, 0), ...[-0.45, -0.15, 0.15, 0.45].map((x) => sbox(0.07, 0.1, 0.8, 0x8a8f95, x, 0.05, 0))]),
   culvert: () => merge([cyl(0.85, 0.85, 1.4, 0xb9b6ae, 0, 0.55, 0, Math.PI / 2, 0, 0, 12), cyl(0.62, 0.62, 1.45, 0x0e0e10, 0, 0.55, 0, Math.PI / 2, 0, 0, 12)]),
   pipe: () => merge([cyl(0.55, 0.55, 1.2, 0x6c7a86, 0, 0.45, 0, Math.PI / 2, 0, 0, 10), cyl(0.4, 0.4, 1.25, 0x0e0e10, 0, 0.45, 0, Math.PI / 2, 0, 0, 10)]),
-  plank: () => merge([box(3.0, 0.18, 4.2, 0x8a6a4a, 0, 0, 0), box(3.0, 0.1, 0.12, 0x6b4f35, 0, 0.12, 1.2), box(3.0, 0.1, 0.12, 0x6b4f35, 0, 0.12, -1.2), box(0.12, 0.9, 4.2, 0x6b4f35, 1.5, 0.45, 0), box(0.12, 0.9, 4.2, 0x6b4f35, -1.5, 0.45, 0)]),
-  pylon: () => cyl(0.32, 0.4, 4.2, 0x4f3c2a, 0, 2.1, 0, 0, 0, 0, 7),
+  plank: () => getJettyGeo('JettyPlank') || merge([box(3.1, 0.12, 4.2, 0xa3784d, 0, 0.03, 0), box(0.12, 0.12, 4.2, 0x6b4a2e, 1.52, 0.11, 0), box(0.12, 0.12, 4.2, 0x6b4a2e, -1.52, 0.11, 0)]),
+  pylon: () => getJettyGeo('JettyPylon') || box(0.34, 3.6, 0.34, 0x755436, 0, 1.8, 0),
+  jettybay0: () => getJettyGeo('JettyBay0') || merge([box(3.2, 0.14, 4.2, 0xa3784d, 0, 0.02, 0), box(0.32, 1.8, 0.32, 0x755436, -1.44, -0.6, 0), box(0.32, 1.8, 0.32, 0x755436, 1.44, -0.6, 0)]),
+  jettybay1: () => getJettyGeo('JettyBay1') || merge([box(3.2, 0.14, 4.2, 0xa3784d, 0, 0.02, 0), box(0.32, 3.7, 0.32, 0x755436, -1.44, -1.55, 0), box(0.32, 3.7, 0.32, 0x755436, 1.44, -1.55, 0)]),
+  jettybay2: () => getJettyGeo('JettyBay2') || merge([box(3.2, 0.14, 4.2, 0xa3784d, 0, 0.02, 0), box(0.32, 7.5, 0.32, 0x755436, -1.44, -3.45, 0), box(0.32, 7.5, 0.32, 0x755436, 1.44, -3.45, 0)]),
+  jettyramp_land: () => getJettyGeo('JettyRampLand') || box(2.7, 0.14, 5.4, 0xa3784d, 0, -0.5, 2.7),
+  jettyramp_water: () => getJettyGeo('JettyRampWater') || box(2.7, 0.14, 6.2, 0xa3784d, 0, -0.8, 3.1),
   hull: () => merge([at(tint(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0xffffff), 0, 1.0, 0, Math.PI, 0, 0, 1.0, 0.7, 3.0), box(1.5, 0.12, 4.2, 0x6d4a2e, 0, 0.95, 0)]),
   umbrella: () => merge([cyl(0.04, 0.04, 2.4, 0xcfcfcf, 0, 1.2, 0, 0, 0, 0, 6), cone(1.6, 0.7, 0xffffff, 0, 2.5, 0, 12), ball(0.09, 0xffffff, 0, 2.88, 0)]),
   towel: () => box(1.9, 0.04, 1.0, 0xffffff, 0, 0.03, 0),

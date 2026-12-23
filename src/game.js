@@ -49,6 +49,7 @@ import { InkDecoy } from './systems/decoy.js';
 import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
+import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
@@ -427,7 +428,7 @@ void main(){
     this.haul?.reset();
     this.toys?.reset(this.world);
     this.nooks?.reset(this.world);
-    if (this.world) this.world.deckAt = (x, z) => this.nooks?.deckAt(x, z) ?? null;
+    if (this.world) this.world.deckAt = (x, z) => this.nooks?.deckAt(x, z) ?? jettyDeckAt(this.world, x, z, this.octopus?.y);
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
