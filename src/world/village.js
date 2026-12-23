@@ -144,7 +144,7 @@ export class Village {
       if (glowM) { glowM.castShadow = false; glowM.receiveShadow = false; }
       for (let i = 0; i < nL; i++) {
         const L = plan.lanterns[i];
-        const y = yAt(L.x, L.z) + 0.12;
+        const y = yAt(L.x, L.z) - 0.06;
         dummy.position.set(L.x, y, L.z);
         dummy.rotation.set(0, L.rot || 0, 0);
         dummy.scale.setScalar(1.05);
@@ -450,7 +450,7 @@ export class Village {
       const m = this.lanternMats[i];
       m.emissiveIntensity = 0.2 + night * 0.7 + Math.sin(this.t * 1.6 + i) * 0.08;
     }
-    if (this.beamMat) this.beamMat.opacity = 0.12 + 0.06 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
+    if (this.beamMat) this.beamMat.opacity = 0.10 + 0.04 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
     for (let i = 0; i < this.sway.length; i++) {
       const f = this.sway[i];
       f.rotation.z = Math.sin(this.t * 0.8 + i) * 0.18;
@@ -495,6 +495,17 @@ export class Village {
     const b = this.plan?.bench;
     if (!b) return null;
     return Math.hypot(x - b.x, z - b.z) <= r ? b : null;
+  }
+
+  /** lowest terrain height under a piece's footprint (sampled grid), so a base on a slope never shows a gap */
+  groundUnder(world, x, z, hx, hz, rot = 0) {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    let lo = Infinity;
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+      const lx = (i / 3) * hx, lz = (j / 3) * hz;
+      lo = Math.min(lo, world.heightAt(x + c * lx + s * lz, z - s * lx + c * lz));
+    }
+    return lo;
   }
 
   /** Coralhaven arch using Blender CoralArch kit piece (procedural fallback if GLB unavailable). */
@@ -644,7 +655,8 @@ export class Village {
       if (kitAlc?.base) {
         // Frame the east shoulder of the Home Plot while keeping the marked ring clear for placing a Den
         const ax = P.x + 4.3, az = P.z;
-        const ay = Math.min(yOf(ax - 1.4, az), yOf(ax + 1.4, az), yOf(ax, az)) - 0.14;
+        // ShellAlcove footprint is ~5.3 x 4.5 m at scale 0.78, turned -90 deg (local x runs along world z)
+        const ay = this.groundUnder(world, ax, az, 2.3, 2.65, 0) - 0.08;
         const alcBase = mesh(kitAlc.base, this.shellMat);
         alcBase.position.set(ax, ay, az);
         alcBase.rotation.y = -Math.PI / 2;
@@ -668,7 +680,8 @@ export class Village {
       const B = plan.bench;
       const kitBench = coralhavenPiece('CraftBench');
       if (kitBench?.base) {
-        const y = Math.min(yOf(B.x, B.z - 0.5), yOf(B.x, B.z + 0.5), yOf(B.x, B.z)) - 0.05;
+        // CraftBench footprint is ~2.7 x 1.4 m at scale 0.78; seat it on the lowest ground under that footprint
+        const y = this.groundUnder(world, B.x, B.z, 1.35, 0.75, 0) - 0.06;
         const bBase = mesh(kitBench.base, this.shellMat);
         bBase.position.set(B.x, y, B.z);
         bBase.rotation.y = 0; // face +Z toward the Home Plot
@@ -702,35 +715,75 @@ export class Village {
 
     const beams = new THREE.Group();
     beams.name = 'beams';
-    const beamGeo = this.keepGeo(new THREE.CylinderGeometry(0.42, 1.15, 1, 10, 1, true));
+    // Scattered, slender underwater god rays: thin ribbons leaning at one natural sun angle,
+    // feathered to nothing at the water surface, at the seabed and along both side edges.
+    const TW = 32, TH = 64;
+    const texData = new Uint8Array(TW * TH * 4);
+    for (let ty = 0; ty < TH; ty++) {
+      const vFade = Math.pow(Math.sin(Math.PI * (ty / (TH - 1))), 1.25);
+      for (let tx = 0; tx < TW; tx++) {
+        const hFade = Math.pow(Math.sin(Math.PI * (tx / (TW - 1))), 0.9);
+        const a = Math.round(255 * vFade * hFade);
+        const k = (ty * TW + tx) * 4;
+        texData[k] = a; texData[k + 1] = a; texData[k + 2] = a; texData[k + 3] = a;
+      }
+    }
+    const rayTex = new THREE.DataTexture(texData, TW, TH, THREE.RGBAFormat);
+    rayTex.magFilter = THREE.LinearFilter;
+    rayTex.minFilter = THREE.LinearFilter;
+    rayTex.needsUpdate = true;
+    this.keepTex = this.keepTex || [];
+    this.keepTex.push(rayTex);
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xbefaf2, transparent: true, opacity: 0.14, depthWrite: false,
+      color: 0xc9fff7, alphaMap: rayTex, transparent: true, opacity: 0.12, depthWrite: false,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     beamMat.forceSinglePass = true;
     this.keepMat(beamMat);
     this.beamMat = beamMat;
-    const spots = [
-      { x: plan.x, z: plan.z, r: 2.5, h: 12 },
-      { x: plan.x - 4.5, z: plan.z + 3.5, r: 1.35, h: 12 },
-      { x: plan.plot?.x ?? plan.x + 12, z: plan.plot?.z ?? plan.z, r: 1.65, h: 10 },
+    // lx, lz relative to the plaza; w = ribbon width; lean = tilt from vertical (rad); twist = ribbon facing
+    const rays = [
+      { lx: -9.5, lz: 3.0, w: 0.9, lean: 0.36, twist: 0.3 },
+      { lx: -6.0, lz: -5.5, w: 0.55, lean: 0.40, twist: 1.1 },
+      { lx: -2.5, lz: 7.5, w: 0.75, lean: 0.33, twist: 0.6 },
+      { lx: 1.5, lz: -8.0, w: 1.1, lean: 0.38, twist: 0.2 },
+      { lx: 4.0, lz: 4.5, w: 0.6, lean: 0.42, twist: 1.4 },
+      { lx: 7.5, lz: -2.0, w: 0.85, lean: 0.35, twist: 0.8 },
+      { lx: 11.0, lz: 3.5, w: 0.7, lean: 0.39, twist: 0.4 },
+      { lx: 14.5, lz: -1.0, w: 0.5, lean: 0.34, twist: 1.2 },
+      { lx: -13.0, lz: -3.0, w: 0.8, lean: 0.37, twist: 0.9 },
+      { lx: -4.0, lz: 12.0, w: 0.65, lean: 0.41, twist: 0.1 },
+      { lx: 5.5, lz: 11.0, w: 0.95, lean: 0.36, twist: 0.7 },
+      { lx: 9.0, lz: -9.5, w: 0.6, lean: 0.40, twist: 1.0 },
     ];
-    const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, spots.length);
-    beamMesh.castShadow = false;
+    const rayPlane = new THREE.PlaneGeometry(1, 1, 1, 1);
+    const parts = [];
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const eul = new THREE.Euler();
+    const top = (world.seaLevel ?? 0) - 0.15;
+    for (const r of rays) {
+      const x = plan.x + r.lx, z = plan.z + r.lz;
+      const y = yOf(x, z) - 0.1;
+      const h = Math.max(3, top - y);
+      // one ribbon per ray, facing roughly north-south so the spawn and channel views see its face
+      for (const cross of [0]) {
+        const g = rayPlane.clone();
+        const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -r.lean);
+        const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (r.twist - 0.7) * 0.45 + cross);
+        q.copy(lean).multiply(yaw);
+        m4.compose(new THREE.Vector3(x, y + h * 0.5, z), q, new THREE.Vector3(r.w, h / Math.cos(r.lean), 1));
+        g.applyMatrix4(m4);
+        parts.push(g);
+      }
+    }
+    rayPlane.dispose();
+    const beamGeo = this.keepGeo(merge(parts));
+    for (const g of parts) g.dispose();
+    const beamMesh = mesh(beamGeo, beamMat);
     beamMesh.receiveShadow = false;
     beamMesh.frustumCulled = false;
-    for (let i = 0; i < spots.length; i++) {
-      const s = spots[i];
-      const y = yOf(s.x, s.z);
-      const top = (world.seaLevel ?? 0) - 0.2;
-      const h = Math.max(3, Math.min(s.h, top - y));
-      dummy.position.set(s.x, y + h * 0.5, s.z);
-      dummy.rotation.set(0, 0, 0.08);
-      dummy.scale.set(s.r, h, s.r);
-      dummy.updateMatrix();
-      beamMesh.setMatrixAt(i, dummy.matrix);
-    }
-    beamMesh.instanceMatrix.needsUpdate = true;
+    beamMesh.renderOrder = 4;
     beams.add(beamMesh);
     add(beams, 'beams');
   }

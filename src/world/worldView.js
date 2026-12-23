@@ -731,6 +731,7 @@ export class WorldView {
     const deep = inBowl && this.world.seaDepth(px, pz) > 6;
     if (!deep) {
       if (this.ranges) this.ranges.visible = true;
+      if (this.landmarkGroup) this.landmarkGroup.visible = true;
       if (this._havenHid) {
         this._havenHid = false;
         const R2 = this.visRadius * this.visRadius;
@@ -743,8 +744,11 @@ export class WorldView {
     }
     this._havenHid = true;
     if (this.ranges) this.ranges.visible = false;
+    // Norfolk pines and coastal landmarks ignore the underwater fog (fog: false), so hide them while deep in the basin
+    if (this.landmarkGroup) this.landmarkGroup.visible = false;
     for (const grp of this.chunks.values()) {
-      if (grp.userData.cz < SHORE_Z - 20) grp.visible = false;
+      // also hide shore-band chunks (beach, dunes, headland trees) that sit above the underwater horizon
+      if (grp.userData.cz < SHORE_Z + 60) grp.visible = false;
     }
   }
 
