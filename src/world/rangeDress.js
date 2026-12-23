@@ -96,8 +96,30 @@ export function addRange(village, world, plan) {
   const hull = new THREE.Group();
   hull.name = 'TargetRangeHull';
   const yH = havenFloorAt(world, plan, range.x, range.z);
-  if (!seatPiece(village, hull, 'TargetRangeHull', range.x, yH, range.z, range.rot || 0)) hullFallback(village, hull, range, yH);
+  // The Blender hull opens toward its front (+Z); turn it so the ribs and inside face the firing line to the north.
+  const hullGlb = !!coralhavenSlot('TargetRangeHull')?.base;
+  if (!seatPiece(village, hull, 'TargetRangeHull', range.x, yH, range.z, (range.rot || 0) + (hullGlb ? Math.PI : 0))) hullFallback(village, hull, range, yH);
   dress.add(hull);
+  const post = hullGlb ? coralhavenSlot('TargetPost') : null;
+  if (post?.base) {
+    const spots = range.targets || [];
+    // one instanced mesh for all five posts, so they cost a single draw call
+    const posts = new THREE.InstancedMesh(post.base, village.shellMat, Math.max(1, spots.length));
+    posts.name = 'targetPosts';
+    posts.count = spots.length;
+    posts.castShadow = false;
+    posts.receiveShadow = true;
+    const d = new THREE.Object3D();
+    spots.forEach((t, i) => {
+      d.position.set(t.x, havenFloorAt(world, plan, t.x, t.z), t.z);
+      d.updateMatrix();
+      posts.setMatrixAt(i, d.matrix);
+    });
+    posts.instanceMatrix.needsUpdate = true;
+    // posts sit at world positions; the hull group is untransformed
+    posts.computeBoundingSphere();
+    hull.add(posts);
+  }
 
   const sign = range.sign;
   if (sign) {
@@ -121,6 +143,7 @@ export function addRange(village, world, plan) {
   mesh.receiveShadow = true;
   dress.add(mesh);
   village.targetMesh = mesh;
+  village.targetRest = pop?.base ? 1.24 : 1.05;
   village.rangeState = spots.map((s, i) => ({
     t: i * 0.15,
     up: 0,
@@ -161,7 +184,8 @@ export function syncRange(village, dt, active) {
       else if (phase < 1.62) st.up = 1 - (phase - 1.35) / 0.27;
       else st.up = 0;
     } else if (st.up > 0) st.up = Math.max(0, st.up - dt * 4);
-    dummy.position.set(s.x, (st.y || 0) + 1.05 + st.up * 0.85, s.z);
+    // GLB buoys rest on top of their post (1.27 m) and pop up from there; the procedural ball keeps its old hover.
+    dummy.position.set(s.x, (st.y || 0) + (village.targetRest ?? 1.05) + st.up * 0.85, s.z);
     dummy.rotation.set(0, st.t * 0.4, 0);
     dummy.scale.setScalar(0.9);
     dummy.updateMatrix();

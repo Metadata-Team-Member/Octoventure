@@ -938,10 +938,17 @@ export class Village {
       const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;
       world._addBox(plan.bench.x, plan.bench.z, 0.8, 0.4, { kind: 'haven', climb: false, ceiling });
     }
-    if (plan.chest) world._addBox(plan.chest.x, plan.chest.z, 0.55, 0.4, { kind: 'haven', climb: false });
-    if (plan.armourer) world._addBox(plan.armourer.x, plan.armourer.z, 0.7, 0.5, { kind: 'haven', climb: false });
-    if (plan.range) world._addCircle(plan.range.x, plan.range.z, 1.35, { kind: 'haven', climb: false });
-    if (plan.ability) world._addBox(plan.ability.x, plan.ability.z, 0.7, 0.45, { kind: 'haven', climb: false });
+    // Colliders follow the Blender models (giant clam ~1.6 x 2.1 m, hermit-crab armourer ~1.8 m, kiosk base r 1.28 m).
+    if (plan.chest) world._addCircle(plan.chest.x, plan.chest.z, 0.85, { kind: 'haven', climb: false });
+    if (plan.armourer) world._addCircle(plan.armourer.x, plan.armourer.z, 0.9, { kind: 'haven', climb: false });
+    if (plan.range) {
+      // the wreck is ~6.6 m long: a row of circles along its length, turned with the hull
+      const hr = plan.range.rot || 0;
+      for (const off of [-2.3, -0.75, 0.75, 2.3]) {
+        world._addCircle(plan.range.x + Math.cos(hr) * off, plan.range.z - Math.sin(hr) * off, 1.3, { kind: 'haven', climb: false });
+      }
+    }
+    if (plan.ability) world._addCircle(plan.ability.x, plan.ability.z, 1.25, { kind: 'haven', climb: false });
     const posts = plan.wall || [];
     for (let i = 0; i < posts.length; i++) {
       const a = posts[i], b = posts[(i + 1) % posts.length];
