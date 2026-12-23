@@ -180,7 +180,7 @@ let before;
   const has = await E((k) => localStorage.getItem(k) !== null, KEY);
   await E(() => { const G = window.__game; G.teleport(G.game.world.home.x, G.game.world.home.z); G.advance(0.2); G.setHealth(1); G.game.octopus.damage(50, 'dry', { ignoreCamo: true }); G.advance(3); });
   const dead = await E((k) => ({ state: window.__game.state, key: localStorage.getItem(k) }), KEY);
-  ok(has && dead.state === 'dead' && dead.key === null, `dying ends the run: the save is cleared (had one: ${has}, state ${dead.state}, key ${dead.key ? 'kept' : 'cleared'})`);
+  ok(has && dead.state === 'dead' && !!dead.key, `dying keeps the save (had one: ${has}, state ${dead.state}, key ${dead.key ? 'kept' : 'cleared'})`);
 }
 ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '\n' + problems.slice(0, 6).join('\n') : ''));
 console.log(failed ? `${failed} check(s) FAILED` : 'all save checks passed');

@@ -4,6 +4,7 @@ import { toonMat, outlineMat, outline } from './toon.js';
 import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
+import { SHORE_Z } from './bands.js';
 
 function mesh(geo, mat) {
   const m = new THREE.Mesh(geo, mat);
@@ -41,6 +42,7 @@ export class Village {
     this.scene = scene;
     this.group = new THREE.Group();
     this.group.name = 'village';
+    this.group.frustumCulled = false;
     scene.add(this.group);
     this.plan = null;
     this.t = 0;
@@ -52,6 +54,7 @@ export class Village {
     this.bubbles = [];
     this.keepers = [];
     this.shark = null;
+    this.beamMat = null;
     this.outline = outlineMat(0x1a2430, 0.9);
     this.shellMat = toonMat({ vertexColors: true });
     this.mats.push(this.outline, this.shellMat);
@@ -86,6 +89,7 @@ export class Village {
     this.bubbles = [];
     this.keepers = [];
     this.shark = null;
+    this.beamMat = null;
   }
 
   rebuild(world) {
@@ -129,38 +133,59 @@ export class Village {
     const lanterns = new THREE.Group();
     lanterns.name = 'lanterns';
     const postMat = this.keepMat(toonMat({ color: 0xc4b09a }));
-    const postGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 8)));
-    for (const L of plan.lanterns) {
-      const g = new THREE.Group();
-      const post = mesh(postGeo, postMat);
-      post.position.y = 0.55;
-      const pearlMat = this.keepMat(toonMat({ color: 0xfff6ea, emissive: 0xffe2a8, emissiveIntensity: 0.35 }));
-      this.lanternMats.push(pearlMat);
-      const pearl = mesh(this.keepGeo(puff(0.22, 1)), pearlMat);
-      pearl.position.y = 1.2;
-      g.add(post, pearl);
-      g.position.set(L.x, yAt(L.x, L.z), L.z);
-      lanterns.add(g);
+    const postGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 6)));
+    const pearlMat = this.keepMat(toonMat({ color: 0xfff6ea, emissive: 0xffe2a8, emissiveIntensity: 0.35 }));
+    this.lanternMats.push(pearlMat);
+    const pearlGeo = this.keepGeo(puff(0.22, 1));
+    const nL = plan.lanterns.length;
+    const posts = new THREE.InstancedMesh(postGeo, postMat, Math.max(1, nL));
+    const pearls = new THREE.InstancedMesh(pearlGeo, pearlMat, Math.max(1, nL));
+    posts.castShadow = false; pearls.castShadow = false;
+    posts.receiveShadow = true; pearls.receiveShadow = false;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < nL; i++) {
+      const L = plan.lanterns[i];
+      const y = yAt(L.x, L.z);
+      dummy.position.set(L.x, y + 0.55, L.z);
+      dummy.rotation.set(0, L.rot || 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      posts.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(L.x, y + 1.22, L.z);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pearls.setMatrixAt(i, dummy.matrix);
     }
+    posts.count = nL; pearls.count = nL;
+    posts.instanceMatrix.needsUpdate = true;
+    pearls.instanceMatrix.needsUpdate = true;
+    posts.computeBoundingSphere();
+    pearls.computeBoundingSphere();
+    lanterns.add(posts, pearls);
     add(lanterns, 'lanterns');
 
     const plaza = new THREE.Group();
     plaza.name = 'plaza';
-    const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 20)), this.keepMat(toonMat({ color: 0xd9c4a4 })));
+    const floorY = yAt(plan.x, plan.z);
+    const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 28)), this.keepMat(toonMat({ color: 0x146e72, emissive: 0x3dffe4, emissiveIntensity: 0.55 })));
     disc.rotation.x = -Math.PI / 2;
-    disc.position.set(plan.x, yAt(plan.x, plan.z) + 0.03, plan.z);
+    disc.position.set(plan.x, floorY + 0.04, plan.z);
     plaza.add(disc);
+    const ring = mesh(this.keepGeo(new THREE.RingGeometry(plan.plaza.r * 0.62, plan.plaza.r * 0.78, 24)), this.keepMat(toonMat({ color: 0xb8fff4, emissive: 0x9fffee, emissiveIntensity: 0.7 })));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(plan.x, floorY + 0.06, plan.z);
+    plaza.add(ring);
     const pebble = this.keepGeo(puff(0.16, 0));
     const sand = this.keepMat(toonMat({ color: 0xf0e2cc }));
     const rose = this.keepMat(toonMat({ color: 0xe7b2a2 }));
-    for (let i = 0; i < 16; i++) {
-      const t = i / 16;
+    for (let i = 0; i < 10; i++) {
+      const t = i / 10;
       const a = t * Math.PI * 6.2;
-      const rad = 0.6 + t * 3.1;
+      const rad = 1.1 + t * 3.4;
       const bit = mesh(i % 2 ? shellA : pebble, i % 2 ? this.shellMat : (i % 4 ? sand : rose));
       const sc = i % 2 ? 0.42 : 1;
       bit.scale.setScalar(sc);
-      bit.position.set(plan.x + Math.cos(a) * rad, yAt(plan.x, plan.z) + 0.06, plan.z + Math.sin(a) * rad);
+      bit.position.set(plan.x + Math.cos(a) * rad, floorY + 0.08, plan.z + Math.sin(a) * rad);
       bit.rotation.y = a;
       plaza.add(bit);
     }
@@ -168,22 +193,11 @@ export class Village {
 
     const arch = new THREE.Group();
     arch.name = 'arch';
-    const coral = this.keepMat(toonMat({ color: 0xe07a78 }));
-    const coral2 = this.keepMat(toonMat({ color: 0xf2b37a }));
-    const puffG = this.keepGeo(puff(0.45, 1));
-    const left = mesh(puffG, coral);
-    const right = mesh(puffG, coral2);
-    left.position.set(-1.1, 0.7, 0);
-    right.position.set(1.1, 0.7, 0);
-    left.scale.set(0.7, 1.6, 0.7);
-    right.scale.set(0.7, 1.6, 0.7);
-    const crown = mesh(puffG, coral);
-    crown.position.set(0, 1.85, 0);
-    crown.scale.set(1.8, 0.55, 0.7);
-    arch.add(left, right, crown);
-    outline(arch, this.outline);
-    arch.position.set(plan.arch.x, yAt(plan.arch.x, plan.arch.z), plan.arch.z);
-    arch.rotation.y = plan.arch.rot;
+    arch.add(this.meshArch(plan.arch));
+    if (plan.gate) {
+      const gate = this.meshArch(plan.gate);
+      arch.add(gate);
+    }
     add(arch, 'arch');
 
     const hall = new THREE.Group();
@@ -205,6 +219,13 @@ export class Village {
     stalls.name = 'stalls';
     const wood = this.keepMat(toonMat({ color: 0xc9845a }));
     const box = this.keepGeo(rbox(1.5, 0.7, 0.8, 0.08, 2));
+    const liftAt = (x, z) => {
+      let lift = 0;
+      for (const t of plan.terraces || []) {
+        if (Math.abs(x - t.x) <= t.hw && Math.abs(z - t.z) <= t.hd) lift = Math.max(lift, t.lift);
+      }
+      return lift;
+    };
     for (const s of plan.stalls) {
       const g = new THREE.Group();
       g.userData.stall = s.i;
@@ -214,7 +235,7 @@ export class Village {
       awn.scale.set(1.6, 0.7, 1.2);
       awn.position.y = 1.15;
       g.add(counter, awn, this.shopkeeper(s.i, shellA));
-      g.position.set(s.x, yAt(s.x, s.z), s.z);
+      g.position.set(s.x, yAt(s.x, s.z) + liftAt(s.x, s.z), s.z);
       g.rotation.y = s.rot;
       stalls.add(g);
     }
@@ -258,8 +279,10 @@ export class Village {
       life.add(b);
     }
     add(life, 'life');
+    this.addHavenModules(world, plan, yAt, add);
+    this.seatColliders(world, plan);
     this.seedMarket(world, plan);
-    world.marketCalm = { x: plan.x, z: plan.z, r: 12 };
+    world.marketCalm = { x: plan.x, z: plan.z, r: 34 };
     return plan;
   }
 
@@ -347,6 +370,9 @@ export class Village {
 
   update(dt, world, player) {
     if (!this.plan || !world || !player) return;
+    const inland = player.z < SHORE_Z - 40 && (world.seaDepth?.(player.x, player.z) || 0) < 0.25;
+    this.group.visible = !inland;
+    if (inland) { this.near = false; return; }
     const dx = player.x - this.plan.x, dz = player.z - this.plan.z;
     this.near = dx * dx + dz * dz < 120 * 120;
     if (!this.near) return;
@@ -356,6 +382,7 @@ export class Village {
       const m = this.lanternMats[i];
       m.emissiveIntensity = 0.2 + night * 0.7 + Math.sin(this.t * 1.6 + i) * 0.08;
     }
+    if (this.beamMat) this.beamMat.opacity = 0.22 + 0.1 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
     for (let i = 0; i < this.sway.length; i++) {
       const f = this.sway[i];
       f.rotation.z = Math.sin(this.t * 0.8 + i) * 0.18;
@@ -387,5 +414,204 @@ export class Village {
       if (d < bd) { bd = d; best = s; }
     }
     return best;
+  }
+
+  plotNear(x, z, r) {
+    const p = this.plan?.plot;
+    if (!p) return null;
+    const reach = r ?? (p.r + 1.2);
+    return Math.hypot(x - p.x, z - p.z) <= reach ? p : null;
+  }
+
+  benchNear(x, z, r = 3.4) {
+    const b = this.plan?.bench;
+    if (!b) return null;
+    return Math.hypot(x - b.x, z - b.z) <= r ? b : null;
+  }
+
+  /** Procedural stand-in. A later modular kit can replace the mesh this returns. */
+  meshArch(spec) {
+    const g = new THREE.Group();
+    const span = spec.span || 2.4;
+    const tall = spec.tall || 1;
+    const coral = this.keepMat(toonMat({ color: 0xe07a78 }));
+    const coral2 = this.keepMat(toonMat({ color: 0xf2b37a }));
+    const puffG = this.keepGeo(puff(0.45, 1));
+    const left = mesh(puffG, coral);
+    const right = mesh(puffG, coral2);
+    left.position.set(-span, 0.9 * tall, 0);
+    right.position.set(span, 0.9 * tall, 0);
+    left.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
+    right.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
+    const arc = mesh(this.keepGeo(new THREE.TorusGeometry(span, 0.28 * tall, 6, 16, Math.PI)), coral);
+    arc.position.y = 0.05;
+    g.add(left, right, arc);
+    outline(g, this.outline);
+    g.position.set(spec.x, 0, spec.z);
+    g.rotation.y = spec.rot || 0;
+    g.position.y = 0;
+    return g;
+  }
+
+  addHavenModules(world, plan, yAt, add) {
+    const dummy = new THREE.Object3D();
+    const yOf = (x, z) => yAt(x, z);
+
+    if (plan.arch) {
+      const arch = this.group.children.find((c) => c.name === 'arch');
+      const y = yOf(plan.arch.x, plan.arch.z);
+      if (arch) arch.children[0].position.y = y;
+      if (plan.gate && arch?.children[1]) arch.children[1].position.y = yOf(plan.gate.x, plan.gate.z);
+    }
+
+    const pillars = new THREE.Group();
+    pillars.name = 'pillars';
+    const pN = Math.max(1, plan.pillars?.length || 0);
+    const pGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.34, 0.48, 3.4, 7)));
+    const pMat = this.keepMat(toonMat({ color: 0xe7d7c4, emissive: 0x1a4c52, emissiveIntensity: 0.08 }));
+    const pMesh = new THREE.InstancedMesh(pGeo, pMat, pN);
+    pMesh.castShadow = false;
+    pMesh.receiveShadow = true;
+    for (let i = 0; i < (plan.pillars?.length || 0); i++) {
+      const p = plan.pillars[i];
+      dummy.position.set(p.x, yOf(p.x, p.z) + 1.7, p.z);
+      dummy.rotation.set(0, p.rot || 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pMesh.setMatrixAt(i, dummy.matrix);
+    }
+    pMesh.count = plan.pillars?.length || 0;
+    pMesh.instanceMatrix.needsUpdate = true;
+    pMesh.computeBoundingSphere();
+    pillars.add(pMesh);
+    add(pillars, 'pillars');
+
+    const shelves = new THREE.Group();
+    shelves.name = 'terraces';
+    const tN = Math.max(1, plan.terraces?.length || 0);
+    const tGeo = this.keepGeo(new THREE.BoxGeometry(1, 1, 1));
+    const tMat = this.keepMat(toonMat({ color: 0xd9cbb4, emissive: 0x143e44, emissiveIntensity: 0.06 }));
+    const tMesh = new THREE.InstancedMesh(tGeo, tMat, tN);
+    tMesh.castShadow = false;
+    tMesh.receiveShadow = true;
+    for (let i = 0; i < (plan.terraces?.length || 0); i++) {
+      const t = plan.terraces[i];
+      const y = yOf(t.x, t.z);
+      dummy.position.set(t.x, y + t.lift * 0.5, t.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(t.hw * 2, Math.max(0.4, t.lift), t.hd * 2);
+      dummy.updateMatrix();
+      tMesh.setMatrixAt(i, dummy.matrix);
+    }
+    tMesh.count = plan.terraces?.length || 0;
+    tMesh.instanceMatrix.needsUpdate = true;
+    tMesh.computeBoundingSphere();
+    shelves.add(tMesh);
+    add(shelves, 'terraces');
+
+    const plot = new THREE.Group();
+    plot.name = 'plot';
+    if (plan.plot) {
+      const P = plan.plot;
+      const y = yOf(P.x, P.z);
+      const ring = mesh(this.keepGeo(new THREE.RingGeometry(P.r * 0.72, P.r, 20)), this.keepMat(toonMat({ color: 0xf2fbff, emissive: 0x8ef6ea, emissiveIntensity: 0.45 })));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(P.x, y + 0.05, P.z);
+      plot.add(ring);
+      const postGeo = this.keepGeo(smooth(new THREE.BoxGeometry(0.18, 0.7, 0.18)));
+      const postMat = this.keepMat(toonMat({ color: 0xf2fbff }));
+      const posts = new THREE.InstancedMesh(postGeo, postMat, 4);
+      posts.castShadow = false;
+      const c = P.r * 0.78;
+      const corners = [[c, c], [c, -c], [-c, c], [-c, -c]];
+      for (let i = 0; i < 4; i++) {
+        dummy.position.set(P.x + corners[i][0], y + 0.35, P.z + corners[i][1]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        posts.setMatrixAt(i, dummy.matrix);
+      }
+      posts.instanceMatrix.needsUpdate = true;
+      posts.computeBoundingSphere();
+      plot.add(posts);
+    }
+    add(plot, 'plot');
+
+    const bench = new THREE.Group();
+    bench.name = 'bench';
+    if (plan.bench) {
+      const B = plan.bench;
+      const y = yOf(B.x, B.z);
+      const wood = this.keepMat(toonMat({ color: 0xc9845a }));
+      const top = mesh(this.keepGeo(new THREE.BoxGeometry(1.5, 0.12, 0.7)), wood);
+      top.position.set(B.x, y + 0.72, B.z);
+      const legGeo = this.keepGeo(new THREE.BoxGeometry(0.12, 0.6, 0.12));
+      for (const s of [[-0.6, -0.24], [-0.6, 0.24], [0.6, -0.24], [0.6, 0.24]]) {
+        const leg = mesh(legGeo, wood);
+        leg.position.set(B.x + s[0], y + 0.32, B.z + s[1]);
+        bench.add(leg);
+      }
+      const mark = mesh(this.keepGeo(new THREE.BoxGeometry(0.34, 0.08, 0.34)), this.keepMat(toonMat({ color: 0x1a6d78, emissive: 0x3dffe4, emissiveIntensity: 0.4 })));
+      mark.position.set(B.x, y + 0.8, B.z);
+      bench.add(top, mark);
+    }
+    add(bench, 'bench');
+
+    const beams = new THREE.Group();
+    beams.name = 'beams';
+    const beamGeo = this.keepGeo(new THREE.ConeGeometry(1, 1, 7, 1, true));
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xd8fff8, transparent: true, opacity: 0.28, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    beamMat.forceSinglePass = true;
+    this.keepMat(beamMat);
+    this.beamMat = beamMat;
+    const spots = [
+      { x: plan.x, z: plan.z, r: 2.4, h: 16 },
+      { x: plan.x - 4, z: plan.z + 3, r: 1.3, h: 12 },
+      { x: plan.plot?.x ?? plan.x + 12, z: plan.plot?.z ?? plan.z, r: 1.5, h: 13 },
+    ];
+    const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, spots.length);
+    beamMesh.castShadow = false;
+    beamMesh.receiveShadow = false;
+    beamMesh.frustumCulled = false;
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
+      const y = yOf(s.x, s.z);
+      dummy.position.set(s.x, y + s.h * 0.45, s.z);
+      dummy.rotation.set(Math.PI, 0, 0);
+      dummy.scale.set(s.r, s.h, s.r);
+      dummy.updateMatrix();
+      beamMesh.setMatrixAt(i, dummy.matrix);
+    }
+    beamMesh.instanceMatrix.needsUpdate = true;
+    beams.add(beamMesh);
+    add(beams, 'beams');
+  }
+
+  seatColliders(world, plan) {
+    if (!world?._addCircle || !plan) return;
+    const foot = (spec) => {
+      if (!spec) return;
+      const span = spec.span || 2.4;
+      const c = Math.cos(spec.rot || 0), s = Math.sin(spec.rot || 0);
+      for (const lx of [-span, span]) {
+        const x = spec.x + c * lx, z = spec.z + s * lx;
+        world._addCircle(x, z, 0.72, { kind: 'haven', climb: false });
+      }
+    };
+    foot(plan.arch);
+    foot(plan.gate);
+    for (const p of plan.pillars || []) world._addCircle(p.x, p.z, 0.62, { kind: 'haven', climb: false });
+    for (const t of plan.terraces || []) {
+      const b = t.block || t;
+      const ceiling = world.heightAt(b.x, b.z) + t.lift;
+      world._addBox(b.x, b.z, b.hw, b.hd, { kind: 'haven', climb: false, ceiling });
+    }
+    if (plan.bench) {
+      const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;
+      world._addBox(plan.bench.x, plan.bench.z, 0.8, 0.4, { kind: 'haven', climb: false, ceiling });
+    }
   }
 }

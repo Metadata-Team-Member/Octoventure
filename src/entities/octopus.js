@@ -345,7 +345,9 @@ export class Octopus {
       if (dist > 0) {
         const dx = Math.sin(this.heading) * dist, dz = Math.cos(this.heading) * dist;
         let nx = this.x + dx, nz = this.z + dz;
-        const r = world.resolve(nx, nz, 0.7 * this.sz);
+        const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
+        hit.y = this.y;
+        const r = world.resolve(nx, nz, 0.7 * this.sz, hit);
         nx = r.x; nz = r.z;
         // pushing into a fence / wall / bale: climb over it (instantly with the climb key, otherwise after a short push)
         if (r.hit && r.col?.climb && mag > 0.1) {
@@ -478,7 +480,9 @@ export class Octopus {
       if (!inside) { ex = x + dx * 0.9 * this.sz; ez = z + dz * 0.9 * this.sz; ok = true; break; }
     }
     if (!ok) { this.pushT = 0; return; }
-    const r = world.resolve(ex, ez, 0.7 * this.sz);
+    const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
+    hit.y = this.y;
+    const r = world.resolve(ex, ez, 0.7 * this.sz, hit);
     if (r.hit) { this.pushT = -0.8; return; }                   // something solid on the far side: not a way across
     const h = col.h || 1.2;
     this.climb = { from: { x: this.x, z: this.z }, to: { x: ex, z: ez }, k: 0, dur: 0.8 + h * 0.35, h };
@@ -499,7 +503,9 @@ export class Octopus {
       if (c.t >= A.carryTime || this.camoWanted || by.dead) {
         // dropped a few metres away
         const a = Math.random() * 6.28;
-        const r = world.resolve(this.x + Math.cos(a) * 7, this.z + Math.sin(a) * 7, 0.7 * this.sz);
+        const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
+        hit.y = this.y;
+        const r = world.resolve(this.x + Math.cos(a) * 7, this.z + Math.sin(a) * 7, 0.7 * this.sz, hit);
         this.x = r.x; this.z = r.z; this.carried = null; this.invuln = 1.6; this.carryY = null; this.shake = 0.6;
         if (by.release) by.release();
       }
@@ -551,11 +557,21 @@ export class Octopus {
     if (!sea && this.swim < 0.01) this.swim = 0;   // the ease never reaches 0 by itself, and `!o.swim` gates squelch, flowers and scent
     let target = floor;
     if (sea) {
-      const dive = clamp(((input.pitch ?? 0.42) - 0.4) / 0.6, 0, 1);
       const surfaceY = world.seaLevel - 0.35 * this.sz;
-      const deepY = Math.max(floor + 0.35 * this.sz, world.seaLevel - Math.min(depth - 0.3, 6));
-      this.dive = damp(this.dive, dive, 3, dt);
-      target = lerp(surfaceY, deepY, this.dive);
+      const cruise = world.havenCruise?.(this.x, this.z);
+      if (cruise != null) {
+        const mid = world.seaLevel - cruise;
+        const up = clamp((0.55 - (input.pitch ?? 0.42)) / 0.55, 0, 1);
+        const down = clamp(((input.pitch ?? 0.42) - 0.55) / 0.7, 0, 1);
+        const floorY = Math.max(floor + 0.4 * this.sz, world.seaLevel - Math.min(depth - 0.3, 11));
+        target = lerp(lerp(mid, surfaceY, up), floorY, down);
+        this.dive = damp(this.dive, clamp(down + (1 - up) * 0.45, 0, 1), 3, dt);
+      } else {
+        const dive = clamp(((input.pitch ?? 0.42) - 0.4) / 0.6, 0, 1);
+        const deepY = Math.max(floor + 0.35 * this.sz, world.seaLevel - Math.min(depth - 0.3, 6));
+        this.dive = damp(this.dive, dive, 3, dt);
+        target = lerp(surfaceY, deepY, this.dive);
+      }
     } else this.dive = damp(this.dive, 0, 5, dt);
     if (this.carryY != null && this.carried) target = this.carryY;
     const depthLeft = world.seaLevel - floor;

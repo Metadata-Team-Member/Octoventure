@@ -2,7 +2,7 @@
 // v9 -> v10 save migration, landmarks sit on the ground, and predators get denser (and sharper-eyed) going north.
 import assert from 'node:assert/strict';
 import { WorldData } from '../src/world/worldData.js';
-import { BANDS, BAND_IDS, EDGE, AGGRO, planLife, bandArea, SHORE_Z } from '../src/world/bands.js';
+import { BANDS, BAND_IDS, EDGE, AGGRO, planLife, bandArea, SHORE_Z, HAVEN } from '../src/world/bands.js';
 import { BIOMES, bandZw } from '../src/world/biomes.js';
 import { CONFIG } from '../src/config.js';
 import { readSaveText, SAVE_VERSION } from '../src/systems/save.js';
@@ -66,6 +66,15 @@ const rs = mulberry32(9);
 for (let i = 0; i < 40; i++) {
   const p = w.pickSpawn(rs, false), d = w.seaLevel - w.heightAt(p.x, p.z);
   ok(w.isSea(p.x, p.z) && Math.hypot(p.x - w.shell.x, p.z - w.shell.z) < 30 && d > 0.3 && d < 2.6, `spawn ${i} is in the sea near the shell (depth ${d.toFixed(2)})`);
+}
+{
+  const floor = w.heightAt(HAVEN.x, HAVEN.z);
+  const mouth = w.heightAt(HAVEN.x, HAVEN.channelZ - 20);
+  const shoulder = w.heightAt(HAVEN.x + HAVEN.rimR + 30, HAVEN.z);
+  ok(floor <= -11.5 && floor >= -12.05, `the Ningaloo floor is flat at about -12 m (${floor.toFixed(2)})`);
+  ok(mouth > floor + 2.5, `the swim-up channel rises toward the beach (${mouth.toFixed(2)} vs floor ${floor.toFixed(2)})`);
+  ok(shoulder > -7.6 && w.seaDepth(w.shell.x, w.shell.z) < 2.6, `outside the bowl the shelf and the shell shallows stay put (shoulder ${shoulder.toFixed(2)})`);
+  ok(w.heightAt(0, 200) > 0.4, 'inland ground is still land');
 }
 
 // ---- boundaries hold: resolve() never lets anything past the ranges or the sea edge

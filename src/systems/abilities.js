@@ -139,7 +139,10 @@ export class Abilities {
   placeDen(x, z) {
     const g = this.game, w = g.world, o = g.octopus;
     x ??= o.x; z ??= o.z;
-    if (w.waterAt(x, z) || o.inWater || w.isRoad(x, z, 0.5) || w.heightAt(x, z) < 0.1) return false;
+    const plot = g.village?.plan?.plot;
+    const onPlot = !!(plot && Math.hypot(x - plot.x, z - plot.z) <= (plot.r || 3.2) + 0.35);
+    if (w.isRoad(x, z, 0.5)) return false;
+    if (!onPlot && (w.waterAt(x, z) || o.inWater || w.heightAt(x, z) < 0.1)) return false;
     for (const d of this.dens) if (Math.hypot(d.x - x, d.z - z) < 2.4) return false;
     this.addDen(x, z, true);
     if (this.dens.length === 1) this.game.onFirstDen?.();

@@ -229,7 +229,10 @@ export class Game {
       }
       // press any (real) key to start
       if (this.state === 'menu' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(F\d+|Tab|Escape|Shift.*|Control.*|Alt.*|Meta.*|CapsLock)$/.test(e.code)) this.begin();
-      if (e.code === 'KeyR' && this.state !== 'playing' && this.state !== 'menu') this.restart();
+      if (e.code === 'KeyR' && this.state !== 'playing' && this.state !== 'menu') {
+        if (this.state === 'dead') this.returnToCoralhaven();
+        else this.restart();
+      }
     };
     this.hud.el.play.addEventListener('click', (e) => { this.begin(); if (e.shiftKey && !this.daily) { this.daily = true; this.saveSettings(); this.restart(); } });
     this.hud.el.opts.addEventListener('click', (e) => {
@@ -246,7 +249,10 @@ export class Game {
       this.reduced = !this.reduced;
       this.saveSettings();
     });
-    this.hud.el.restart.addEventListener('click', () => this.restart());
+    this.hud.el.restart.addEventListener('click', () => {
+      if (this.state === 'dead') this.returnToCoralhaven();
+      else this.restart();
+    });
     const ci = this.hud.el.codeIn;
     ci.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') this.applyCode(ci.value); });
     ci.addEventListener('keyup', (e) => e.stopPropagation());
@@ -315,31 +321,67 @@ void main(){
   /** pause-menu: leave the pause overlay and begin again somewhere else in the (one) world; Daily gives the day's shared start */
   newRun() { this.restart(); }
 
-  /** a fresh swim starts in Coralhaven, a few strokes in front of the welcome arch, looking in. Daily keeps its seeded pick. */
+  /** a fresh swim starts just south of the Coralhaven arch, looking through it at Nana Pearl and the channel home */
   placeCoralhaven(rnd) {
     const plan = this.village?.plan, w = this.world;
     const arch = plan?.arch;
     if (!plan || !arch || !w) return w?.pickSpawn(rnd);
-    const yaw = plan.yaw || 0;
-    const local = (lx, lz) => ({
-      x: plan.x + Math.cos(yaw) * lx - Math.sin(yaw) * lz,
-      z: plan.z + Math.sin(yaw) * lx + Math.cos(yaw) * lz,
-    });
-    let lx = (rnd() - 0.5) * 1.8;
-    let lz = -9.2 - (4.1 + rnd() * 1.5);
-    let p = local(lx, lz);
+    this._spawnN = (this._spawnN || 0) + 1;
+    const n = this._spawnN;
+    let x = arch.x + (rnd() - 0.5) * 1.2 + (n % 2 ? 0.38 : -0.38);
+    let z = arch.z + 4.35 + rnd() * 1.15 + (n % 3) * 0.22;
     const last = this._lastSpawn;
-    if (last && Math.hypot(p.x - last.x, p.z - last.z) < 0.7) { lx += lx >= 0 ? 1.15 : -1.15; p = local(lx, lz); }
-    for (let i = 0; i < 8 && !(w.isSea(p.x, p.z) && !w._blocked?.(p.x, p.z, 0.7)); i++) {
-      lz += 0.7;
-      p = local(lx * 0.6, lz);
-    }
-    if (!w.isSea(p.x, p.z)) p = { x: arch.x, z: arch.z };
-    w.setSpawn(p.x, p.z);
+    if (last && Math.hypot(x - last.x, z - last.z) < 0.45) x += x >= arch.x ? 0.7 : -0.7;
+    for (let i = 0; i < 8 && !(w.isSea(x, z) && !w._blocked?.(x, z, 0.55)); i++) z -= 0.35;
+    if (!w.isSea(x, z)) { x = arch.x; z = arch.z + 4.6; }
+    w.setSpawn(x, z);
     this._lastSpawn = { x: w.start.x, z: w.start.z };
     const dx = arch.x - w.start.x, dz = arch.z - w.start.z;
     this._faceYaw = Math.atan2(-dx, -dz);
     return w.start;
+  }
+
+  /** back on the plaza, same world, same satchel. Health, moisture and stamina come back. */
+  returnToCoralhaven() {
+    const o = this.octopus, w = this.world, plan = this.village?.plan;
+    if (!o || !w || !plan) { this.restart(); return; }
+    const arch = plan.arch;
+    const x = arch ? arch.x : plan.x;
+    const z = arch ? arch.z + 4.8 : plan.z + 8;
+    o.x = x; o.z = z;
+    o.y = w.heightAt(x, z) + 1.15;
+    o.alive = true;
+    o.health = CONFIG.octopus.maxHealth;
+    o.energy = CONFIG.camo.maxEnergy;
+    o.staminaMax = o.staminaMax || 100;
+    o.stamina = o.staminaMax;
+    o.deadT = 0;
+    o.speed = 0;
+    o.swim = 1;
+    o.dive = 0.45;
+    o.hiddenIn = null;
+    o.tunnel = null;
+    o.climb = null;
+    o.carried = null;
+    o.camoWanted = false;
+    o.hurtFlash = 0;
+    const dx = (arch ? arch.x : plan.x) - o.x, dz = (arch ? arch.z : plan.z) - o.z;
+    const yaw = Math.atan2(-dx, -dz);
+    o.heading = yaw;
+    this.input.yaw = yaw;
+    this.input.looked = false;
+    this._faceYaw = yaw;
+    this.inland = false;
+    this.seaMoment = null;
+    this.panYaw = 0;
+    const fade = document.getElementById('fade');
+    if (fade) fade.style.opacity = '0';
+    this.state = 'playing';
+    this.deadShown = false;
+    this.hud.setEndVisible(false);
+    this.input.requestLock();
+    if (o.group) o.group.position.set(o.x, o.y, o.z);
+    this.saveSoon?.('haven');
   }
 
   // ------------------------------------------------------------------ worlds
@@ -411,7 +453,13 @@ void main(){
     this.input.yaw = faceArch ? this._faceYaw : (this.world.banded ? 0 : Math.random() * Math.PI * 2);
     this.input.pitch = CONFIG.camera.pitch; this.input.zoom = 0;
     this.input.looked = false;
-    if (faceArch && this.octopus) this.octopus.heading = this._faceYaw;
+    if (faceArch && this.octopus) {
+      this.octopus.heading = this._faceYaw;
+      const y = this.world.heightAt(this.octopus.x, this.octopus.z);
+      this.octopus.y = y + 1.15;
+      this.octopus.swim = 1;
+      this.octopus.dive = 0.45;
+    }
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     if (save) { applySave(this, save); this.pendingSave = save; }
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
@@ -841,9 +889,14 @@ void main(){
       const quiet = !!(this.seaMoment || this.grottoMoment);
       const npcNear = !quiet && playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
-      const climb = !quiet && !npcNear && !stall && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
-      hint.hidden = !(npcNear || stall || climb);
+      const plot = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
+      const bench = !quiet && !npcNear && !stall && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
+      const climb = !quiet && !npcNear && !stall && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      hint.hidden = !(npcNear || stall || climb || plot || bench);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
+      else if (plot && bench) hint.textContent = 'Home Plot. Press Tab for the Satchel, craft at this bench if you need to, choose Den, and place it in the marked square. Decorate it with things you carry.';
+      else if (plot) hint.textContent = 'Home Plot. Open the Satchel with Tab, choose Den, and place it in the marked square. Then decorate it with things you carry.';
+      else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench.';
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
     }
@@ -1121,11 +1174,10 @@ void main(){
   onDeath() {
     if (this.state !== 'playing') return;
     this.state = 'dead';
-    if (this.saveEnabled) clearSave();                           // the run is over: nothing to continue
     const o = this.octopus;
     this.audio.die();
     this.hud.el.endTitle.textContent = CAUSE[o.lastDamage] || 'The octopus dried out';
-    this.hud.el.restart.textContent = 'Restart game';
+    this.hud.el.restart.textContent = 'Return to Coralhaven';
   }
 
   /** first arrival in the open sea: a quiet moment (camera drifts out to sea, surf swells, gentle fade) - and play simply continues */

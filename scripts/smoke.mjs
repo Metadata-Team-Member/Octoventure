@@ -317,31 +317,39 @@ ok(species.length === 12, `all 12 predator species run (${species.join(' ')})`);
 // ---- lose -> restart ------------------------------------------------------------------------
 const seedBefore = await page.evaluate(() => { const G = window.__game; G.clearPredators(); return G.seed; });
 const startBefore = await page.evaluate(() => ({ ...window.__game.game.world.start }));
-await page.evaluate(() => { const G = window.__game; G.teleport(G.pos.x, G.pos.z); G.setHealth(0.3); window.__game.game.input.keys.add('KeyW'); });
+await page.evaluate(() => { const G = window.__game; G.give('pebble', 1); G.teleport(G.pos.x, G.pos.z); G.setHealth(0.3); window.__game.game.input.keys.add('KeyW'); });
 await page.evaluate(() => window.__game.advance(3));
 ok(await page.evaluate(() => window.__game.state) === 'dead', 'losing all health -> dead');
 const p1 = await page.evaluate(() => window.__game.pos);
 await page.evaluate(() => window.__game.advance(1));
 const p2 = await page.evaluate(() => window.__game.pos);
 ok(Math.hypot(p1.x - p2.x, p1.z - p2.z) < 0.01, 'octopus stops moving when dead (even with W held)');
-ok(await page.evaluate(() => window.__game.restartVisible), 'Restart game button appears');
+ok(await page.evaluate(() => window.__game.restartVisible), 'Return to Coralhaven overlay appears');
 await page.evaluate(() => window.__game.game.input.keys.clear());
 ok(!(await page.evaluate(() => window.__game.realLock)), 'death screen frees the mouse cursor (lock released)');
 const reqR = await page.evaluate(() => window.__game.lockRequests);
+const label = await page.evaluate(() => document.getElementById('restart').textContent);
+ok(label === 'Return to Coralhaven', `the button says you can go home (${label})`);
 await page.click('#restart');
-ok(await page.evaluate(() => window.__game.lockRequests) > reqR, 'Restart re-captures the mouse');
+ok(await page.evaluate(() => window.__game.lockRequests) > reqR, 'Return re-captures the mouse');
 await page.waitForFunction(() => window.__game.state === 'playing', { timeout: 30000 });
-const after = await page.evaluate(() => ({ h: window.__game.health, seed: window.__game.seed, vis: window.__game.restartVisible }));
-ok(after.h > 98 && !after.vis, 'restart resets health and hides the overlay');
-ok(after.seed === seedBefore, 'restart keeps the ONE world (same seed)');
-const startAfter = await page.evaluate(() => {
-  const g = window.__game.game, w = g.world, a = g.village?.plan?.arch;
-  const dx = a ? a.x - w.start.x : 0, dz = a ? a.z - w.start.z : 99;
+const after = await page.evaluate(() => ({ h: window.__game.health, seed: window.__game.seed, vis: window.__game.restartVisible, stamina: window.__game.game.octopus.stamina }));
+ok(after.h > 98 && !after.vis && after.stamina > 90, 'returning restores health and stamina and hides the overlay');
+ok(after.seed === seedBefore, 'returning keeps the ONE world (same seed)');
+const startAfter = await page.evaluate((before) => {
+  const g = window.__game.game, w = g.world, plan = g.village?.plan;
+  const dx = plan ? plan.x - g.octopus.x : 0, dz = plan ? plan.z - g.octopus.z : 99;
   const want = Math.atan2(-dx, -dz);
   const dy = Math.atan2(Math.sin(g.input.yaw - want), Math.cos(g.input.yaw - want));
-  return { x: w.start.x, z: w.start.z, ox: g.octopus.x, oz: g.octopus.z, sea: w.isSea(w.start.x, w.start.z), arch: Math.hypot(dx, dz), facing: Math.abs(dy) < 0.5 };
-});
-ok(Math.hypot(startAfter.x - startBefore.x, startAfter.z - startBefore.z) > 0.5 && Math.hypot(startAfter.ox - startAfter.x, startAfter.oz - startAfter.z) < 1 && startAfter.sea && startAfter.arch < 8 && startAfter.facing, 'restart begins at a new spot in the sea by the Coralhaven arch (the octopus is there, looking at it)');
+  return {
+    sameStart: Math.hypot(w.start.x - before.x, w.start.z - before.z) < 0.2,
+    near: Math.hypot(dx, dz) < 16,
+    sea: w.isSea(g.octopus.x, g.octopus.z),
+    facing: Math.abs(dy) < 0.6,
+    pebbles: g.inv.count('pebble'),
+  };
+}, startBefore);
+ok(startAfter.sameStart && startAfter.near && startAfter.sea && startAfter.facing && startAfter.pebbles === 1, 'you are back on the Coralhaven plaza, facing Nana, and the satchel is still yours');
 
 // ---- the sea is part of the world: arriving is a quiet moment, play continues ------------------------------
 await page.evaluate(() => { const G = window.__game; G.clearPredators(); G.setHealth(40); });
