@@ -326,7 +326,7 @@ export class GameAudio {
     this.scoopAt = t;
     this.scoopNotes.push(f);
     if (this.scoopNotes.length > 24) this.scoopNotes.shift();
-    if (this.ctx && !this.muted) this.tone(f, 0.18, 'sine', 0.034 + Math.min(5, this.scoopN) * 0.006, 28);
+    if (this.ctx && !this.muted) this.tone(f, 0.2, 'sine', 0.12 + Math.min(5, this.scoopN) * 0.016, 36);
     return f;
   }
   /** a small in-world congratulations: counted even if the device is quiet */
@@ -336,6 +336,21 @@ export class GameAudio {
     this.tone(523, 0.22, 'sine', 0.04, 0);
     this.tone(659, 0.3, 'sine', 0.032, 0, 0.08);
     this.tone(784, 0.36, 'triangle', 0.026, 0, 0.16);
+  }
+  /** a bright little ding for a discovery toast. Counted even if the device is quiet. */
+  ding() {
+    this.dingHits = (this.dingHits || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.tone(784, 0.14, 'sine', 0.07, 20);
+    this.tone(1175, 0.18, 'triangle', 0.05, 0, 0.07);
+    this.tone(1568, 0.22, 'sine', 0.036, 0, 0.13);
+  }
+  /** a soft water-jet whoosh for the swim boost */
+  jet() {
+    this.jetHits = (this.jetHits || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.swish(0.32, 1100, 0.055, 'bandpass', 0.7, 0.02, 0, 480);
+    this.bubbles(6, 0.4, 0.028, 560, 0.02);
   }
 }
 

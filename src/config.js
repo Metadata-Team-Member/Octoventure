@@ -108,7 +108,7 @@ export const CONFIG = {
     usePointerLock: true,    // click once to capture the mouse, then just move it to look (Esc releases + pauses)
     mouseSensitivity: 0.0022, // radians per pixel of mouse movement
     invertY: false,          // true = push mouse up to raise the camera
-    minPitch: 0.08, maxPitch: 1.35,
+    minPitch: 0.08, maxPitch: 1.2,   // not straight down, so the lens stays above the sand
   },
 
   // ---- Abilities (all discovered by play; keys are only listed in the README) ----------------------

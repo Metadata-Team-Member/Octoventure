@@ -68,7 +68,9 @@ export class Input {
     on(window, 'pointermove', (e) => {
       if (!this.dragging || e.pointerType === 'touch' || this.isLocked) return;
       this.looked = true;
-      this.yaw -= (e.clientX - this.lx) * 0.006; this.pitch = clamp(this.pitch + (e.clientY - this.ly) * 0.005, 0.08, 1.35);
+      const dx = e.clientX - this.lx, dy = e.clientY - this.ly;
+      this.yaw -= dx * 0.0042;
+      this.pitch = clamp(this.pitch + dy * 0.0034, CONFIG.camera.minPitch, CONFIG.camera.maxPitch);
       this.lx = e.clientX; this.ly = e.clientY;
     });
     on(window, 'pointerup', (e) => {
@@ -123,7 +125,7 @@ export class Input {
           let dx = (t.clientX - cx) / 50, dy = (t.clientY - cy) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
           this.touchMove.x = dx; this.touchMove.y = dy; knob.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`;
         } else if (look && t.identifier === look.id) {
-          this.yaw -= (t.clientX - look.x) * 0.006; this.pitch = clamp(this.pitch + (t.clientY - look.y) * 0.005, 0.08, 1.35); look.x = t.clientX; look.y = t.clientY;
+          this.yaw -= (t.clientX - look.x) * 0.0042; this.pitch = clamp(this.pitch + (t.clientY - look.y) * 0.0034, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); look.x = t.clientX; look.y = t.clientY;
         }
       }
     }, { passive: true });

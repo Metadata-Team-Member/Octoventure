@@ -33,6 +33,11 @@ export class Effects {
     this.vMat = new THREE.PointsMaterial({ color: 0x8dff6a, size: 5, sizeAttenuation: false, map: dotTexture(), transparent: true, opacity: 0.8, depthWrite: false });
     this.vPts = new THREE.Points(vg, this.vMat); this.vPts.frustumCulled = false; scene.add(this.vPts);
     for (let i = 0; i < this.vN; i++) this.vp[i * 3 + 1] = -999;
+    this.bN = 36; this.bp = new Float32Array(this.bN * 3); this.bv = new Float32Array(this.bN * 3); this.bl = new Float32Array(this.bN); this.bI = 0;
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(this.bp, 3));
+    this.bMat = new THREE.PointsMaterial({ color: 0xd7f6ff, size: 4.4, sizeAttenuation: false, map: dotTexture(), transparent: true, opacity: 0.85, depthWrite: false });
+    this.bPts = new THREE.Points(bg, this.bMat); this.bPts.frustumCulled = false; scene.add(this.bPts);
+    for (let i = 0; i < this.bN; i++) this.bp[i * 3 + 1] = -999;
     this.stepT = 0; this.wasWater = false;
   }
 
@@ -54,6 +59,20 @@ export class Effects {
       const k = this.dI++ % this.dN, a = Math.random() * 6.28, sp = 1 + Math.random() * 2.4;
       this.dp[k * 3] = x; this.dp[k * 3 + 1] = y + 0.2; this.dp[k * 3 + 2] = z;
       this.dv[k * 3] = Math.cos(a) * sp; this.dv[k * 3 + 1] = 2 + Math.random() * 2.5; this.dv[k * 3 + 2] = Math.sin(a) * sp; this.dl[k] = 0.9;
+    }
+  }
+  /** bubble burst behind a jet-boost */
+  jet(x, y, z, heading) {
+    const back = heading + Math.PI;
+    for (let i = 0; i < 5; i++) {
+      const k = this.bI++ % this.bN, spread = (Math.random() - 0.5) * 0.7;
+      this.bp[k * 3] = x - Math.sin(heading) * 0.25;
+      this.bp[k * 3 + 1] = y + 0.12;
+      this.bp[k * 3 + 2] = z - Math.cos(heading) * 0.25;
+      this.bv[k * 3] = Math.sin(back + spread) * (0.8 + Math.random());
+      this.bv[k * 3 + 1] = 0.7 + Math.random() * 1.1;
+      this.bv[k * 3 + 2] = Math.cos(back + spread) * (0.8 + Math.random());
+      this.bl[k] = 0.55;
     }
   }
 
@@ -83,6 +102,7 @@ export class Effects {
     // ---- droplets: shaken off while moving fast and wet, big splash on entering water
     if (o.alive && o.moving && wet > 0.4 && o.speed > 6 * (o.sz ?? 1) && Math.random() < dt * 14) this.splash(o.x, o.y, o.z, 1);
     const inW = !!o.waterKind;
+    if (o.alive && o.boosting) this.jet(o.x, o.y, o.z, o.heading || 0);
     if (inW && !this.wasWater) this.splash(o.x, o.y, o.z, 16);
     if (inW && o.moving && Math.random() < dt * 10) this.splash(o.x, o.y, o.z, 1);
     this.wasWater = inW;
@@ -92,6 +112,15 @@ export class Effects {
       this.dp[i * 3] += this.dv[i * 3] * dt; this.dp[i * 3 + 1] += this.dv[i * 3 + 1] * dt; this.dp[i * 3 + 2] += this.dv[i * 3 + 2] * dt;
       if (this.dl[i] <= 0) this.dp[i * 3 + 1] = -999;
     }
+    for (let i = 0; i < this.bN; i++) {
+      if (this.bl[i] <= 0) continue;
+      this.bl[i] -= dt;
+      this.bp[i * 3] += this.bv[i * 3] * dt;
+      this.bp[i * 3 + 1] += this.bv[i * 3 + 1] * dt;
+      this.bp[i * 3 + 2] += this.bv[i * 3 + 2] * dt;
+      if (this.bl[i] <= 0) this.bp[i * 3 + 1] = -999;
+    }
+    this.bPts.geometry.attributes.position.needsUpdate = true;
     this.dPts.geometry.attributes.position.needsUpdate = true;
     for (let i = 0; i < this.vN; i++) {
       if (this.vl[i] <= 0) continue;
@@ -102,7 +131,7 @@ export class Effects {
     this.vPts.geometry.attributes.position.needsUpdate = true;
   }
   dispose() {
-    for (const o of [this.inkMesh, this.dPts, this.vPts]) { this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); o.dispose?.(); }
+    for (const o of [this.inkMesh, this.dPts, this.vPts, this.bPts]) { this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); o.dispose?.(); }
     this.world.ink = [];
   }
 }

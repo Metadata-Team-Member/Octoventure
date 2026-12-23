@@ -185,6 +185,24 @@ export class Gatherer {
     }
   }
 
+  /** a gatherable close enough to notice, but not yet under the arms */
+  nearestLoose(o, max = 2.35) {
+    if (!o) return null;
+    const cx = Math.floor(o.x / CELL), cz = Math.floor(o.z / CELL);
+    let best = null, bd = max;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const cell = this.grid.get((cx + dx) + ',' + (cz + dz));
+      if (!cell) continue;
+      for (const g of cell) {
+        if (g.got) continue;
+        const x = g.cx ?? g.x, z = g.cz ?? g.z;
+        const d = Math.hypot(x - o.x, z - o.z);
+        if (d < bd && d > 0.95) { bd = d; best = g; }
+      }
+    }
+    return best;
+  }
+
   update(dt, o) {
     this.clock += dt;
     this.scanT -= dt;
@@ -239,6 +257,7 @@ export class Gatherer {
   }
   take(g, o) {
     g.got = true; this.collected.add(g.id); this.target = o;
+    this.onTouch?.(g);
     const at = new THREE.Vector3();
     if (CRITTER[g.kind]) {
       const m = g.mesh; at.copy(m.position);
