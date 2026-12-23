@@ -100,8 +100,9 @@ export class Nooks {
     }
     mesh.frustumCulled = false;
     this.root.add(mesh);
-    const seatY = id === 'jetty' ? 0.32 : id === 'shell' ? 0.03 : 0.195;
+    const seatY = id === 'jetty' ? 0.32 : id === 'shell' ? 0.13 : 0.195;
     const nook = { id, x, z, r: 0.62, seatY, mesh };
+    if (id === 'jetty') nook.deck = { yaw: mesh.rotation.y, hw: 0.4, z0: -0.22, z1: 3.15, top: 0.32 };
     this.list.push(nook);
     this.seat(nook);
     return nook;
@@ -111,6 +112,20 @@ export class Nooks {
     const w = this.game.world;
     const y = w ? w.heightAt(n.x, n.z) : 0;
     n.mesh.position.set(n.x, y, n.z);
+  }
+
+  /** absolute deck height if (x, z) stands on the jetty planks, else null */
+  deckAt(x, z) {
+    for (const n of this.list) {
+      const d = n.deck;
+      if (!d) continue;
+      const c = Math.cos(d.yaw), s = Math.sin(d.yaw);
+      const dx = x - n.x, dz = z - n.z;
+      const lx = dx * c - dz * s;
+      const lz = dx * s + dz * c;
+      if (Math.abs(lx) <= d.hw && lz >= d.z0 && lz <= d.z1) return n.mesh.position.y + d.top;
+    }
+    return null;
   }
 
   near(o) {

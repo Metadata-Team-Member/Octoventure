@@ -50,6 +50,7 @@ export class Village {
     this.lanternMats = [];
     this.sway = [];
     this.bubbles = [];
+    this.keepers = [];
     this.shark = null;
     this.outline = outlineMat(0x1a2430, 0.9);
     this.shellMat = toonMat({ vertexColors: true });
@@ -83,6 +84,7 @@ export class Village {
     this.lanternMats = [];
     this.sway = [];
     this.bubbles = [];
+    this.keepers = [];
     this.shark = null;
   }
 
@@ -211,7 +213,7 @@ export class Village {
       const awn = mesh(shellA, this.shellMat);
       awn.scale.set(1.6, 0.7, 1.2);
       awn.position.y = 1.15;
-      g.add(counter, awn);
+      g.add(counter, awn, this.shopkeeper(s.i, shellA));
       g.position.set(s.x, yAt(s.x, s.z), s.z);
       g.rotation.y = s.rot;
       stalls.add(g);
@@ -256,7 +258,80 @@ export class Village {
       life.add(b);
     }
     add(life, 'life');
+    this.seedMarket(world, plan);
+    world.marketCalm = { x: plan.x, z: plan.z, r: 12 };
     return plan;
+  }
+
+  /** a sea creature peeking from a shell at the stall */
+  shopkeeper(i, shellGeo) {
+    const g = new THREE.Group();
+    g.name = 'keeper';
+    const shell = mesh(shellGeo, this.shellMat);
+    shell.scale.set(0.7, 0.55, 0.7);
+    shell.position.set(0.15, 0.95, 0.05);
+    shell.rotation.set(0.4, 0.6, 0.2);
+    const cols = [0xf0a06a, 0x6ec8e0, 0xe07a9a];
+    const bodyMat = this.keepMat(toonMat({ color: cols[i % cols.length] }));
+    const eyeMat = this.keepMat(toonMat({ color: 0xf7fbff }));
+    const pupil = this.keepMat(toonMat({ color: 0x1a1208 }));
+    if (i % 3 === 0) {
+      const body = mesh(this.keepGeo(new THREE.SphereGeometry(0.16, 8, 6)), bodyMat);
+      body.position.set(0, 1.02, 0.28);
+      const stalkGeo = this.keepGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 5));
+      const eyeGeo = this.keepGeo(new THREE.SphereGeometry(0.045, 6, 5));
+      const dotGeo = this.keepGeo(new THREE.SphereGeometry(0.02, 5, 4));
+      for (const side of [-1, 1]) {
+        const stalk = mesh(stalkGeo, bodyMat);
+        stalk.position.set(side * 0.07, 1.18, 0.3);
+        const eye = mesh(eyeGeo, eyeMat);
+        eye.position.set(side * 0.08, 1.28, 0.32);
+        const dot = mesh(dotGeo, pupil);
+        dot.position.set(side * 0.09, 1.29, 0.36);
+        g.add(stalk, eye, dot);
+      }
+      g.add(body);
+    } else if (i % 3 === 1) {
+      const body = mesh(this.keepGeo(new THREE.SphereGeometry(0.14, 8, 6)), bodyMat);
+      body.scale.set(1.5, 0.85, 0.7);
+      body.position.set(0, 1.05, 0.3);
+      const tail = mesh(this.keepGeo(new THREE.ConeGeometry(0.08, 0.16, 5)), bodyMat);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 1.05, 0.08);
+      const eye = mesh(this.keepGeo(new THREE.SphereGeometry(0.035, 6, 5)), eyeMat);
+      eye.position.set(0.08, 1.1, 0.4);
+      const dot = mesh(this.keepGeo(new THREE.SphereGeometry(0.016, 5, 4)), pupil);
+      dot.position.set(0.09, 1.11, 0.43);
+      g.add(body, tail, eye, dot);
+    } else {
+      const body = mesh(this.keepGeo(new THREE.SphereGeometry(0.12, 8, 6)), bodyMat);
+      body.scale.set(0.8, 1.4, 0.8);
+      body.position.set(0, 1.12, 0.26);
+      const snout = mesh(this.keepGeo(new THREE.SphereGeometry(0.06, 6, 5)), bodyMat);
+      snout.scale.set(0.7, 0.7, 1.4);
+      snout.position.set(0, 1.16, 0.38);
+      const eye = mesh(this.keepGeo(new THREE.SphereGeometry(0.03, 6, 5)), eyeMat);
+      eye.position.set(0.05, 1.24, 0.32);
+      g.add(body, snout, eye);
+    }
+    g.add(shell);
+    g.userData.baseY = 0;
+    g.userData.ph = i * 1.7;
+    this.keepers.push(g);
+    return g;
+  }
+
+  /** a coral and a shell half beside the first stall, so a first trade is in reach */
+  seedMarket(world, plan) {
+    const stall = plan.stalls?.[0];
+    if (!stall || !world.gather) return;
+    const put = (id, kind, dx, dz) => {
+      if (world.gather.some((g) => g.id === id)) return;
+      const x = stall.x + dx, z = stall.z + dz;
+      world.gather.push({ id, kind, x, z, y: world.heightAt(x, z), rot: 0.6, s: 1 });
+    };
+    put('omktcoral', 'coral', 1.15, 0.35);
+    put('omktshell', 'shellhalf', 1.25, -0.45);
   }
 
   placeShark(ang, world) {
@@ -284,6 +359,10 @@ export class Village {
     for (let i = 0; i < this.sway.length; i++) {
       const f = this.sway[i];
       f.rotation.z = Math.sin(this.t * 0.8 + i) * 0.18;
+    }
+    for (let i = 0; i < this.keepers.length; i++) {
+      const k = this.keepers[i];
+      k.position.y = (k.userData.baseY || 0) + Math.sin(this.t * 2.2 + (k.userData.ph || 0)) * 0.035;
     }
     const chim = this.plan.homes[0];
     const baseY = world.heightAt(chim.x, chim.z) + 0.7;

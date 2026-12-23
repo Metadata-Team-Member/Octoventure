@@ -4,7 +4,7 @@ import { ALL_ITEMS } from './items.js';
 export const MARKET_GOODS = [
   { id: 'pearl_lantern', name: 'Pearl lantern', kind: 'decor', cost: { pebble: 2, shellhalf: 1 }, desc: 'A soft pearl on a post, for beside the den.' },
   { id: 'wind_spinner', name: 'Shell wind spinner', kind: 'decor', cost: { shellhalf: 2, kelp: 1 }, desc: 'Shells that turn when the breeze comes in.' },
-  { id: 'coral_sprig', name: 'Coral sprig', kind: 'decor', cost: { coral: 2 }, desc: 'A little branch of the reef, to keep at home.' },
+  { id: 'coral_sprig', name: 'Coral sprig', kind: 'decor', cost: { coral: 1 }, desc: 'A little branch of the reef, to keep at home.' },
   { id: 'mosaic_tile', name: 'Mosaic tile', kind: 'decor', cost: { pebble: 3, py: 1 }, desc: 'A spiral of shell and stone, touched with pollen.' },
   { id: 'cowrie_charm', name: 'Cowrie charm', kind: 'charm', cost: { mussel: 2, shellhalf: 1 }, desc: 'A small cowrie to wear.' },
   { id: 'kelp_ribbon', name: 'Kelp ribbon', kind: 'charm', cost: { kelp: 3 }, desc: 'A ribbon of kelp for the portrait.' },

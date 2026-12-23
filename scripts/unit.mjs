@@ -834,6 +834,12 @@ for (const seed of [1, 42, 2026]) {
   ok(flow.x === 0 && flow.z === 0, 'a resting octopus is not carried');
   flowAt(a, ga.x, ga.z, 0.8, flow);
   ok(Math.hypot(flow.x, flow.z) > 0.2 && Math.hypot(flow.x, flow.z) < 1.2, `a swimming octopus gets a soft current (${Math.hypot(flow.x, flow.z).toFixed(2)})`);
+  a.marketCalm = { x: ga.x, z: ga.z, r: 6 };
+  flowAt(a, ga.x, ga.z, 0.8, flow);
+  ok(flow.x === 0 && flow.z === 0, 'a marked calm pool has no current');
+  delete a.marketCalm;
+  flowAt(a, ga.x, ga.z, 0.8, flow);
+  ok(Math.hypot(flow.x, flow.z) > 0.2 && Math.hypot(flow.x, flow.z) < 1.2, 'leaving the calm pool brings the grotto current back');
   const L = new Levels();
   L.did('grotto');
   ok(L.badges.has('grotto') && L.st.grotto && L.toJSON().st.grotto === true, 'finding the grotto earns the quiet-cave badge and is saved');

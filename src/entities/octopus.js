@@ -189,6 +189,9 @@ export class Octopus {
     this.heading = Math.random() * Math.PI * 2;
     this.health = CONFIG.octopus.maxHealth;
     this.energy = CONFIG.camo.maxEnergy;
+    this.staminaMax = 100;
+    this.stamina = 100;
+    this.boosting = false;
     this.pollenT = 0;
     if (this.pollenMesh) this.pollenMesh.visible = false;
     this._tipOn = false;
@@ -324,7 +327,14 @@ export class Octopus {
       const sprint = input.sprint && mag > 0.1 && canMove;
       const swimMul = water && this.swim > 0.3 ? CONFIG.abilities.swimSpeedMult * (this.perkSwim ?? 1) : 1;
       const groundMul = water ? 1 : (this.perkCrawl ?? 1);
-      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1);
+      if (this.stamina == null) { this.staminaMax = 100; this.stamina = 100; }
+      const waterBoost = !!(sprint && water && this.swim > 0.3 && this.stamina > 0.4);
+      if (waterBoost) this.stamina = Math.max(0, this.stamina - 26 * dt);
+      else this.stamina = Math.min(this.staminaMax || 100, this.stamina + (sprint && water ? 0 : 20) * dt);
+      this.boosting = waterBoost;
+      const boostMul = waterBoost ? 1.38 : 1;
+      const openMul = water && this.swim > 0.55 ? 1.12 : 1;
+      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
       const targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
       this.speed = damp(this.speed, targetSpeed, 12, dt);
@@ -526,6 +536,15 @@ export class Octopus {
   /** height: ground, or free swimming (depth follows the camera pitch) in deep sea water; lifted while climbing / carried */
   updateVertical(dt, input, world) {
     const floor = world.heightAt(this.x, this.z);
+    // `&&` returns false when climbing or tunnelling — that is not a deck, and it is not a height.
+    let deckY = null;
+    if (!this.carried && !this.climb && !this.tunnel) deckY = world.deckAt?.(this.x, this.z) ?? null;
+    if (deckY != null) {
+      this.swim = 0;
+      this.dive = 0;
+      this.y = deckY;
+      return;
+    }
     const depth = world.seaLevel - floor;
     const sea = this.alive && world.isSea(this.x, this.z) && depth > 0.9;
     this.swim = damp(this.swim, sea ? 1 : 0, 6, dt);

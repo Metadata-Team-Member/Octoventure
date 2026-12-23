@@ -23,11 +23,12 @@ import { Flowers } from './systems/flowers.js';
 import { Effects } from './systems/effects.js';
 import { Gatherer } from './systems/gather.js';
 import { Abilities } from './systems/abilities.js';
-import { Inventory, FX, POLLEN, POLLEN_COLOR } from './systems/items.js';
+import { Inventory, FX, POLLEN, POLLEN_COLOR, loreOf } from './systems/items.js';
 import { Satchel } from './ui/satchel.js';
 import { DialogueUI } from './ui/dialogue.js';
 import { Clock } from './ui/clock.js';
 import { MiniMap } from './ui/minimap.js';
+import { PlayHud, objectiveView as buildObjective, quickSlots } from './ui/playhud.js';
 import { Journal, TABS } from './systems/journal.js';
 import { Plankton } from './systems/plankton.js';
 import { Levels } from './systems/levels.js';
@@ -40,7 +41,7 @@ import { Places } from './systems/places.js';
 import { RareFinds } from './systems/rares.js';
 import { TOON } from './world/toon.js';
 import { TIER, PEOPLE, BITE, killTier, nipsFor, killXP, lethal } from './systems/combat.js';
-import { BIOMES } from './world/biomes.js';
+import { BIOMES, BIOME_INFO } from './world/biomes.js';
 import { DevTools } from './systems/devfly.js';
 import { snapshot, applySave, writeSave, clearSave, encodeCode, decodeCode, exploreCell, unpackCell } from './systems/save.js';
 import { OpeningBeat } from './systems/opening.js';
@@ -96,6 +97,7 @@ export class Game {
     this.scene.fog = new THREE.Fog(FOG_COLOR, CONFIG.graphics.fogNear, CONFIG.graphics.fogFar);
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.22, 1100);
     this.hud = new Hud();
+    this.armPlay(false);
     this.input = new Input(canvas);
     this.audio = new GameAudio();
     this._croakHeard = 0;
@@ -136,6 +138,7 @@ export class Game {
     this.satchel = new Satchel(this.hud.el.satchel, this);
     this.tideClock = new Clock(this.hud.el.clock);
     this.minimap = new MiniMap(this.hud.el.minimap, this);
+    this.playHud = new PlayHud(document.getElementById('play-hud'), this);
     this.dialogue = new DialogueUI(this);
     this.stalls = emptyMarket();
     this.marketOpen = false;
@@ -201,13 +204,23 @@ export class Game {
       }
       if (e.code === 'Escape' && !e.repeat && this.state === 'playing') {
         this.input.pressed.delete('Escape');
-        // A real pointer lock is released by Esc itself, and that loss already pauses.
-        // Click-drag mode never had a lock, so Esc has to open and close pause on its own.
+        // Esc toggles pause even when the browser never reports the pointer unlock.
+        if (this.input.isLocked) {
+          this._escAt = performance.now();
+          this.setPaused(!this.paused);
+          this.input.releaseLock();
+          return;
+        }
+        if (this.paused && this._lockPauseAt && performance.now() - this._lockPauseAt < 280) return;
         if (this.paused) this.setPaused(false);
-        else if (!this.input.isLocked) this.setPaused(true);
+        else this.setPaused(true);
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
+      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.photo?.on && !this.paused) {
+        this.useQuick(+e.code.slice(5) - 1);
+        return;
+      }
       if (e.code === 'Tab' && !e.repeat && this.state === 'playing') {
         if (this.marketOpen) this.closeMarket();
         this.openSatchel();
@@ -361,20 +374,26 @@ void main(){
     this.flowers.onPollen = (id, hex, x, y, z) => this.collectPollen(id, hex, x, y, z);
     this.inv.reset();
     this.gather = new Gatherer(this.world, this.scene, this.audio, this.mobile);
+    this.gather.onTouch = (g) => {
+      const name = loreOf(g.kind)?.name || 'item';
+      this.playHud?.pop('+1 ' + name);
+    };
     this.gather.onPick = (g) => {
       this.inv.add(g.kind);
       this.audio.scoopChain(this.runTime);
       if (!this.reduced && this.octopus) this.octopus.pop = Math.min(1, 0.22 + (this.audio.scoopN || 1) * 0.07);
       this.audio.gather(g.x, g.y, g.z);
       this.levels.did('gather');
-      this.journal.seeItem(g.kind);
+      const name = loreOf(g.kind)?.name || 'item';
+      const fresh = this.journal.seeItem(g.kind);
+      if (fresh) this.notice('First Discovery: ' + name, 'find');
     };
     this.abilities = new Abilities(this, this.gather);
     this.critters = new Critters(this.world, this.scene, this.mobile);
     this.world.scent = []; this.lastScent = null;
     this.runTime = 0; this.deadShown = false; this.threat = 0;
     this.progress.reset(); this.seaMoment = null; this.grottoMoment = null; this.panYaw = 0;
-    this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
+    this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, cowries: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
     this.journal.reset();
     this.missions = emptyMissions();
     this.stalls = emptyMarket();
@@ -408,6 +427,7 @@ void main(){
     this.haul?.reset();
     this.toys?.reset(this.world);
     this.nooks?.reset(this.world);
+    if (this.world) this.world.deckAt = (x, z) => this.nooks?.deckAt(x, z) ?? null;
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
@@ -460,7 +480,11 @@ void main(){
     if (!locked && this.photo?.on) return;   // a click on the photo strip drops the lock; that is not a pause
     if (this._photoLeave) { this._photoLeave = false; return; }
     if (this.talking || this.marketOpen || this._rebuilding) return;
-    if (this.state === 'playing' && this.input.everLocked) this.setPaused(true);
+    if (this.state === 'playing' && this.input.everLocked) {
+      if (this._escAt && performance.now() - this._escAt < 280) return;
+      this._lockPauseAt = performance.now();
+      this.setPaused(true);
+    }
   }
   /** N cycles all sound → effects only (music off) → muted. */
   cycleSound() {
@@ -534,7 +558,7 @@ void main(){
   }
 
   begin() {
-    if (this.state !== 'menu') return;
+    if (this.state !== 'menu' || !this.world) return;
     const cont = !!this.pendingSave;
     if (this.pendingSave) { const s = this.pendingSave, o = this.octopus; this.pendingSave = null; o.health = s.octo.health; o.energy = s.octo.energy; for (const k in s.fx.buff) o.buff[k] = s.fx.buff[k]; o.inkCharges = s.fx.ink; o.venomReady = s.fx.venom; o.lethalDose = !!s.fx.lethal; }
     this.input.requestLock();
@@ -617,7 +641,9 @@ void main(){
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     o.reducedMotion = !!this.reduced;
-    o.squeezeHeld = !!inp.squeeze;
+    if (this._camoPulse > 0) { this._camoPulse = Math.max(0, this._camoPulse - dt); control.camo = true; }
+    if (this._squeezePulse > 0) this._squeezePulse = Math.max(0, this._squeezePulse - dt);
+    o.squeezeHeld = !!inp.squeeze || this._squeezePulse > 0;
     o.spongeHeld = this.haul?.id === 'sponge';
     const nook = playing && this.nooks?.near(o);
     o.nookRest = !!nook;
@@ -626,6 +652,14 @@ void main(){
     o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     if (this.state === 'menu') { o.update(dt, control, world); }
     else o.update(dt, control, indoors ? this.places.proxy : world);
+    if (o.boosting) {
+      this._boostT = (this._boostT || 0) + dt;
+      if (!this._boostOn || this._boostT > 0.42) {
+        this._boostOn = true;
+        this._boostT = 0;
+        if (!this.reduced) this.audio?.jet?.();
+      }
+    } else { this._boostOn = false; this._boostT = 0; }
     if (!Number.isFinite(o.x) || !Number.isFinite(o.z) || !Number.isFinite(o.y) || !Number.isFinite(o.speed) || !Number.isFinite(o.heading)) {
       o.speed = 0; o.heading = 0;
       o.x = world.start?.x || 0; o.z = world.start?.z || 0;
@@ -782,6 +816,7 @@ void main(){
     this.updateCamera(dt);
     this.updateAtmosphere(dt);
     this.hud.update(o);
+    this.playHud?.update(dt);
     this.tideClock?.update(this.env, this.clockHidden());
     this.minimap?.tick(dt);
     const coast = this.places?.indoor ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
@@ -807,7 +842,7 @@ void main(){
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
       const climb = !quiet && !npcNear && !stall && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
       hint.hidden = !(npcNear || stall || climb);
-      if (stall) hint.textContent = 'E · Trade';
+      if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
     }
@@ -842,15 +877,30 @@ void main(){
       for (let i = S.babies; i < p.babies; i++) { L.did('baby'); this.quest('baby', {}); }
       S.babies = p.babies; this.journal.seeHow('baby');
       if (firstBaby && this.markFirst('baby')) this.feelPop();
+      this.notice(firstBaby ? 'A baby octopus' : 'Baby octopus found', 'find');
     }
     if (p.shells > S.shells) {
       const firstShell = S.shells === 0;
+      const cowrie = (p.cowries || 0) > (S.cowries || 0);
       for (let i = S.shells; i < p.shells; i++) { L.did('shell'); this.quest('shell', {}); }
       S.shells = p.shells;
+      S.cowries = p.cowries || 0;
       if (firstShell && this.markFirst('shell')) this.feelPop();
+      this.notice(cowrie ? 'A pearl cowrie' : (firstShell ? 'First shell' : 'Shell found'), 'find');
     }
     S.biomeT -= dt;
-    if (S.biomeT <= 0 && !this.places?.indoor) { S.biomeT = 0.5; const b = w.biomeAt(o.x, o.z); L.did('biome', b); this.quest('biome', { id: b }); }
+    if (S.biomeT <= 0 && !this.places?.indoor) {
+      S.biomeT = 0.5;
+      const b = w.biomeAt(o.x, o.z);
+      L.did('biome', b);
+      this.quest('biome', { id: b });
+      if (b && !this._biomesSeen?.has(b)) {
+        if (!this._biomesSeen) this._biomesSeen = new Set();
+        const first = this._biomesSeen.size === 0;
+        this._biomesSeen.add(b);
+        if (!first) this.notice('New area: ' + (BIOME_INFO[b]?.label || b), 'place');
+      }
+    }
     if (!this.places?.indoor && o.waterKind && w.night > 0.7) L.did('night');
     if (!this.places?.indoor && w.raining && !o.waterKind && o.moving) { S.rain += dt; if (S.rain >= 1) { S.rain -= 1; L.did('rain'); } }
     if (this.env.boltEvent && o.alive) L.did('storm');
@@ -1216,8 +1266,13 @@ void main(){
   }
   markLandmark(id) {
     if (!this.guideState) this.guideState = { landmarks: [], photos: 0 };
-    if (!this.guideState.landmarks.includes(id)) this.guideState.landmarks.push(id);
-    this.journal?.seeHow('landmark:' + id);
+    const fresh = !this.guideState.landmarks.includes(id);
+    if (fresh) this.guideState.landmarks.push(id);
+    const n = this.journal?.seeHow('landmark:' + id) || 0;
+    if (fresh && n) {
+      const names = { village: 'Coralhaven', clamhall: 'Clam hall', arch: 'The arch', lamp: 'Lamp tower', redrock: 'Red rock', maze: 'Hedge maze', drain: 'Storm drain' };
+      this.notice('New area: ' + (names[id] || 'somewhere new'), 'place');
+    }
   }
 
   /** a photograph counts as meeting whatever is in front of the lens, a little further off than a walk-up */
@@ -1338,6 +1393,7 @@ void main(){
     for (const it of reward.items || []) if (it?.id) this.inv?.add(it.id, it.n || 1);
     this.applyMissionPerks();
     if ((reward.trophies || []).includes('Six Tides Legend')) { this.shimmer?.burst('level'); this.npcs?.rainbowBurst?.(); }
+    for (const t of reward.trophies || []) this.notice('Trophy: ' + t, 'trophy');
     this.saveSoon?.('mission');
   }
   openTalk(npcId) {
@@ -1425,6 +1481,48 @@ void main(){
   }
   npcMark(id) { return this.missions ? npcMarkOf(this.missions, id) : ''; }
 
+  landmarks() {
+    const w = this.world, pins = [];
+    const v = this.village?.plan;
+    if (v) pins.push({ x: v.x, z: v.z, kind: 'village' });
+    const pearl = (w?.npcCamps || []).find((c) => c.id === 'sea');
+    if (pearl) pins.push({ x: pearl.x, z: pearl.z, kind: 'pearl' });
+    const den = this.abilities?.dens?.[0];
+    if (den) pins.push({ x: den.x, z: den.z, kind: 'home' });
+    else if (w?.shell) pins.push({ x: w.shell.x, z: w.shell.z, kind: 'home' });
+    return pins;
+  }
+  objectiveView() { return buildObjective(this); }
+  gatherPrompt() {
+    const g = this.nearGather();
+    if (!g) return '';
+    const name = loreOf(g.kind)?.name || 'item';
+    return 'Swim over to collect · ' + name;
+  }
+  nearGather() { return this.gather?.nearestLoose?.(this.octopus) || null; }
+  notice(text, kind = 'note') {
+    if (!text || this.state !== 'playing') return;
+    this.playHud?.toast(text, kind);
+  }
+  armPlay(ready) {
+    this._sceneReady = !!ready;
+    const b = this.hud?.el?.play;
+    if (!b) return;
+    b.textContent = ready ? 'Play' : 'Loading…';
+    b.disabled = !ready;
+  }
+  useQuick(i) {
+    if (this.state !== 'playing' || this.paused || this.satchelOpen) return false;
+    const s = quickSlots(this)[i];
+    if (!s) return false;
+    if (s.kind === 'item') return !!this.abilities?.use(s.id);
+    if (s.id === 'ink') { this.tryInk?.(); return true; }
+    if (s.id === 'bite') { this.tryNip?.(); return true; }
+    if (s.id === 'squeeze') { this._squeezePulse = 0.45; return true; }
+    if (s.id === 'camo') { this._camoPulse = 1.1; return true; }
+    return false;
+  }
+
   /** Key P / Esc from either a real keydown (already handled) or pressKey, which only fills input.pressed. */
   photoEdge() {
     const pr = this.input?.pressed;
@@ -1473,12 +1571,14 @@ void main(){
         else if (gp.pause) this.setPaused(false);
       }
       if (this.satchelOpen) this.satchel.tick(dt);
+      this.playHud?.update(0);
       this.tideClock?.update(this.env, this.clockHidden());
     }
     this.render();
     if (this.state === 'menu' && !this._warm && this.frame >= 2 && this.view) {
       this._warm = true;
       this.renderer.compile(this.scene, this.camera);   // pay for shader compile while Play is still on screen
+      this.armPlay(true);
     }
     this.frame++;
     this.raf = requestAnimationFrame(this.tick);

@@ -201,7 +201,7 @@ const market = await page.evaluate(() => {
     marketHidden: panel.hidden,
   };
 });
-ok(market.hint.includes('Trade'), `near a stall the hint says trade (${market.hint})`);
+ok(/Press E to interact/.test(market.hint) && /Reef Market/.test(market.hint), `near a stall the hint names the Reef Market (${market.hint})`);
 ok(market.camo === true && market.marketWhileCamo === false, 'Space camouflages beside a stall and does not open the market');
 ok(market.names.length === 10, `the market lists ${market.names.length} goods`);
 ok(/14,\s*60,\s*70/.test(market.bg) && /242,\s*251,\s*255/.test(market.color), 'the market card is dark teal with light text');

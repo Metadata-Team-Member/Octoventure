@@ -176,6 +176,8 @@ export function grottoOf(world) {
 export function flowAt(world, x, z, swim, out) {
   out.x = 0; out.z = 0;
   if (!(swim > 0.35) || !world.isSea(x, z)) return out;
+  const calm = world.marketCalm;
+  if (calm && (x - calm.x) ** 2 + (z - calm.z) ** 2 <= calm.r * calm.r) return out;
   const depth = world.seaDepth(x, z);
   const k = Math.min(1, depth / 2.4) * Math.min(1, swim);
   const s = 0.7 * k;
