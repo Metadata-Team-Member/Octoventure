@@ -10,6 +10,8 @@ import { toonMat, outlineMat } from '../world/toon.js';
 import { CONFIG, TERRAIN, diff } from '../config.js';
 import { clamp, damp, dampAngle, lerp } from '../util/rng.js';
 import { FX } from '../systems/items.js';
+import { combinedArmour } from '../systems/market.js';
+import { merge, at, tint } from '../world/models.js';
 import { installOctopusFromUrl, octopusTemplate, OCTO_HEX } from '../world/octopusModel.js';
 import octopusUrl from '../assets/models/octopus.glb?url';
 
@@ -221,6 +223,9 @@ export class Octopus {
     this.tunnel = null; this.climb = null; this.pushT = 0; this.carried = null; this.swim = 0; this.dive = 0; this.invuln = 0;
     this.shake = 0; this.thump = 0; this.group.visible = true; this.pendingBabyGlow = 0;
     this.armor = 0;                // hidden: fraction of damage absorbed (set by the game from collected shells)
+    this.shopArmor = 0;            // equipped Coralhaven armour, added inside the same 0.92 cap
+    this.armourSwim = 1;           // heavy armour trims swim speed; 1 means no change
+    this.setShopBands(0);
     // satchel effects (t236u): seconds left of each buff, plus smoothed 0..1 blends for the visuals
     this.buff = { shield: 0, jar: 0, kelp: 0, mimic: 0, feast: 0, tonic: 0 };
     this.shieldClosed = 0; this.jarF = 0; this.kelpF = 0; this.mimicF = 0; this.feastF = 0; this.restF = 0; this.restT = 0; this.restEvent = false;
@@ -254,10 +259,40 @@ export class Octopus {
     if (this.tunnel && !opts.ignoreCamo) return;
     if (this.dialogueSafe) return;
     this.shake = Math.min(1, this.shake + amount / 28);
-    const armor = Math.min(0.92, (this.armor || 0) * (1 + (this.polish || 0)) + (this.perkShell || 0));
+    const armor = combinedArmour(this.armor, this.polish, this.perkShell, this.shopArmor);
     this.health = Math.max(0, this.health - amount * CONFIG.predators.damageMult * diff().damage * (1 - armor));
     this.lastDamage = cause;
     this.hurtFlash = 1;
+  }
+
+  /** one shell-plate mesh on the body. 0 clears it. Rebuilt only when the tier changes. */
+  setShopBands(n) {
+    const want = Math.max(0, Math.min(3, n | 0));
+    if (this._bandN === want) return;
+    this._bandN = want;
+    if (this.bandMesh) {
+      this.meshRoot?.remove(this.bandMesh);
+      this.bandMesh.geometry?.dispose();
+      this.bandMesh = null;
+    }
+    if (!want || !this.meshRoot) return;
+    const parts = [];
+    for (let i = 0; i < want; i++) {
+      const y = 0.22 + i * 0.16;
+      const rad = 0.46 - i * 0.05;
+      const tube = 0.04 + i * 0.012;
+      parts.push(at(tint(new THREE.TorusGeometry(rad, tube, 5, 12), i === want - 1 ? 0xf6fbff : 0xf3dcc9), 0, y, 0, Math.PI / 2, 0, 0));
+    }
+    if (!this.bandMat) {
+      this.bandMat = toonMat({ vertexColors: true });
+      this.bandMat.userData.own = true;
+    }
+    this.bandMesh = new THREE.Mesh(merge(parts), this.bandMat);
+    for (const p of parts) p.dispose();
+    this.bandMesh.castShadow = false;
+    this.bandMesh.receiveShadow = false;
+    this.bandMesh.frustumCulled = false;
+    this.meshRoot.add(this.bandMesh);
   }
 
   /**
@@ -334,7 +369,8 @@ export class Octopus {
       this.boosting = waterBoost;
       const boostMul = waterBoost ? 1.38 : 1;
       const openMul = water && this.swim > 0.55 ? 1.12 : 1;
-      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
+      const armourMul = water && this.swim > 0.3 && this.armourSwim != null ? this.armourSwim : 1;
+      const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul * armourMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
       const targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
       this.speed = damp(this.speed, targetSpeed, 12, dt);
@@ -496,7 +532,7 @@ export class Octopus {
       c.t += dt;
       this.x = by.x + Math.sin(by.heading) * 0.7 * (by.scale || 1); this.z = by.z + Math.cos(by.heading) * 0.7 * (by.scale || 1);
       this.carryY = by.y + 2.5 * (by.scale || 1);
-      this.health = Math.max(0, this.health - (A.carryDamage / A.carryTime) * diff().damage * (1 - this.armor) * dt);
+      this.health = Math.max(0, this.health - (A.carryDamage / A.carryTime) * diff().damage * (1 - combinedArmour(this.armor, 0, 0, this.shopArmor)) * dt);
       this.lastDamage = 'human';
       this.hurtFlash = Math.max(this.hurtFlash, 0.4);
       this.camoWanted = !!input.camo && this.energy > 0.5;

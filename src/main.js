@@ -39,8 +39,13 @@ import { installJettyFromUrl } from './world/jettyModel.js';
 import jettyUrl from './assets/models/jetty.glb?url';
 import { installWindmillBoabFromUrl } from './world/windmillBoabModel.js';
 import windmillBoabUrl from './assets/models/windmill_boab.glb?url';
-import { installCoralhavenFromUrl } from './world/coralhavenModel.js';
+import { installCoralhavenFromUrl, installCoralhavenSlotsFromUrls } from './world/coralhavenModel.js';
 import coralhavenKitUrl from './assets/models/coralhaven_kit.glb?url';
+import { installPearlFromUrl } from './world/pearlModel.js';
+import pearlUrl from './assets/models/pearl.glb?url';
+
+const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
+const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -71,6 +76,12 @@ async function boot() {
   try { await installJettyFromUrl(jettyUrl); } catch { /* jetty keeps procedural fallback */ }
   try { await installWindmillBoabFromUrl(windmillBoabUrl); } catch { /* windmill boab skipped if glb missing */ }
   try { await installCoralhavenFromUrl(coralhavenKitUrl); } catch { /* Coralhaven keeps procedural fallback */ }
+  try { await installPearlFromUrl(pearlUrl); } catch { /* pearls keep a plain sphere */ }
+  try {
+    const npcs = Object.values(npcSlot)[0];
+    const chest = Object.values(chestSlot)[0];
+    if (npcs || chest) await installCoralhavenSlotsFromUrls({ npcs, chest });
+  } catch { /* vendor, armourer and chest keep procedural stand-ins */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

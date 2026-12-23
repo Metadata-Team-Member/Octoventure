@@ -92,9 +92,36 @@
     <div class="mkt-card" role="dialog" aria-label="Reef market">
       <div class="mkt-top">
         <strong>Reef market</strong>
+        <div class="mkt-tabs">
+          <button type="button" data-act="tab" data-tab="trade" aria-pressed="true">Trade</button>
+          <button type="button" data-act="tab" data-tab="sell" aria-pressed="false">Sell</button>
+        </div>
         <button type="button" data-act="close">Close</button>
       </div>
       <div id="mkt-list"></div>
+    </div>
+  </div>
+  <div id="chest" hidden>
+    <div class="mkt-card" role="dialog" aria-label="Storage chest">
+      <div class="mkt-top">
+        <strong>Storage chest</strong>
+        <span id="chest-note"></span>
+        <button type="button" data-act="close">Close</button>
+      </div>
+      <div class="chest-cols">
+        <section><h3>Satchel</h3><div id="chest-bag"></div></section>
+        <section><h3>Chest</h3><div id="chest-box"></div></section>
+      </div>
+    </div>
+  </div>
+  <div id="armour" hidden>
+    <div class="mkt-card" role="dialog" aria-label="Armourer">
+      <div class="mkt-top">
+        <strong>Armourer</strong>
+        <span id="armour-off" class="arm-off"></span>
+        <button type="button" data-act="close">Close</button>
+      </div>
+      <div id="armour-list"></div>
     </div>
   </div>
   <div id="photo" hidden>
