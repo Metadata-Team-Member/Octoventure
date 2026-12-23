@@ -933,6 +933,17 @@ function bandedPlaces(ctx) {
     const px = o.x, pz = o.z + 18;
     if (w._ringStats(px, pz, 5).spread < 0.35 && w._farFromWater(px, pz, 12)) { const q = w._addWater('sludge', px, pz, 5, { depth: 0.25 }); q.alt = 0; }
   }
+  // ---- the Outback Windmill Boab: giant sculpted WA boab with spinning notched eucalyptus leaf blades
+  const boab = flatSpot(-10, -555, 130, 11, 0.06) || flatSpot(-30, -550, 200, 9, 0.09);
+  if (boab) {
+    const hs = [[-6, -6], [6, -6], [-6, 6], [6, 6], [0, 0]].map(([dx, dz]) => w.heightAt(boab.x + dx, boab.z + dz));
+    const y = hs.reduce((a, b) => a + b, 0) / hs.length;
+    w.addHousePad({ x: boab.x, z: boab.z, w: 16, d: 16 }, y);
+    const rot = 0.2 + rnd.range(-0.35, 0.35);
+    w._addCircle(boab.x, boab.z, 3.3, { kind: 'tree' });
+    w.windmillBoab = { x: boab.x, z: boab.z, y, rot };
+    w.landmarks.push({ kind: 'windmillboab', x: boab.x, z: boab.z, y });
+  }
   // ---- a small old stone ruin out in the fields (a landmark, not a castle)
   for (let i = 0; i < 400; i++) {
     const x = -360 + rnd.range(-120, 120), z = 50 + rnd.range(-60, 60);

@@ -37,6 +37,8 @@ import { installFireflyFromUrl } from './world/fireflyModel.js';
 import fireflyUrl from './assets/models/firefly.glb?url';
 import { installJettyFromUrl } from './world/jettyModel.js';
 import jettyUrl from './assets/models/jetty.glb?url';
+import { installWindmillBoabFromUrl } from './world/windmillBoabModel.js';
+import windmillBoabUrl from './assets/models/windmill_boab.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -65,6 +67,7 @@ async function boot() {
   try { await installSeaStarFromUrl(seaStarUrl); } catch { /* sea stars keep the procedural model */ }
   try { await installFireflyFromUrl(fireflyUrl); } catch { /* fireflies keep the procedural model */ }
   try { await installJettyFromUrl(jettyUrl); } catch { /* jetty keeps procedural fallback */ }
+  try { await installWindmillBoabFromUrl(windmillBoabUrl); } catch { /* windmill boab skipped if glb missing */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

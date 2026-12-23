@@ -20,6 +20,7 @@ import { buildGeoLib } from './geoLib.js';
 import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
 import { EDGE } from './bands.js';
+import { createWindmillBoabMesh } from './windmillBoabModel.js';
 
 export const FOG_COLOR = 0xcfe6f2;
 export const CHUNK = 100;
@@ -933,6 +934,17 @@ export class WorldView {
       const mesh = instancedSeat(this.world, this._propGeo(kind), this.landMat, list, 'prop', kind, (o, c) => c.setScalar(o.tint ?? 1));
       mesh.castShadow = this.shadows; g.add(mesh);
     }
+    const wb = this.world.windmillBoab;
+    if (wb) {
+      const built = createWindmillBoabMesh(this.vcMat, this.shadows);
+      if (built) {
+        built.group.position.set(wb.x, wb.y, wb.z);
+        built.group.rotation.y = wb.rot;
+        g.add(built.group);
+        this.boabGroup = built.group;
+        this.boabRotor = built.rotor;
+      }
+    }
     this.landmarkGroup = g;
     this.root.add(g);
   }
@@ -1332,6 +1344,10 @@ export class WorldView {
       this._updateFish(dt, playerPos.x, playerPos.z);
     }
     // landmarks sit in the haze: tint them with the fog colour and dim them at night
+    if (this.boabRotor) {
+      // Gentle desert breeze spin with subtle wind-gust speed modulation
+      this.boabRotor.rotation.z -= dt * (0.58 + 0.14 * Math.sin(t * 0.45));
+    }
     if (this.scene.fog) {
       this.landMat.emissive.copy(this.scene.fog.color).multiplyScalar(0.55);
       const lum = 0.2 + 0.5 * clamp((this.scene.fog.color.r + this.scene.fog.color.g + this.scene.fog.color.b) / 2.2, 0, 1);
