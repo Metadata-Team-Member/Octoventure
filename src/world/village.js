@@ -5,6 +5,7 @@ import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
 import { SHORE_Z } from './bands.js';
+import { coralhavenPiece } from './coralhavenModel.js';
 
 function mesh(geo, mat) {
   const m = new THREE.Mesh(geo, mat);
@@ -57,7 +58,8 @@ export class Village {
     this.beamMat = null;
     this.outline = outlineMat(0x1a2430, 0.9);
     this.shellMat = toonMat({ vertexColors: true });
-    this.mats.push(this.outline, this.shellMat);
+    this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.mats.push(this.outline, this.shellMat, this.glowMat);
   }
 
   keepGeo(g) { this.geos.push(g); return g; }
@@ -132,62 +134,99 @@ export class Village {
 
     const lanterns = new THREE.Group();
     lanterns.name = 'lanterns';
-    const postMat = this.keepMat(toonMat({ color: 0xc4b09a }));
-    const postGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 6)));
-    const pearlMat = this.keepMat(toonMat({ color: 0xfff6ea, emissive: 0xffe2a8, emissiveIntensity: 0.35 }));
-    this.lanternMats.push(pearlMat);
-    const pearlGeo = this.keepGeo(puff(0.22, 1));
     const nL = plan.lanterns.length;
-    const posts = new THREE.InstancedMesh(postGeo, postMat, Math.max(1, nL));
-    const pearls = new THREE.InstancedMesh(pearlGeo, pearlMat, Math.max(1, nL));
-    posts.castShadow = false; pearls.castShadow = false;
-    posts.receiveShadow = true; pearls.receiveShadow = false;
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < nL; i++) {
-      const L = plan.lanterns[i];
-      const y = yAt(L.x, L.z);
-      dummy.position.set(L.x, y + 0.55, L.z);
-      dummy.rotation.set(0, L.rot || 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      posts.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(L.x, y + 1.22, L.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pearls.setMatrixAt(i, dummy.matrix);
+    const kitLantern = coralhavenPiece('ShellLantern');
+    if (kitLantern?.base) {
+      const baseM = new THREE.InstancedMesh(kitLantern.base, this.shellMat, Math.max(1, nL));
+      baseM.castShadow = false; baseM.receiveShadow = true;
+      const glowM = kitLantern.glow ? new THREE.InstancedMesh(kitLantern.glow, this.glowMat, Math.max(1, nL)) : null;
+      if (glowM) { glowM.castShadow = false; glowM.receiveShadow = false; }
+      for (let i = 0; i < nL; i++) {
+        const L = plan.lanterns[i];
+        const y = yAt(L.x, L.z) + 0.12;
+        dummy.position.set(L.x, y, L.z);
+        dummy.rotation.set(0, L.rot || 0, 0);
+        dummy.scale.setScalar(1.05);
+        dummy.updateMatrix();
+        baseM.setMatrixAt(i, dummy.matrix);
+        if (glowM) glowM.setMatrixAt(i, dummy.matrix);
+      }
+      baseM.count = nL; baseM.instanceMatrix.needsUpdate = true; baseM.computeBoundingSphere();
+      lanterns.add(baseM);
+      if (glowM) { glowM.count = nL; glowM.instanceMatrix.needsUpdate = true; glowM.computeBoundingSphere(); lanterns.add(glowM); }
+    } else {
+      const postMat = this.keepMat(toonMat({ color: 0xc4b09a }));
+      const postGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 6)));
+      const pearlMat = this.keepMat(toonMat({ color: 0xfff6ea, emissive: 0xffe2a8, emissiveIntensity: 0.35 }));
+      this.lanternMats.push(pearlMat);
+      const pearlGeo = this.keepGeo(puff(0.22, 1));
+      const posts = new THREE.InstancedMesh(postGeo, postMat, Math.max(1, nL));
+      const pearls = new THREE.InstancedMesh(pearlGeo, pearlMat, Math.max(1, nL));
+      posts.castShadow = false; pearls.castShadow = false;
+      posts.receiveShadow = true; pearls.receiveShadow = false;
+      for (let i = 0; i < nL; i++) {
+        const L = plan.lanterns[i];
+        const y = yAt(L.x, L.z);
+        dummy.position.set(L.x, y + 0.55, L.z);
+        dummy.rotation.set(0, L.rot || 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        posts.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(L.x, y + 1.22, L.z);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        pearls.setMatrixAt(i, dummy.matrix);
+      }
+      posts.count = nL; pearls.count = nL;
+      posts.instanceMatrix.needsUpdate = true;
+      pearls.instanceMatrix.needsUpdate = true;
+      posts.computeBoundingSphere();
+      pearls.computeBoundingSphere();
+      lanterns.add(posts, pearls);
     }
-    posts.count = nL; pearls.count = nL;
-    posts.instanceMatrix.needsUpdate = true;
-    pearls.instanceMatrix.needsUpdate = true;
-    posts.computeBoundingSphere();
-    pearls.computeBoundingSphere();
-    lanterns.add(posts, pearls);
     add(lanterns, 'lanterns');
 
     const plaza = new THREE.Group();
     plaza.name = 'plaza';
     const floorY = yAt(plan.x, plan.z);
-    const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 28)), this.keepMat(toonMat({ color: 0x146e72, emissive: 0x3dffe4, emissiveIntensity: 0.55 })));
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(plan.x, floorY + 0.04, plan.z);
-    plaza.add(disc);
-    const ring = mesh(this.keepGeo(new THREE.RingGeometry(plan.plaza.r * 0.62, plan.plaza.r * 0.78, 24)), this.keepMat(toonMat({ color: 0xb8fff4, emissive: 0x9fffee, emissiveIntensity: 0.7 })));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(plan.x, floorY + 0.06, plan.z);
-    plaza.add(ring);
-    const pebble = this.keepGeo(puff(0.16, 0));
-    const sand = this.keepMat(toonMat({ color: 0xf0e2cc }));
-    const rose = this.keepMat(toonMat({ color: 0xe7b2a2 }));
-    for (let i = 0; i < 10; i++) {
-      const t = i / 10;
-      const a = t * Math.PI * 6.2;
-      const rad = 1.1 + t * 3.4;
-      const bit = mesh(i % 2 ? shellA : pebble, i % 2 ? this.shellMat : (i % 4 ? sand : rose));
-      const sc = i % 2 ? 0.42 : 1;
-      bit.scale.setScalar(sc);
-      bit.position.set(plan.x + Math.cos(a) * rad, floorY + 0.08, plan.z + Math.sin(a) * rad);
-      bit.rotation.y = a;
-      plaza.add(bit);
+    const kitPlaza = coralhavenPiece('PlazaMedallion');
+    if (kitPlaza?.base) {
+      const scXZ = plan.plaza.r / 5.03;
+      const baseM = mesh(kitPlaza.base, this.shellMat);
+      baseM.position.set(plan.x, floorY - 0.04, plan.z);
+      baseM.scale.set(scXZ, 0.55, scXZ);
+      plaza.add(baseM);
+      if (kitPlaza.glow) {
+        const glowM = new THREE.Mesh(kitPlaza.glow, this.glowMat);
+        glowM.castShadow = false; glowM.receiveShadow = false;
+        glowM.position.set(plan.x, floorY - 0.04, plan.z);
+        glowM.scale.set(scXZ, 0.55, scXZ);
+        plaza.add(glowM);
+      }
+    } else {
+      const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 28)), this.keepMat(toonMat({ color: 0x146e72, emissive: 0x3dffe4, emissiveIntensity: 0.55 })));
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(plan.x, floorY + 0.04, plan.z);
+      plaza.add(disc);
+      const ring = mesh(this.keepGeo(new THREE.RingGeometry(plan.plaza.r * 0.62, plan.plaza.r * 0.78, 24)), this.keepMat(toonMat({ color: 0xb8fff4, emissive: 0x9fffee, emissiveIntensity: 0.7 })));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(plan.x, floorY + 0.06, plan.z);
+      plaza.add(ring);
+      const pebble = this.keepGeo(puff(0.16, 0));
+      const sand = this.keepMat(toonMat({ color: 0xf0e2cc }));
+      const rose = this.keepMat(toonMat({ color: 0xe7b2a2 }));
+      for (let i = 0; i < 10; i++) {
+        const t = i / 10;
+        const a = t * Math.PI * 6.2;
+        const rad = 1.1 + t * 3.4;
+        const bit = mesh(i % 2 ? shellA : pebble, i % 2 ? this.shellMat : (i % 4 ? sand : rose));
+        const sc = i % 2 ? 0.42 : 1;
+        bit.scale.setScalar(sc);
+        bit.position.set(plan.x + Math.cos(a) * rad, floorY + 0.08, plan.z + Math.sin(a) * rad);
+        bit.rotation.y = a;
+        plaza.add(bit);
+      }
     }
     add(plaza, 'plaza');
 
@@ -226,18 +265,47 @@ export class Village {
       }
       return lift;
     };
-    for (const s of plan.stalls) {
+    const kitAlcove = coralhavenPiece('ShellAlcove');
+    const nSt = plan.stalls.length;
+    const stallAlcBase = kitAlcove?.base ? new THREE.InstancedMesh(kitAlcove.base, this.shellMat, Math.max(1, nSt)) : null;
+    const stallAlcGlow = kitAlcove?.glow ? new THREE.InstancedMesh(kitAlcove.glow, this.glowMat, Math.max(1, nSt)) : null;
+    if (stallAlcBase) { stallAlcBase.castShadow = false; stallAlcBase.receiveShadow = true; }
+    if (stallAlcGlow) { stallAlcGlow.castShadow = false; stallAlcGlow.receiveShadow = false; }
+    for (let idx = 0; idx < nSt; idx++) {
+      const s = plan.stalls[idx];
       const g = new THREE.Group();
       g.userData.stall = s.i;
       const counter = mesh(box, wood);
       counter.position.y = 0.4;
-      const awn = mesh(shellA, this.shellMat);
-      awn.scale.set(1.6, 0.7, 1.2);
-      awn.position.y = 1.15;
-      g.add(counter, awn, this.shopkeeper(s.i, shellA));
-      g.position.set(s.x, yAt(s.x, s.z) + liftAt(s.x, s.z), s.z);
+      g.add(counter, this.shopkeeper(s.i, shellA));
+      const sy = yAt(s.x, s.z) + liftAt(s.x, s.z);
+      if (stallAlcBase) {
+        // Place the bailer-shell alcove just behind the counter, opening out toward the plaza
+        const bx = s.x - Math.sin(s.rot) * 0.65;
+        const bz = s.z - Math.cos(s.rot) * 0.65;
+        dummy.position.set(bx, sy - 0.04, bz);
+        dummy.rotation.set(0, s.rot, 0);
+        dummy.scale.setScalar(0.5);
+        dummy.updateMatrix();
+        stallAlcBase.setMatrixAt(idx, dummy.matrix);
+        if (stallAlcGlow) stallAlcGlow.setMatrixAt(idx, dummy.matrix);
+      } else {
+        const awn = mesh(shellA, this.shellMat);
+        awn.scale.set(1.6, 0.7, 1.2);
+        awn.position.y = 1.15;
+        g.add(awn);
+      }
+      g.position.set(s.x, sy, s.z);
       g.rotation.y = s.rot;
       stalls.add(g);
+    }
+    if (stallAlcBase) {
+      stallAlcBase.count = nSt; stallAlcBase.instanceMatrix.needsUpdate = true; stallAlcBase.computeBoundingSphere();
+      stalls.add(stallAlcBase);
+    }
+    if (stallAlcGlow) {
+      stallAlcGlow.count = nSt; stallAlcGlow.instanceMatrix.needsUpdate = true; stallAlcGlow.computeBoundingSphere();
+      stalls.add(stallAlcGlow);
     }
     add(stalls, 'stalls');
 
@@ -382,7 +450,7 @@ export class Village {
       const m = this.lanternMats[i];
       m.emissiveIntensity = 0.2 + night * 0.7 + Math.sin(this.t * 1.6 + i) * 0.08;
     }
-    if (this.beamMat) this.beamMat.opacity = 0.22 + 0.1 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
+    if (this.beamMat) this.beamMat.opacity = 0.12 + 0.06 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
     for (let i = 0; i < this.sway.length; i++) {
       const f = this.sway[i];
       f.rotation.z = Math.sin(this.t * 0.8 + i) * 0.18;
@@ -429,27 +497,44 @@ export class Village {
     return Math.hypot(x - b.x, z - b.z) <= r ? b : null;
   }
 
-  /** Procedural stand-in. A later modular kit can replace the mesh this returns. */
+  /** Coralhaven arch using Blender CoralArch kit piece (procedural fallback if GLB unavailable). */
   meshArch(spec) {
     const g = new THREE.Group();
     const span = spec.span || 2.4;
     const tall = spec.tall || 1;
-    const coral = this.keepMat(toonMat({ color: 0xe07a78 }));
-    const coral2 = this.keepMat(toonMat({ color: 0xf2b37a }));
-    const puffG = this.keepGeo(puff(0.45, 1));
-    const left = mesh(puffG, coral);
-    const right = mesh(puffG, coral2);
-    left.position.set(-span, 0.9 * tall, 0);
-    right.position.set(span, 0.9 * tall, 0);
-    left.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
-    right.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
-    const arc = mesh(this.keepGeo(new THREE.TorusGeometry(span, 0.28 * tall, 6, 16, Math.PI)), coral);
-    arc.position.y = 0.05;
-    g.add(left, right, arc);
-    outline(g, this.outline);
+    const kitArch = coralhavenPiece('CoralArch');
+    if (kitArch?.base) {
+      // Native CoralArch leg centres sit at +/-5.35 m; scale so legs align with foot colliders at +/-span.
+      const sx = span / 5.35;
+      const sy = sx * Math.min(1.12, Math.max(0.95, tall * 0.92));
+      const baseM = mesh(kitArch.base, this.shellMat);
+      baseM.scale.set(sx, sy, sx);
+      baseM.position.y = -0.08;
+      g.add(baseM);
+      if (kitArch.glow) {
+        const glowM = new THREE.Mesh(kitArch.glow, this.glowMat);
+        glowM.castShadow = false; glowM.receiveShadow = false;
+        glowM.scale.set(sx, sy, sx);
+        glowM.position.y = -0.08;
+        g.add(glowM);
+      }
+    } else {
+      const coral = this.keepMat(toonMat({ color: 0xe07a78 }));
+      const coral2 = this.keepMat(toonMat({ color: 0xf2b37a }));
+      const puffG = this.keepGeo(puff(0.45, 1));
+      const left = mesh(puffG, coral);
+      const right = mesh(puffG, coral2);
+      left.position.set(-span, 0.9 * tall, 0);
+      right.position.set(span, 0.9 * tall, 0);
+      left.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
+      right.scale.set(0.8 * tall, 2.5 * tall, 0.8 * tall);
+      const arc = mesh(this.keepGeo(new THREE.TorusGeometry(span, 0.28 * tall, 6, 16, Math.PI)), coral);
+      arc.position.y = 0.05;
+      g.add(left, right, arc);
+      outline(g, this.outline);
+    }
     g.position.set(spec.x, 0, spec.z);
     g.rotation.y = spec.rot || 0;
-    g.position.y = 0;
     return g;
   }
 
@@ -466,24 +551,45 @@ export class Village {
 
     const pillars = new THREE.Group();
     pillars.name = 'pillars';
-    const pN = Math.max(1, plan.pillars?.length || 0);
-    const pGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.34, 0.48, 3.4, 7)));
-    const pMat = this.keepMat(toonMat({ color: 0xe7d7c4, emissive: 0x1a4c52, emissiveIntensity: 0.08 }));
-    const pMesh = new THREE.InstancedMesh(pGeo, pMat, pN);
-    pMesh.castShadow = false;
-    pMesh.receiveShadow = true;
-    for (let i = 0; i < (plan.pillars?.length || 0); i++) {
-      const p = plan.pillars[i];
-      dummy.position.set(p.x, yOf(p.x, p.z) + 1.7, p.z);
-      dummy.rotation.set(0, p.rot || 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pMesh.setMatrixAt(i, dummy.matrix);
+    const pCount = plan.pillars?.length || 0;
+    const pN = Math.max(1, pCount);
+    const kitPillar = coralhavenPiece('ReefPillar');
+    if (kitPillar?.base) {
+      const pBase = new THREE.InstancedMesh(kitPillar.base, this.shellMat, pN);
+      pBase.castShadow = false; pBase.receiveShadow = true;
+      const pGlow = kitPillar.glow ? new THREE.InstancedMesh(kitPillar.glow, this.glowMat, pN) : null;
+      if (pGlow) { pGlow.castShadow = false; pGlow.receiveShadow = false; }
+      for (let i = 0; i < pCount; i++) {
+        const p = plan.pillars[i];
+        dummy.position.set(p.x, yOf(p.x, p.z) - 0.10, p.z);
+        dummy.rotation.set(0, p.rot || 0, 0);
+        dummy.scale.setScalar(0.68);
+        dummy.updateMatrix();
+        pBase.setMatrixAt(i, dummy.matrix);
+        if (pGlow) pGlow.setMatrixAt(i, dummy.matrix);
+      }
+      pBase.count = pCount; pBase.instanceMatrix.needsUpdate = true; pBase.computeBoundingSphere();
+      pillars.add(pBase);
+      if (pGlow) { pGlow.count = pCount; pGlow.instanceMatrix.needsUpdate = true; pGlow.computeBoundingSphere(); pillars.add(pGlow); }
+    } else {
+      const pGeo = this.keepGeo(smooth(new THREE.CylinderGeometry(0.34, 0.48, 3.4, 7)));
+      const pMat = this.keepMat(toonMat({ color: 0xe7d7c4, emissive: 0x1a4c52, emissiveIntensity: 0.08 }));
+      const pMesh = new THREE.InstancedMesh(pGeo, pMat, pN);
+      pMesh.castShadow = false;
+      pMesh.receiveShadow = true;
+      for (let i = 0; i < pCount; i++) {
+        const p = plan.pillars[i];
+        dummy.position.set(p.x, yOf(p.x, p.z) + 1.7, p.z);
+        dummy.rotation.set(0, p.rot || 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        pMesh.setMatrixAt(i, dummy.matrix);
+      }
+      pMesh.count = pCount;
+      pMesh.instanceMatrix.needsUpdate = true;
+      pMesh.computeBoundingSphere();
+      pillars.add(pMesh);
     }
-    pMesh.count = plan.pillars?.length || 0;
-    pMesh.instanceMatrix.needsUpdate = true;
-    pMesh.computeBoundingSphere();
-    pillars.add(pMesh);
     add(pillars, 'pillars');
 
     const shelves = new THREE.Group();
@@ -534,6 +640,25 @@ export class Village {
       posts.instanceMatrix.needsUpdate = true;
       posts.computeBoundingSphere();
       plot.add(posts);
+      const kitAlc = coralhavenPiece('ShellAlcove');
+      if (kitAlc?.base) {
+        // Frame the east shoulder of the Home Plot while keeping the marked ring clear for placing a Den
+        const ax = P.x + 4.3, az = P.z;
+        const ay = Math.min(yOf(ax - 1.4, az), yOf(ax + 1.4, az), yOf(ax, az)) - 0.14;
+        const alcBase = mesh(kitAlc.base, this.shellMat);
+        alcBase.position.set(ax, ay, az);
+        alcBase.rotation.y = -Math.PI / 2;
+        alcBase.scale.setScalar(0.78);
+        plot.add(alcBase);
+        if (kitAlc.glow) {
+          const alcGlow = new THREE.Mesh(kitAlc.glow, this.glowMat);
+          alcGlow.castShadow = false; alcGlow.receiveShadow = false;
+          alcGlow.position.set(ax, ay, az);
+          alcGlow.rotation.y = -Math.PI / 2;
+          alcGlow.scale.setScalar(0.78);
+          plot.add(alcGlow);
+        }
+      }
     }
     add(plot, 'plot');
 
@@ -541,36 +666,54 @@ export class Village {
     bench.name = 'bench';
     if (plan.bench) {
       const B = plan.bench;
-      const y = yOf(B.x, B.z);
-      const wood = this.keepMat(toonMat({ color: 0xc9845a }));
-      const top = mesh(this.keepGeo(new THREE.BoxGeometry(1.5, 0.12, 0.7)), wood);
-      top.position.set(B.x, y + 0.72, B.z);
-      const legGeo = this.keepGeo(new THREE.BoxGeometry(0.12, 0.6, 0.12));
-      for (const s of [[-0.6, -0.24], [-0.6, 0.24], [0.6, -0.24], [0.6, 0.24]]) {
-        const leg = mesh(legGeo, wood);
-        leg.position.set(B.x + s[0], y + 0.32, B.z + s[1]);
-        bench.add(leg);
+      const kitBench = coralhavenPiece('CraftBench');
+      if (kitBench?.base) {
+        const y = Math.min(yOf(B.x, B.z - 0.5), yOf(B.x, B.z + 0.5), yOf(B.x, B.z)) - 0.05;
+        const bBase = mesh(kitBench.base, this.shellMat);
+        bBase.position.set(B.x, y, B.z);
+        bBase.rotation.y = 0; // face +Z toward the Home Plot
+        bBase.scale.setScalar(0.78);
+        bench.add(bBase);
+        if (kitBench.glow) {
+          const bGlow = new THREE.Mesh(kitBench.glow, this.glowMat);
+          bGlow.castShadow = false; bGlow.receiveShadow = false;
+          bGlow.position.set(B.x, y, B.z);
+          bGlow.rotation.y = 0;
+          bGlow.scale.setScalar(0.78);
+          bench.add(bGlow);
+        }
+      } else {
+        const y = yOf(B.x, B.z);
+        const wood = this.keepMat(toonMat({ color: 0xc9845a }));
+        const top = mesh(this.keepGeo(new THREE.BoxGeometry(1.5, 0.12, 0.7)), wood);
+        top.position.set(B.x, y + 0.72, B.z);
+        const legGeo = this.keepGeo(new THREE.BoxGeometry(0.12, 0.6, 0.12));
+        for (const s of [[-0.6, -0.24], [-0.6, 0.24], [0.6, -0.24], [0.6, 0.24]]) {
+          const leg = mesh(legGeo, wood);
+          leg.position.set(B.x + s[0], y + 0.32, B.z + s[1]);
+          bench.add(leg);
+        }
+        const mark = mesh(this.keepGeo(new THREE.BoxGeometry(0.34, 0.08, 0.34)), this.keepMat(toonMat({ color: 0x1a6d78, emissive: 0x3dffe4, emissiveIntensity: 0.4 })));
+        mark.position.set(B.x, y + 0.8, B.z);
+        bench.add(top, mark);
       }
-      const mark = mesh(this.keepGeo(new THREE.BoxGeometry(0.34, 0.08, 0.34)), this.keepMat(toonMat({ color: 0x1a6d78, emissive: 0x3dffe4, emissiveIntensity: 0.4 })));
-      mark.position.set(B.x, y + 0.8, B.z);
-      bench.add(top, mark);
     }
     add(bench, 'bench');
 
     const beams = new THREE.Group();
     beams.name = 'beams';
-    const beamGeo = this.keepGeo(new THREE.ConeGeometry(1, 1, 7, 1, true));
+    const beamGeo = this.keepGeo(new THREE.CylinderGeometry(0.42, 1.15, 1, 10, 1, true));
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xd8fff8, transparent: true, opacity: 0.28, depthWrite: false,
+      color: 0xbefaf2, transparent: true, opacity: 0.14, depthWrite: false,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     beamMat.forceSinglePass = true;
     this.keepMat(beamMat);
     this.beamMat = beamMat;
     const spots = [
-      { x: plan.x, z: plan.z, r: 2.4, h: 16 },
-      { x: plan.x - 4, z: plan.z + 3, r: 1.3, h: 12 },
-      { x: plan.plot?.x ?? plan.x + 12, z: plan.plot?.z ?? plan.z, r: 1.5, h: 13 },
+      { x: plan.x, z: plan.z, r: 2.5, h: 12 },
+      { x: plan.x - 4.5, z: plan.z + 3.5, r: 1.35, h: 12 },
+      { x: plan.plot?.x ?? plan.x + 12, z: plan.plot?.z ?? plan.z, r: 1.65, h: 10 },
     ];
     const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, spots.length);
     beamMesh.castShadow = false;
@@ -579,9 +722,11 @@ export class Village {
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
       const y = yOf(s.x, s.z);
-      dummy.position.set(s.x, y + s.h * 0.45, s.z);
-      dummy.rotation.set(Math.PI, 0, 0);
-      dummy.scale.set(s.r, s.h, s.r);
+      const top = (world.seaLevel ?? 0) - 0.2;
+      const h = Math.max(3, Math.min(s.h, top - y));
+      dummy.position.set(s.x, y + h * 0.5, s.z);
+      dummy.rotation.set(0, 0, 0.08);
+      dummy.scale.set(s.r, h, s.r);
       dummy.updateMatrix();
       beamMesh.setMatrixAt(i, dummy.matrix);
     }
