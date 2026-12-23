@@ -17,6 +17,10 @@ import { planLife, AGGRO } from '../world/bands.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { seagullTemplate } from '../world/seagullModel.js';
 import { dogTemplate } from '../world/dogModel.js';
+import { catTemplate } from '../world/catModel.js';
+import { foxTemplate } from '../world/foxModel.js';
+import { snakeTemplate } from '../world/snakeModel.js';
+import { goannaTemplate } from '../world/goannaModel.js';
 
 let RND = Math.random;
 const _up = new THREE.Vector3(0, 1, 0), _sv = new THREE.Vector3(), _sn = { x: 0, y: 1, z: 0 };
@@ -437,7 +441,7 @@ function buildGullModel(tpl, kind = 'gull') {
     a.setLoop(THREE.LoopRepeat, Infinity);
     actions[clip.name] = a;
   }
-  const head = kind === 'dog' ? (model.getObjectByName('head') || null) : null;
+  const head = kind !== 'gull' ? (model.getObjectByName('head') || null) : null;
   return { g, legs: [], head, wings: [], rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
 }
 
@@ -461,10 +465,54 @@ function dogClipFor(p) {
   return p.speed > 0.35 ? 'walk' : 'idle';
 }
 
+function catClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'stalk' || p.state === 'wiggle') return 'stalk';
+  if (p.state === 'pounce' || p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.2) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function foxClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.5) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function snakeClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 0.25) return 'slither';
+  return 'idle';
+}
+
+function goannaClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.2) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function rigTemplateFor(kind) {
+  if (kind === 'gull') return seagullTemplate();
+  if (kind === 'dog') return dogTemplate();
+  if (kind === 'cat') return catTemplate();
+  if (kind === 'fox') return foxTemplate();
+  if (kind === 'snake') return snakeTemplate();
+  if (kind === 'goanna') return goannaTemplate();
+  return null;
+}
+
+function rigClipFor(p) {
+  if (p.kind === 'dog') return dogClipFor(p);
+  if (p.kind === 'cat') return catClipFor(p);
+  if (p.kind === 'fox') return foxClipFor(p);
+  if (p.kind === 'snake') return snakeClipFor(p);
+  if (p.kind === 'goanna') return goannaClipFor(p);
+  return gullClipFor(p);
+}
+
 function animateRig(p, dt) {
   const rig = p.parts.rig;
   if (!rig) return;
-  const want = p.kind === 'dog' ? dogClipFor(p) : gullClipFor(p);
+  const want = rigClipFor(p);
   const next = rig.actions[want] || rig.actions.idle;
   if (next && rig.current !== want) {
     if (!rig.current) {
@@ -485,7 +533,7 @@ function animateRig(p, dt) {
 export class Predator {
   constructor(kind, x, z, world, scene) {
     this.kind = kind; this.spec = SPECIES[kind]; this.world = world;
-    const rigTpl = kind === 'gull' ? seagullTemplate() : kind === 'dog' ? dogTemplate() : null;
+    const rigTpl = rigTemplateFor(kind);
     const m = rigTpl ? buildGullModel(rigTpl, kind) : bake(this.spec.build());
     this.parts = m;
     this.group = new THREE.Group(); this.group.add(m.g);

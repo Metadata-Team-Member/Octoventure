@@ -7,6 +7,14 @@ import { installSeagullFromUrl } from './world/seagullModel.js';
 import seagullUrl from './assets/models/seagull.glb?url';
 import { installDogFromUrl } from './world/dogModel.js';
 import dogUrl from './assets/models/dog.glb?url';
+import { installCatFromUrl } from './world/catModel.js';
+import catUrl from './assets/models/cat.glb?url';
+import { installFoxFromUrl } from './world/foxModel.js';
+import foxUrl from './assets/models/fox.glb?url';
+import { installSnakeFromUrl } from './world/snakeModel.js';
+import snakeUrl from './assets/models/snake.glb?url';
+import { installGoannaFromUrl } from './world/goannaModel.js';
+import goannaUrl from './assets/models/goanna.glb?url';
 import { installBeeFromUrl } from './world/beeModel.js';
 import beeUrl from './assets/models/bee.glb?url';
 import { installButterflyFromUrl } from './world/butterflyModel.js';
@@ -26,6 +34,10 @@ async function boot() {
   try { await ensureNpcModels(); } catch { /* camps still exist; elders simply do not appear */ }
   try { await installSeagullFromUrl(seagullUrl); } catch { /* the gulls keep the procedural model */ }
   try { await installDogFromUrl(dogUrl); } catch { /* dogs keep the procedural model */ }
+  try { await installCatFromUrl(catUrl); } catch { /* cats keep the procedural model */ }
+  try { await installFoxFromUrl(foxUrl); } catch { /* foxes keep the procedural model */ }
+  try { await installSnakeFromUrl(snakeUrl); } catch { /* snakes keep the procedural model */ }
+  try { await installGoannaFromUrl(goannaUrl); } catch { /* goannas keep the procedural model */ }
   try { await installBeeFromUrl(beeUrl); } catch { /* bees keep the procedural model */ }
   try { await installButterflyFromUrl(butterflyUrl); } catch { /* butterflies keep the procedural model */ }
   try { await installBabyOctopusFromUrl(babyOctopusUrl); } catch { /* babies keep the procedural model */ }
