@@ -122,7 +122,8 @@ export class Satchel {
     this.mapPage.append(this.homeRow, this.mapCanvas);
     this.mapNote = el('p', 'sat-empty', 'You are here. Pale paper is coast you have not walked.');
     this.mapNote.hidden = true;
-    this.mapPage.append(this.mapNote);
+    this.mapLegend = el('div', 'map-legend', '<span><i class="mk mk-village"></i>Coralhaven</span><span><i class="mk mk-home"></i>Home</span><span><i class="mk mk-pearl"></i>Nana Pearl</span>');
+    this.mapPage.append(this.mapNote, this.mapLegend);
     this.colPage = el('div', 'sat-page sat-page-col');
     this.misPage = el('div', 'sat-page sat-page-mis');
     this.pages = { bag: this.bagPage, journal: this.journalPage, map: this.mapPage, collection: this.colPage, missions: this.misPage };
@@ -350,6 +351,7 @@ export class Satchel {
       known: g.levels?.st?.biomes || null,
       marks: (g.places?.marks() || []).filter((p) => seen(p.x, p.z)),
       npcs: mapPins(g.missions, world.npcCamps, seen),
+      landmarks: g.landmarks?.() || [],
     });
     const drawn = cells.filter((q) => seaOk || world.biomeAt(q.x, q.z) !== 'sea');
     if (this.mapNote) this.mapNote.hidden = drawn.length > 0;

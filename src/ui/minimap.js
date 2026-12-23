@@ -62,6 +62,7 @@ export class MiniMap {
       cells, seaOk: !!g.progress?.seaReached, biomeAt: (x, z) => world.biomeAt(x, z),
       trail: g.trail || [], me: { x: o.x, z: o.z, heading: o.heading },
       npcs: mapPins(g.missions, world.npcCamps, (x, z) => ex.has(exploreCell(x, z))),
+      landmarks: g.landmarks?.() || [],
     }, this.scratch);
     this.draws++;
   }

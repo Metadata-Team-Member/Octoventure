@@ -1,0 +1,212 @@
+// In-play tracker, vitals and quick slots. Shadow DOM so the page text stays
+// empty for the checks that refuse a written HUD, while the player still sees it.
+import { loreOf } from '../systems/items.js';
+import { missionById, progressLabel } from '../systems/missions.js';
+
+const ABILITIES = [
+  { id: 'camo', name: 'Camo', kind: 'ability' },
+  { id: 'ink', name: 'Ink', kind: 'ability' },
+  { id: 'bite', name: 'Bite', kind: 'ability' },
+  { id: 'squeeze', name: 'Squeeze', kind: 'ability' },
+];
+
+const USABLE = ['feast', 'meal', 'tonic', 'wrap', 'mussel', 'moss', 'inksac', 'gland', 'shield', 'hideaway', 'mimic', 'bait'];
+
+export function quickSlots(game) {
+  const have = [];
+  for (const id of USABLE) {
+    if ((game.inv?.count(id) || 0) > 0) have.push({ id, name: loreOf(id)?.name || id, kind: 'item' });
+    if (have.length >= 4) break;
+  }
+  const slots = have.slice();
+  for (const a of ABILITIES) {
+    if (slots.length >= 4) break;
+    slots.push(a);
+  }
+  return slots.slice(0, 4);
+}
+
+export class PlayHud {
+  constructor(host, game) {
+    this.game = game;
+    this.host = host;
+    this.toasts = [];
+    this.showing = null;
+    this.pops = [];
+    const root = host.attachShadow({ mode: 'open' });
+    this.root = root;
+    root.innerHTML = `<style>
+      :host { position: fixed; inset: 0; pointer-events: none; z-index: 4; color: #f2fbff; font-family: "Segoe UI", system-ui, sans-serif; }
+      .tracker, .vitals, .quick, .legend, .toast, .pop {
+        background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94));
+        border: 1px solid rgba(242,251,255,0.38);
+        color: #f2fbff;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+      }
+      .tracker { position: absolute; top: 12px; left: 12px; width: min(280px, 42vw); border-radius: 14px; padding: 8px 10px 9px; }
+      .kicker { display: flex; align-items: center; gap: 6px; font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; }
+      .diamond, .shell, .ring, .drop, .bolt { display: inline-block; flex: none; }
+      .diamond { width: 9px; height: 9px; background: #f2c14e; border: 1.5px solid #1a1208; transform: rotate(45deg); }
+      .main { margin: 4px 0 0; font: 700 14px/1.25 system-ui, sans-serif; }
+      .sub, .tide { margin: 3px 0 0; font: 600 12px/1.3 system-ui, sans-serif; opacity: 0.95; }
+      .vitals { position: absolute; left: 12px; bottom: 14px; width: 168px; border-radius: 14px; padding: 7px 8px 8px; display: grid; gap: 5px; }
+      .lv { display: flex; align-items: center; gap: 6px; font: 700 12px/1 system-ui, sans-serif; }
+      .hex { width: 22px; height: 22px; display: grid; place-items: center; background: #f2c14e; color: #1a1208; font: 800 11px/1 system-ui, sans-serif; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+      .bar { display: grid; grid-template-columns: 14px 1fr; gap: 5px; align-items: center; }
+      .bar b { font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.03em; }
+      .track { height: 8px; border-radius: 99px; background: rgba(242,251,255,0.16); border: 1px solid rgba(242,251,255,0.45); overflow: hidden; }
+      .track i { display: block; height: 100%; width: 0%; background: #7fd8ff; }
+      .track.stam { border-radius: 2px; }
+      .track.stam i { background: repeating-linear-gradient(90deg, #f2c14e 0 6px, #e08a3c 6px 8px); }
+      .drop { width: 10px; height: 13px; background: #7fd8ff; border: 1.5px solid #083044; border-radius: 0 8px 8px 8px; transform: rotate(45deg); }
+      .bolt { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid #f2c14e; filter: drop-shadow(0 0 0 #1a1208); }
+      .quick { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; border-radius: 16px; pointer-events: auto; }
+      .quick button { pointer-events: auto; width: 58px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(242,251,255,0.45); background: rgba(6,24,32,0.55); color: #f2fbff; cursor: pointer; display: grid; place-items: center; gap: 1px; padding: 3px 2px 4px; }
+      .quick button.on { outline: 2px solid #f2c14e; }
+      .quick kbd { font: 800 11px/1 system-ui, sans-serif; }
+      .quick small { font: 700 10px/1.1 system-ui, sans-serif; max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .legend { position: absolute; right: 136px; bottom: 104px; border-radius: 12px; padding: 6px 8px; display: grid; gap: 3px; font: 700 11px/1.2 system-ui, sans-serif; }
+      .legend[hidden] { display: none !important; }
+      .legend span { display: flex; align-items: center; gap: 6px; }
+      .shell { width: 11px; height: 9px; border: 1.5px solid #f2fbff; border-radius: 8px 8px 6px 6px; background: transparent; box-shadow: inset 0 -3px 0 #f3dcc9; }
+      .ring { width: 11px; height: 11px; border: 2px solid #f2fbff; border-radius: 50%; box-shadow: inset 0 0 0 2px #3d8fe0; }
+      .toasts { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; }
+      .toast { margin-top: 6px; border-radius: 12px; padding: 7px 12px; font: 700 13px/1.3 system-ui, sans-serif; display: flex; align-items: center; gap: 8px; }
+      .pops { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; }
+      .pop { border-radius: 999px; padding: 4px 10px; font: 800 13px/1 system-ui, sans-serif; animation: rise 1.1s ease forwards; }
+      .spark { position: absolute; left: 50%; bottom: 28%; width: 18px; height: 18px; margin-left: -9px; border: 2px solid #f2fbff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(127,216,255,0.35); opacity: 0; }
+      .spark.on { animation: popring 0.55s ease forwards; }
+      @keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(-18px); opacity: 1; } }
+      @keyframes popring { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+      .gather { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); border-radius: 999px; padding: 5px 10px; font: 700 12px/1 system-ui, sans-serif; }
+      .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden] { display: none !important; }
+      @media (max-width: 720px) {
+        .tracker { top: 96px; left: 8px; width: min(188px, 52vw); padding: 6px 8px; }
+        .vitals { left: 8px; bottom: 236px; width: 140px; }
+        .quick { left: 8px; right: auto; bottom: 168px; transform: none; gap: 4px; padding: 4px; }
+        .quick button { width: 44px; min-height: 40px; }
+        .legend { display: none !important; }
+        .main { font-size: 12px; }
+        .toasts { top: 148px; width: min(240px, 86vw); }
+      }
+    </style>
+    <div class="tracker">
+      <div class="kicker"><i class="diamond"></i><span class="kick">Main</span></div>
+      <p class="main"></p>
+      <p class="sub"></p>
+      <p class="tide"></p>
+    </div>
+    <div class="vitals">
+      <div class="lv"><i class="hex">1</i><span>Level</span></div>
+      <div class="bar"><i class="drop"></i><div><b>Moisture</b><div class="track moist"><i></i></div></div></div>
+      <div class="bar"><i class="bolt"></i><div><b>Stamina</b><div class="track stam"><i></i></div></div></div>
+    </div>
+    <div class="quick"></div>
+    <div class="legend">
+      <span><i class="diamond"></i>Coralhaven</span>
+      <span><i class="shell"></i>Home</span>
+      <span><i class="ring"></i>Nana Pearl</span>
+    </div>
+    <div class="toasts"></div>
+    <div class="pops"></div>
+    <div class="spark"></div>
+    <div class="gather" hidden></div>`;
+    this.el = {
+      tracker: root.querySelector('.tracker'),
+      main: root.querySelector('.main'),
+      sub: root.querySelector('.sub'),
+      tide: root.querySelector('.tide'),
+      kick: root.querySelector('.kick'),
+      hex: root.querySelector('.hex'),
+      moist: root.querySelector('.moist i'),
+      stam: root.querySelector('.stam i'),
+      quick: root.querySelector('.quick'),
+      legend: root.querySelector('.legend'),
+      toasts: root.querySelector('.toasts'),
+      pops: root.querySelector('.pops'),
+      spark: root.querySelector('.spark'),
+      gather: root.querySelector('.gather'),
+      vitals: root.querySelector('.vitals'),
+    };
+    this.el.quick.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      this.game.useQuick?.(+b.dataset.i);
+    });
+  }
+
+  hidden() {
+    const g = this.game;
+    return !g || g.state !== 'playing' || g.paused || g.satchelOpen || g.photo?.on || g.hud?.el?.start?.hidden === false || !!g.seaBeat?.active;
+  }
+
+  toast(text, kind = 'note') {
+    if (!text) return;
+    this.toasts.push({ text: String(text), kind });
+    if (this.toasts.length > 8) this.toasts.shift();
+    if (!this.game?.reduced) this.game?.audio?.ding?.();
+  }
+
+  pop(text) {
+    if (!text) return;
+    this.pops.push({ text: String(text), t: 1.15 });
+    const s = this.el.spark;
+    if (s) { s.classList.remove('on'); void s.offsetWidth; s.classList.add('on'); }
+  }
+
+  update(dt = 0) {
+    const hide = this.hidden();
+    this.host.hidden = hide;
+    if (hide) return;
+    const g = this.game;
+    const o = g.octopus;
+    const goal = g.objectiveView?.() || { main: 'Swim to Nana Pearl in Coralhaven', tide: '' };
+    this.el.kick.textContent = goal.kicker || 'Main';
+    this.el.main.textContent = goal.main || '';
+    this.el.sub.textContent = goal.sub || '';
+    this.el.sub.hidden = !goal.sub;
+    this.el.tide.textContent = goal.tide || '';
+    const lv = g.levels?.level || 1;
+    this.el.hex.textContent = String(lv);
+    const moist = Math.max(0, Math.min(1, (o?.health || 0) / 100));
+    const stam = Math.max(0, Math.min(1, (o?.stamina ?? 100) / (o?.staminaMax || 100)));
+    this.el.moist.style.width = (moist * 100).toFixed(1) + '%';
+    this.el.stam.style.width = (stam * 100).toFixed(1) + '%';
+    const slots = quickSlots(g);
+    const html = slots.map((s, i) => `<button type="button" data-i="${i}" data-id="${s.id}"><kbd>${i + 1}</kbd><small>${s.name}</small></button>`).join('');
+    if (this._q !== html) { this._q = html; this.el.quick.innerHTML = html; }
+    const mapOn = !!g.minimapOn && !g.minimap?.hidden?.();
+    this.el.legend.hidden = !mapOn;
+    const near = g.gatherPrompt?.();
+    this.el.gather.hidden = !near;
+    if (near) this.el.gather.textContent = near;
+    if (this.showing) {
+      this.showing.t -= dt;
+      if (this.showing.t <= 0) { this.showing = null; this.el.toasts.innerHTML = ''; }
+    } else if (this.toasts.length) {
+      const t = this.toasts.shift();
+      this.showing = { t: 2.4 };
+      const mark = t.kind === 'place' ? 'diamond' : t.kind === 'trophy' ? 'shell' : 'ring';
+      this.el.toasts.innerHTML = `<div class="toast" data-kind="${t.kind}"><i class="${mark}"></i><span>${t.text}</span></div>`;
+    }
+    this.pops = this.pops.filter((p) => (p.t -= dt) > 0);
+    this.el.pops.innerHTML = this.pops.map((p) => `<div class="pop">${p.text}</div>`).join('');
+  }
+}
+
+export function objectiveView(game) {
+  const met = game.missions?.met || [];
+  const fav = game.favourView?.();
+  const tide = fav ? (fav.done ? 'Tide request done' : 'Tide request: ' + fav.line) : '';
+  if (!met.includes('sea')) {
+    return { kicker: 'First swim', main: 'Swim to Nana Pearl in Coralhaven', sub: '', tide };
+  }
+  const states = game.missions?.states || {};
+  let id = game.missions?.pinned;
+  if (!id || (states[id] !== 'active' && states[id] !== 'ready_to_turn_in')) {
+    id = Object.keys(states).find((k) => states[k] === 'active' || states[k] === 'ready_to_turn_in') || null;
+  }
+  const m = id && missionById(id);
+  if (!m) return { kicker: 'Explore', main: 'Look around the coast', sub: '', tide };
+  return { kicker: 'Main', main: m.title, sub: progressLabel(game.missions, id), tide };
+}

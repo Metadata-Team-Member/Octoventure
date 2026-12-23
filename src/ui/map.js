@@ -136,6 +136,45 @@ function markHere(ctx, x, y) {
   ctx.restore();
 }
 
+/** colour-blind pins: diamond = Coralhaven, shell = home, ringed dot = Nana Pearl */
+export function drawLandmark(ctx, x, y, kind, s = 7) {
+  ctx.save();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#1a1208';
+  if (kind === 'village') {
+    ctx.fillStyle = '#f2c14e';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.8, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.8, y); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (kind === 'home') {
+    ctx.fillStyle = '#f3dcc9';
+    ctx.beginPath(); ctx.ellipse(x, y, s * 0.95, s * 0.75, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 18; i++) {
+      const a = i * 0.5, r = s * (1 - i / 22) * 0.7;
+      ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.75);
+    }
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#3d8fe0';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, 6.28); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, s * 0.28, 0, 6.28); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paintLandmarks(ctx, marks, to, clip) {
+  for (const m of marks || []) {
+    if (m.x == null || m.z == null) continue;
+    let [x, y] = to(m.x, m.z);
+    if (clip) {
+      const dx = x - clip.cx, dy = y - clip.cy, d = Math.hypot(dx, dy);
+      if (d > clip.r) { x = clip.cx + dx / d * clip.r; y = clip.cy + dy / d * clip.r; }
+    }
+    drawLandmark(ctx, x, y, m.kind, clip ? 5.5 : 8);
+  }
+}
+
 /**
  * draw the map
  * @param ctx 2D context, W/H canvas size
@@ -145,13 +184,26 @@ export function drawMap(ctx, W, H, d) {
   paper(ctx, W, H);
   const cells = d.cells.filter((q) => d.seaOk || d.biomeAt(q.x, q.z) !== 'sea');
   if (!cells.length) {
+    const marks = d.landmarks || [];
+    const me = d.me || { x: 0, z: 0 };
+    let minX = me.x, maxX = me.x, minZ = me.z, maxZ = me.z;
+    for (const m of marks) { minX = Math.min(minX, m.x); maxX = Math.max(maxX, m.x); minZ = Math.min(minZ, m.z); maxZ = Math.max(maxZ, m.z); }
+    const pad = 80;
+    minX -= pad; minZ -= pad; maxX += pad; maxZ += pad;
+    if (maxX - minX < 40) { minX -= 20; maxX += 20; }
+    if (maxZ - minZ < 40) { minZ -= 20; maxZ += 20; }
+    const sc = Math.min(W / (maxX - minX), H / (maxZ - minZ));
+    const ox = (W - (maxX - minX) * sc) / 2, oz = (H - (maxZ - minZ) * sc) / 2;
+    const to = (x, z) => [ox + (x - minX) * sc, oz + (z - minZ) * sc];
+    paintLandmarks(ctx, marks, to, null);
     compass(ctx, W - 54, H - 64, 26);
-    if (d.me) markHere(ctx, W / 2, H / 2);
+    if (d.me) markHere(ctx, ...to(me.x, me.z));
     return { labels: [] };
   }
   let minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
   for (const q of cells) { minX = Math.min(minX, q.x); minZ = Math.min(minZ, q.z); maxX = Math.max(maxX, q.x); maxZ = Math.max(maxZ, q.z); }
   if (d.me) { minX = Math.min(minX, d.me.x); minZ = Math.min(minZ, d.me.z); maxX = Math.max(maxX, d.me.x); maxZ = Math.max(maxZ, d.me.z); }
+  for (const m of d.landmarks || []) { minX = Math.min(minX, m.x); minZ = Math.min(minZ, m.z); maxX = Math.max(maxX, m.x); maxZ = Math.max(maxZ, m.z); }
   const pad = 170; minX -= pad; minZ -= pad; maxX += pad; maxZ += pad;
   const sc = Math.min(W / (maxX - minX), H / (maxZ - minZ));
   const ox = (W - (maxX - minX) * sc) / 2, oz = (H - (maxZ - minZ) * sc) / 2;
@@ -259,6 +311,7 @@ export function drawMap(ctx, W, H, d) {
 
   // ---- 6. you-are-here: a little octopus head in blue ink with a heading tick
   if (d.me) markHere(ctx, ...to(d.me.x, d.me.z));
+  paintLandmarks(ctx, d.landmarks, to, null);
   compass(ctx, W - 56, H - 66, 30);
   return { labels };
 }
@@ -335,4 +388,5 @@ export function drawMini(ctx, W, H, d, scratch) {
   ctx.fillStyle = '#3d8fe0'; ctx.strokeStyle = '#1d4f86'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(4.2, 5); ctx.lineTo(0, 2.2); ctx.lineTo(-4.2, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
+  paintLandmarks(ctx, d.landmarks, to, { cx: W / 2, cy: H / 2, r: Math.min(W, H) * 0.42 });
 }

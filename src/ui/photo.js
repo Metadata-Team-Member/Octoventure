@@ -116,7 +116,7 @@ export class PhotoMode {
   }
 
   _chrome(hide) {
-    for (const id of ['talk-hint', 'mission-pin', 'minimap', 'clock']) {
+    for (const id of ['talk-hint', 'mission-pin', 'minimap', 'clock', 'play-hud']) {
       const el = document.getElementById(id);
       if (!el) continue;
       if (hide) {
