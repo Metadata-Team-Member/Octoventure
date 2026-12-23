@@ -83,7 +83,7 @@ export function planVillage(world) {
   const bench = { kind: 'bench', ...local(15, -1.6), rot: Math.PI };
   const armourer = { kind: 'armourer', slot: 'Armourer', ...local(22, -4.2), rot: Math.PI * 0.15 };
   const chest = { kind: 'chest', slot: 'StorageChest', ...local(20.8, 5.2), rot: -0.35 };
-  const vendor = { kind: 'vendor', slot: 'MarketVendor', ...local(-17.05, 2.2), rot: Math.PI / 2 };
+  const vendor = { kind: 'vendor', slot: 'MarketVendor', ...local(-13.9, 2.2), rot: Math.PI / 2 };
   const pearls = planPearls(seed, local);
   const wall = planWall(local);
   const pillars = [];

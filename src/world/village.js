@@ -553,7 +553,8 @@ export class Village {
       const rad = 3.2 + (i % 5) * 0.55;
       const x = plan.x + Math.sin(ang) * rad;
       const z = plan.z + Math.cos(ang) * rad * 0.86;
-      const y = world.heightAt(x, z) + 0.02 + Math.sin(t * 1.5 + i) * 0.07;
+      // Babies wander across the plaza, so stand on the medallion top where it is raised, and only bob upward.
+      const y = standHeightAt(world, x, z) + 0.01 + (Math.sin(t * 1.5 + i) * 0.5 + 0.5) * 0.06;
       dummy.position.set(x, y, z);
       dummy.rotation.set(0, -ang + Math.PI / 2, 0);
       dummy.scale.setScalar(0.92);

@@ -87,11 +87,36 @@ function wallMeshes(village, world, posts) {
   return group;
 }
 
-function slotGroup(village, world, spec, fallback) {
+/** top of a raised market/south terrace at (x, z), or null when (x, z) is off every terrace */
+function terraceTopAt(world, plan, x, z) {
+  let top = null;
+  for (const t of plan?.terraces || []) {
+    if (Math.abs(x - t.x) <= t.hw && Math.abs(z - t.z) <= t.hd) {
+      const y = world.heightAt(t.x, t.z) + t.lift;
+      top = top == null ? y : Math.max(top, y);
+    }
+  }
+  return top;
+}
+
+/** floor a prop or pickup rests on: seabed, plaza medallion top, or a terrace top */
+export function havenFloorAt(world, plan, x, z) {
+  let y = world.heightAt(x, z);
+  const t = world.havenPlazaTop;
+  if (t && (x - t.x) ** 2 + (z - t.z) ** 2 <= t.r * t.r && t.y > y) y = t.y;
+  const tt = terraceTopAt(world, plan, x, z);
+  if (tt != null && tt > y) y = tt;
+  return y;
+}
+
+function slotGroup(village, world, plan, spec, fallback) {
   const g = new THREE.Group();
   g.name = spec.slot || spec.kind;
   const piece = spec.slot ? coralhavenSlot(spec.slot) : null;
-  const y = village.groundUnder(world, spec.x, spec.z, 0.9, 0.7, spec.rot || 0);
+  let y = village.groundUnder(world, spec.x, spec.z, 0.9, 0.7, spec.rot || 0);
+  // Terraces and the plaza medallion are raised boxes/discs that heightAt does not know about.
+  const floor = havenFloorAt(world, plan, spec.x, spec.z);
+  if (floor > y) y = floor;
   if (piece?.base) {
     const base = new THREE.Mesh(piece.base, village.shellMat);
     base.position.set(spec.x, y, spec.z);
@@ -160,9 +185,9 @@ export function addHavenDress(village, world, plan) {
   const dress = new THREE.Group();
   dress.name = 'haven-dress';
   if (plan.wall?.length) dress.add(wallMeshes(village, world, plan.wall));
-  if (plan.vendor) dress.add(slotGroup(village, world, plan.vendor, (g, spec, y) => vendorFallback(village, g, spec, y)));
-  if (plan.armourer) dress.add(slotGroup(village, world, plan.armourer, (g, spec, y) => armourFallback(village, g, spec, y)));
-  if (plan.chest) dress.add(slotGroup(village, world, plan.chest, (g, spec, y) => chestFallback(village, g, spec, y)));
+  if (plan.vendor) dress.add(slotGroup(village, world, plan, plan.vendor, (g, spec, y) => vendorFallback(village, g, spec, y)));
+  if (plan.armourer) dress.add(slotGroup(village, world, plan, plan.armourer, (g, spec, y) => armourFallback(village, g, spec, y)));
+  if (plan.chest) dress.add(slotGroup(village, world, plan, plan.chest, (g, spec, y) => chestFallback(village, g, spec, y)));
 
   const spots = plan.pearls || [];
   const n = Math.max(1, spots.length);
@@ -195,7 +220,7 @@ export function addHavenDress(village, world, plan) {
   village.pearlGot = new Set();
   village.babyN = 0;
   village._dummy = village._dummy || new THREE.Object3D();
-  for (const s of spots) s.y = world.heightAt(s.x, s.z) + 0.44;
+  for (const s of spots) s.y = havenFloorAt(world, plan, s.x, s.z) + 0.44;
   village.syncPearls(0);
 }
 
