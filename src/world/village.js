@@ -7,6 +7,23 @@ import { planVillage } from './villagePlan.js';
 import { SHORE_Z } from './bands.js';
 import { coralhavenPiece } from './coralhavenModel.js';
 
+const PLAZA_SINK = 0.04;
+const PLAZA_Y_SCALE = 0.55;
+
+/** top of the raised plaza medallion at (x, z), or null when (x, z) is off it or the kit is not loaded */
+export function plazaTopAt(world, x, z) {
+  const t = world?.havenPlazaTop;
+  if (!t) return null;
+  return (x - t.x) ** 2 + (z - t.z) ** 2 <= t.r * t.r ? t.y : null;
+}
+
+/** ground a character stands on: the seabed, or the plaza medallion top where that is higher */
+export function standHeightAt(world, x, z) {
+  const h = world.heightAt(x, z);
+  const t = plazaTopAt(world, x, z);
+  return t != null && t > h ? t : h;
+}
+
 function mesh(geo, mat) {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = false;
@@ -132,6 +149,57 @@ export class Village {
     }
     add(homes, 'homes');
 
+
+    const plaza = new THREE.Group();
+    plaza.name = 'plaza';
+    const floorY = yAt(plan.x, plan.z);
+    const kitPlaza = coralhavenPiece('PlazaMedallion');
+    // The Blender medallion is a raised stone disc, so anything standing on the plaza must use its top, not the seabed.
+    world.havenPlazaTop = null;
+    if (kitPlaza?.base) {
+      const scXZ = plan.plaza.r / 5.03;
+      if (!kitPlaza.base.boundingBox) kitPlaza.base.computeBoundingBox();
+      world.havenPlazaTop = {
+        x: plan.x, z: plan.z, r: plan.plaza.r,
+        y: floorY - PLAZA_SINK + kitPlaza.base.boundingBox.max.y * PLAZA_Y_SCALE,
+      };
+      const baseM = mesh(kitPlaza.base, this.shellMat);
+      baseM.position.set(plan.x, floorY - PLAZA_SINK, plan.z);
+      baseM.scale.set(scXZ, PLAZA_Y_SCALE, scXZ);
+      plaza.add(baseM);
+      if (kitPlaza.glow) {
+        const glowM = new THREE.Mesh(kitPlaza.glow, this.glowMat);
+        glowM.castShadow = false; glowM.receiveShadow = false;
+        glowM.position.set(plan.x, floorY - PLAZA_SINK, plan.z);
+        glowM.scale.set(scXZ, PLAZA_Y_SCALE, scXZ);
+        plaza.add(glowM);
+      }
+    } else {
+      const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 28)), this.keepMat(toonMat({ color: 0x146e72, emissive: 0x3dffe4, emissiveIntensity: 0.55 })));
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(plan.x, floorY + 0.04, plan.z);
+      plaza.add(disc);
+      const ring = mesh(this.keepGeo(new THREE.RingGeometry(plan.plaza.r * 0.62, plan.plaza.r * 0.78, 24)), this.keepMat(toonMat({ color: 0xb8fff4, emissive: 0x9fffee, emissiveIntensity: 0.7 })));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(plan.x, floorY + 0.06, plan.z);
+      plaza.add(ring);
+      const pebble = this.keepGeo(puff(0.16, 0));
+      const sand = this.keepMat(toonMat({ color: 0xf0e2cc }));
+      const rose = this.keepMat(toonMat({ color: 0xe7b2a2 }));
+      for (let i = 0; i < 10; i++) {
+        const t = i / 10;
+        const a = t * Math.PI * 6.2;
+        const rad = 1.1 + t * 3.4;
+        const bit = mesh(i % 2 ? shellA : pebble, i % 2 ? this.shellMat : (i % 4 ? sand : rose));
+        const sc = i % 2 ? 0.42 : 1;
+        bit.scale.setScalar(sc);
+        bit.position.set(plan.x + Math.cos(a) * rad, floorY + 0.08, plan.z + Math.sin(a) * rad);
+        bit.rotation.y = a;
+        plaza.add(bit);
+      }
+    }
+    add(plaza, 'plaza');
+
     const lanterns = new THREE.Group();
     lanterns.name = 'lanterns';
     const nL = plan.lanterns.length;
@@ -144,7 +212,9 @@ export class Village {
       if (glowM) { glowM.castShadow = false; glowM.receiveShadow = false; }
       for (let i = 0; i < nL; i++) {
         const L = plan.lanterns[i];
-        const y = yAt(L.x, L.z) - 0.06;
+        // Lanterns ring the plaza on top of the raised medallion
+        const onPlaza = plazaTopAt(world, L.x, L.z);
+        const y = onPlaza != null ? onPlaza - 0.03 : yAt(L.x, L.z) - 0.06;
         dummy.position.set(L.x, y, L.z);
         dummy.rotation.set(0, L.rot || 0, 0);
         dummy.scale.setScalar(1.05);
@@ -186,49 +256,6 @@ export class Village {
       lanterns.add(posts, pearls);
     }
     add(lanterns, 'lanterns');
-
-    const plaza = new THREE.Group();
-    plaza.name = 'plaza';
-    const floorY = yAt(plan.x, plan.z);
-    const kitPlaza = coralhavenPiece('PlazaMedallion');
-    if (kitPlaza?.base) {
-      const scXZ = plan.plaza.r / 5.03;
-      const baseM = mesh(kitPlaza.base, this.shellMat);
-      baseM.position.set(plan.x, floorY - 0.04, plan.z);
-      baseM.scale.set(scXZ, 0.55, scXZ);
-      plaza.add(baseM);
-      if (kitPlaza.glow) {
-        const glowM = new THREE.Mesh(kitPlaza.glow, this.glowMat);
-        glowM.castShadow = false; glowM.receiveShadow = false;
-        glowM.position.set(plan.x, floorY - 0.04, plan.z);
-        glowM.scale.set(scXZ, 0.55, scXZ);
-        plaza.add(glowM);
-      }
-    } else {
-      const disc = mesh(this.keepGeo(new THREE.CircleGeometry(plan.plaza.r, 28)), this.keepMat(toonMat({ color: 0x146e72, emissive: 0x3dffe4, emissiveIntensity: 0.55 })));
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.set(plan.x, floorY + 0.04, plan.z);
-      plaza.add(disc);
-      const ring = mesh(this.keepGeo(new THREE.RingGeometry(plan.plaza.r * 0.62, plan.plaza.r * 0.78, 24)), this.keepMat(toonMat({ color: 0xb8fff4, emissive: 0x9fffee, emissiveIntensity: 0.7 })));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(plan.x, floorY + 0.06, plan.z);
-      plaza.add(ring);
-      const pebble = this.keepGeo(puff(0.16, 0));
-      const sand = this.keepMat(toonMat({ color: 0xf0e2cc }));
-      const rose = this.keepMat(toonMat({ color: 0xe7b2a2 }));
-      for (let i = 0; i < 10; i++) {
-        const t = i / 10;
-        const a = t * Math.PI * 6.2;
-        const rad = 1.1 + t * 3.4;
-        const bit = mesh(i % 2 ? shellA : pebble, i % 2 ? this.shellMat : (i % 4 ? sand : rose));
-        const sc = i % 2 ? 0.42 : 1;
-        bit.scale.setScalar(sc);
-        bit.position.set(plan.x + Math.cos(a) * rad, floorY + 0.08, plan.z + Math.sin(a) * rad);
-        bit.rotation.y = a;
-        plaza.add(bit);
-      }
-    }
-    add(plaza, 'plaza');
 
     const arch = new THREE.Group();
     arch.name = 'arch';

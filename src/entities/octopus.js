@@ -12,6 +12,7 @@ import { clamp, damp, dampAngle, lerp } from '../util/rng.js';
 import { FX } from '../systems/items.js';
 import { installOctopusFromUrl, octopusTemplate, OCTO_HEX } from '../world/octopusModel.js';
 import octopusUrl from '../assets/models/octopus.glb?url';
+import { standHeightAt } from '../world/village.js';
 
 await installOctopusFromUrl(octopusUrl);
 
@@ -541,7 +542,8 @@ export class Octopus {
   }
   /** height: ground, or free swimming (depth follows the camera pitch) in deep sea water; lifted while climbing / carried */
   updateVertical(dt, input, world) {
-    const floor = world.heightAt(this.x, this.z);
+    // the Coralhaven plaza medallion is raised above the seabed: rest on its top instead of sinking into it
+    const floor = standHeightAt(world, this.x, this.z);
     // `&&` returns false when climbing or tunnelling — that is not a deck, and it is not a height.
     let deckY = null;
     if (!this.carried && !this.climb && !this.tunnel) deckY = world.deckAt?.(this.x, this.z) ?? null;
