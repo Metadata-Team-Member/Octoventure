@@ -232,6 +232,27 @@ export class WorldData {
     for (const p of list) { const d = (x - p.x) ** 2 + (z - p.z) ** 2; if (d < best) { best = d; s = p.s; } }
     return s;
   }
+  /** distance to the flowing centre line and the local half-width, or null when far. Visual only: physics still uses the discs. */
+  creekSpan(x, z) {
+    const list = this.creekHash.at(x, z);
+    let best = 1e9, r = 0;
+    for (let n = 0; n < list.length; n++) {
+      const p = list[n];
+      const arr = p.arm ? this.creekTrib : this.creek;
+      if (!arr || p.i == null) continue;
+      const i0 = Math.max(0, p.i - 3), i1 = Math.min(arr.length - 2, p.i + 3);
+      for (let i = i0; i <= i1; i++) {
+        const a = arr[i], b = arr[i + 1];
+        if (a.r == null || b.r == null) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+        let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+        if (d < best) { best = d; r = a.r + (b.r - a.r) * t; }
+      }
+    }
+    return best < 40 ? { d: best, r } : null;
+  }
 
   // ---------------- terrain height -------------------------------------------------
   /** terrain before water carving */
@@ -840,11 +861,13 @@ export class WorldData {
           const p = list[i];
           if (this.tAt(p.x, p.z) > 0.985) break;
           const r = lerp(r0, r1, s) * (s > 0.9 ? 1 + (s - 0.9) * 12 : 1);
+          list[i].r = r; list[i].i = i; list[i].arm = list === this.creekTrib ? 1 : 0;
           if (i % 2 === 0) {
             // t241u: a stream disc never hangs over a dip in its rim (the window average can sit above a local hollow)
             let Hd = H;
             if (s <= 0.93) { for (let k = 0; k < 8; k++) { const a = k * 0.785; Hd = Math.min(Hd, this.baseHeight(p.x + Math.cos(a) * r * 1.15, p.z + Math.sin(a) * r * 1.15) - 0.06); } }
-            this._addWater(s > 0.93 ? 'estuary' : 'stream', p.x, p.z, r, { H: Hd, depth: 0.1 });
+            const q = this._addWater(s > 0.93 ? 'estuary' : 'stream', p.x, p.z, r, { H: Hd, depth: 0.1 });
+            q.ribbon = true;   // the disc still carves and hydrates; the view draws a ribbon instead
           }
         }
       };
