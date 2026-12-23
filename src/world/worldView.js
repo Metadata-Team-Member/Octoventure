@@ -10,7 +10,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toonMat } from './toon.js';
+import { toonMat, addPatch } from './toon.js';
 import { CONFIG, TERRAIN } from '../config.js';
 import { smoothstep as ss, lerp, clamp } from '../util/rng.js';
 import { tint, merge, at, puff, rbox, rockGeometry } from './models.js';
@@ -45,6 +45,159 @@ export function dotTexture() {
   return _dot;
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+
+const RIBBON_V = [-1, -0.46, 0, 0.46, 1];
+const RIBBON_A = [0.14, 0.58, 1, 0.58, 0.14];
+
+/** tileable pale dashes. Mostly clear, so a low opacity sheet stays a hint rather than a second sea. */
+function dashTexture(wide, tall, n, along) {
+  const cv = document.createElement('canvas');
+  cv.width = wide; cv.height = tall;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, wide, tall);
+  g.lineCap = 'round';
+  let s = 91;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const stroke = (x0, y0, x1, y1, w, a) => {
+    g.strokeStyle = `rgba(255,255,255,${a})`;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + (rnd() - 0.5) * tall * 0.18, x1, y1);
+    g.stroke();
+  };
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * wide, y = tall * (0.18 + rnd() * 0.64);
+    const len = (along ? 22 + rnd() * 70 : 10 + rnd() * 28);
+    const rise = along ? (rnd() - 0.5) * 8 : (rnd() - 0.5) * tall * 0.55;
+    const a = 0.18 + rnd() * (along ? 0.55 : 0.4);
+    const w = (along ? 1.4 : 1.1) + rnd() * 2.4;
+    const paint = (dx) => stroke(x + dx, y, x + dx + len, y + rise, w, a);
+    paint(0);
+    if (x < len) paint(wide);
+    if (x + len > wide - 8) paint(-wide);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** shoreline foam: a soft broken white band, strongest through the middle, with gaps so it is not a solid bar. */
+function foamTexture() {
+  const wide = 256, tall = 64, cv = document.createElement('canvas');
+  cv.width = wide; cv.height = tall;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, wide, tall);
+  const grd = g.createLinearGradient(0, 0, 0, tall);
+  grd.addColorStop(0, 'rgba(255,255,255,0)');
+  grd.addColorStop(0.28, 'rgba(255,255,255,0.18)');
+  grd.addColorStop(0.5, 'rgba(255,255,255,0.72)');
+  grd.addColorStop(0.72, 'rgba(255,255,255,0.18)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, wide, tall);
+  g.globalCompositeOperation = 'destination-out';
+  let s = 17;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 22; i++) {
+    g.fillStyle = `rgba(0,0,0,${0.45 + rnd() * 0.55})`;
+    g.beginPath();
+    g.ellipse(rnd() * wide, tall * (0.18 + rnd() * 0.64), 10 + rnd() * 28, 4 + rnd() * 10, rnd() * 3, 0, 6.2832);
+    g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  g.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const x = rnd() * wide, y = tall * (0.32 + rnd() * 0.36), len = 18 + rnd() * 40;
+    g.strokeStyle = `rgba(255,255,255,${0.35 + rnd() * 0.5})`;
+    g.lineWidth = 1.2 + rnd() * 2.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + len * 0.5, y + (rnd() - 0.5) * 8, x + len, y + (rnd() - 0.5) * 4);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** soft sea sheen: wide faint ellipses, not thin strokes (those turn into scratches at a grazing angle). */
+function waveStreakTexture() {
+  const S = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, S, S);
+  let s = 53;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 16; i++) {
+    const x = rnd() * S, y = rnd() * S, rx = 14 + rnd() * 22, ry = 4 + rnd() * 7;
+    const a = 0.05 + rnd() * 0.1;
+    g.fillStyle = `rgba(236,250,255,${a})`;
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, -0.6, 0, 6.2832);
+    g.fill();
+    if (x < 28 || y < 20) {
+      g.beginPath();
+      g.ellipse(x + S, y + S, rx, ry, -0.6, 0, 6.2832);
+      g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** one triangle sheet along the creek and its tributary. u runs downstream, v is -1..1 across. */
+function ribbonGeometry(lists, lift) {
+  const pos = [], col = [], uv = [], idx = [];
+  const cols = RIBBON_V.length;
+  for (const pts of lists) {
+    const seq = [];
+    for (const p of pts) if (p.r != null && p.H != null) seq.push(p);
+    if (seq.length < 2) continue;
+    const dist = [0];
+    for (let i = 1; i < seq.length; i++) dist.push(dist[i - 1] + Math.hypot(seq[i].x - seq[i - 1].x, seq[i].z - seq[i - 1].z));
+    const normals = [];
+    for (let i = 0; i < seq.length; i++) {
+      const a = seq[Math.max(0, i - 1)], b = seq[Math.min(seq.length - 1, i + 1)];
+      let tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1;
+      tx /= l; tz /= l;
+      let nx = -tz, nz = tx;
+      if (i && nx * normals[i - 1].x + nz * normals[i - 1].z < 0) { nx = -nx; nz = -nz; }
+      normals.push({ x: nx, z: nz });
+    }
+    const base = pos.length / 3;
+    for (let i = 0; i < seq.length; i++) {
+      const p = seq[i], nrm = normals[i];
+      const fade = (p.s > 0.96 ? 1 - Math.min(1, (p.s - 0.96) / 0.04) : 1) * (i > seq.length - 12 ? (seq.length - 1 - i) / 11 : 1);
+      for (let c = 0; c < cols; c++) {
+        const v = RIBBON_V[c];
+        pos.push(p.x + nrm.x * p.r * 1.12 * v, p.H + lift, p.z + nrm.z * p.r * 1.12 * v);
+        const a = RIBBON_A[c] * fade;
+        col.push(1, 1, 1, a);
+        uv.push(dist[i] / 3.4, v);
+      }
+    }
+    for (let i = 0; i < seq.length - 1; i++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const i0 = base + i * cols + c, i1 = i0 + 1, i2 = i0 + cols, i3 = i2 + 1;
+        idx.push(i0, i1, i2, i1, i3, i2);
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
 
 /** like instanced(), but every instance is seated on the terrain by placement.js (base on the ground, tilted/sunk as the category needs) */
 function instancedSeat(world, geo, mat, list, cat, sub, color) {
@@ -95,6 +248,9 @@ export class WorldView {
     this.stats = { chunksBuilt: 0, chunksTotal: 0, buildMs: 0 };
     this._initChunks();
     this._buildSea();
+    this._buildSeaVeil();
+    this._buildRiver();
+    this._buildShoreFoam();
     this._buildLandmarks();
     if (world.banded) { this._buildRanges(); this._buildFins(); this._buildSmoke(); }
     this._buildProps();
@@ -146,6 +302,31 @@ export class WorldView {
     for (const m of [this.vcMat, this.whiteMat, this.grassMat]) applyFade(m);
     applyBend(this.grassMat);                     // t256u: tufts sway in the wind and part around the camera line instead of only dithering   // occluders dither away between the camera and the octopus
     this.terrainMat = this.track(toonMat({ vertexColors: true, roughness: 0.95, metalness: 0 }));   // smooth (was flat-shaded facets)
+    this._uSea = { value: 0 };
+    addPatch(this.terrainMat, 'shore1', (sh) => {
+      sh.uniforms.uSea = this._uSea;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aShore;\nvarying float vShore;\nvarying float vGround;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShore = aShore;\n  vGround = position.y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uSea;\nvarying float vShore;\nvarying float vGround;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float depth = uSea - vGround;
+            float coast = clamp(vShore, 0.0, 1.0);
+            vec3 pale = vec3(0.96, 0.84, 0.58);
+            vec3 turq = vec3(0.22, 0.84, 0.78);
+            vec3 deepC = vec3(0.05, 0.24, 0.42);
+            float k1 = smoothstep(0.0, 1.15, depth);
+            float k2 = smoothstep(1.05, 4.2, depth);
+            vec3 bed = mix(mix(pale, turq, k1), deepC, k2);
+            float under = coast * smoothstep(-0.05, 0.45, depth);
+            diffuseColor.rgb = mix(diffuseColor.rgb, bed, under * 0.86);
+            float above = -depth;
+            float wet = coast * (1.0 - smoothstep(0.0, 1.5, above)) * smoothstep(-0.2, 0.15, above);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.30, 0.18), wet * 0.62);
+          }`);
+    });
     this.waterMat = this.track(toonMat({ color: 0x4aa8dc, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.lib = buildGeoLib();                       // the same geometry the placement audit uses
     const L = this.lib;
@@ -360,13 +541,14 @@ export class WorldView {
     }
     if (b.water) {
       const colors = { puddle: 0x4aa8dc, pond: 0x2f8fc8, tidepool: 0x57c2d6, stream: 0x5ab6e6, drip: 0x58b0e0, trough: 0x5aa6c8, dam: 0x3d86a8, estuary: 0x4fa3c0, birdbath: 0x6cc0ea, bowl: 0x6cc0ea, aircon: 0x58b0e0, hose: 0x58b0e0, swamp: 0x3f7f78, creek: 0x4ea6d6 };
-      const list = b.water.w.filter((o) => o.kind !== 'sludge'), sludge = b.water.w.filter((o) => o.kind === 'sludge');
+      const list = b.water.w.filter((o) => o.kind !== 'sludge' && !o.ribbon), sludge = b.water.w.filter((o) => o.kind === 'sludge');
       if (sludge.length) {                       // purple / mustard sludge: its own opaque-ish material so the colour is not tinted blue like water
         const sm = new THREE.InstancedMesh(this.geo.water, this.sludgeMat, sludge.length);
         sludge.forEach((o, i) => { const d = waterDisc(this.world, o); discMatrix(d, o.x, o.z, d.r, d.r, (o.x * 7.1 + o.z) % 6.28, _m); sm.setMatrixAt(i, _m); sm.setColorAt(i, _c.set(o.alt ? 0xd9b23a : 0x8d55c6)); });
         sm.instanceMatrix.needsUpdate = true; if (sm.instanceColor) sm.instanceColor.needsUpdate = true; sm.computeBoundingSphere(); sm.renderOrder = 2; add(sm);
       }
-      const m = new THREE.InstancedMesh(this.geo.water, this.waterMat, Math.max(1, list.length));
+      if (list.length) {
+      const m = new THREE.InstancedMesh(this.geo.water, this.waterMat, list.length);
       m.count = list.length;
       list.forEach((o, i) => {
         const d = waterDisc(this.world, o);
@@ -390,6 +572,7 @@ export class WorldView {
         pads.forEach((p, i) => { _e.set(0, p.rot, 0); _q.setFromEuler(_e); _m.compose(_v.set(p.x, p.y, p.z), _q, _s.set(p.s, 1, p.s)); pm.setMatrixAt(i, _m); });
         pm.instanceMatrix.needsUpdate = true; pm.computeBoundingSphere(); pm.renderOrder = 3; add(pm, this.far.reed);
       }
+      }
     }
     for (const m of grp.userData.items) m.userData.cull = true;
     this.root.add(grp);
@@ -403,8 +586,10 @@ export class WorldView {
     const w = this.world, cell = CONFIG.terrainCell, half = w.half;
     const n = Math.round(CHUNK / cell), stride = n + 1;
     const pos = new Float32Array(stride * stride * 3), col = new Float32Array(stride * stride * 3);
+    const shoreA = new Float32Array(stride * stride);
     const tcol = this.tcol;
-    const foam = this._foamC ??= new THREE.Color(0xf4fbff), deep = this._deepC ??= new THREE.Color(0x1f5f86);
+    const bed = this._bedC ??= new THREE.Color(0x1c5c70);
+    const lip = this._lipC ??= new THREE.Color(0xe7cb8c);
     const c = new THREE.Color();
     for (let iz = 0; iz <= n; iz++) {
       for (let ix = 0; ix <= n; ix++) {
@@ -422,12 +607,18 @@ export class WorldView {
           c.lerp(mate, mix * 0.16);
         }
         for (const q of w.waterHash.at(x, z)) if (q.kind === 'sprinkler' && Math.hypot(x - q.x, z - q.z) < q.r) c.multiplyScalar(0.8);
-        if (hh < 0.06 && w.tAt(x, z) > 0.95) {
-          const d = clamp(-hh, 0, 5);
-          c.copy(tcol.wet).multiplyScalar(0.95).lerp(deep, ss(0, 3.2, d));
-          const f = 1 - Math.abs(hh + 0.08) / 0.2;
-          if (f > 0) c.lerp(foam, f * 0.55);
+        if (w.creekDist(x, z) < 20 && hh > -1.2 && w.tAt(x, z) < 1.05) {
+          const span = w.creekSpan(x, z);
+          if (span) {
+            const edge = span.r * 0.92;
+            if (span.d < edge) c.lerp(bed, 0.7);
+            else if (span.d < span.r + 1.2) {
+              const k = 1 - (span.d - edge) / (span.r + 1.2 - edge);
+              c.lerp(lip, clamp(k, 0, 1) * 0.8);
+            }
+          }
         }
+        shoreA[i] = ss(0.9, 0.99, w.tAt(x, z)) * ((type === 'rock' || type === 'headland') ? 0.28 : 1);
         col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
       }
     }
@@ -441,6 +632,7 @@ export class WorldView {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aShore', new THREE.BufferAttribute(shoreA, 1));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     // one-cell apron so a shared chunk edge sees the same neighbours on both sides
     const apron = 1, N = n + apron * 2, S = N + 1;
@@ -526,6 +718,158 @@ export class WorldView {
       }
     }
     this.stats.chunksVisible = vis;
+  }
+
+  // ------------------------------------------------------------ flowing river (visual; the discs still carve and hydrate)
+  _buildRiver() {
+    const w = this.world;
+    const geo = ribbonGeometry([w.creek, w.creekTrib], 0.04);
+    if (!geo) return;
+    this.track(geo);
+    const base = this.track(toonMat({
+      color: 0x3aa6d6, vertexColors: true, transparent: true, opacity: 0.8, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4,
+    }));
+    const tex = this.track(dashTexture(256, 64, 46, true));
+    tex.repeat.set(1, 1);
+    this.riverFlowTex = tex;
+    const flow = this.track(toonMat({
+      color: 0xf4fbff, map: tex, vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -6,
+    }));
+    base.forceSinglePass = true;
+    flow.forceSinglePass = true;
+    const sheet = (mat, name, order) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name; mesh.frustumCulled = false; mesh.renderOrder = order;
+      mesh.castShadow = false; mesh.receiveShadow = false;
+      this.root.add(mesh);
+      return mesh;
+    };
+    this.river = sheet(base, 'river', 2);
+    this.riverFlow = sheet(flow, 'riverFlow', 3);
+    this.riverFlow.position.y = 0.015;
+  }
+
+  // ------------------------------------------------------------ tide line: two wispy foam sheets on the coast curve
+  _buildShoreFoam() {
+    const w = this.world;
+    const us = [];
+    for (let u = EDGE.west - 30; u <= EDGE.east + 30; u += 7) us.push(u);
+    this._foamU = us;
+    const cols = 5, n = us.length;
+    const pos = new Float32Array(n * cols * 3);
+    const col = new Float32Array(n * cols * 4);
+    const uv = new Float32Array(n * cols * 2);
+    const alpha = [0, 0.55, 1, 0.55, 0];
+    const idx = [];
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < cols; c++) {
+        const k = i * cols + c;
+        col[k * 4] = 1; col[k * 4 + 1] = 1; col[k * 4 + 2] = 1; col[k * 4 + 3] = alpha[c];
+        uv[k * 2] = i * 0.35; uv[k * 2 + 1] = c / (cols - 1);
+      }
+      if (i === n - 1) continue;
+      for (let c = 0; c < cols - 1; c++) {
+        const i0 = i * cols + c, i1 = i0 + 1, i2 = i0 + cols, i3 = i2 + 1;
+        idx.push(i0, i2, i1, i1, i2, i3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    this.track(geo);
+    const texA = this.track(foamTexture());
+    const texB = texA.clone();
+    texB.needsUpdate = true;
+    this.track(texB);
+    this.foamTexA = texA; this.foamTexB = texB;
+    const wash = (sign) => {
+      const uWash = { value: 0 }, uDir = { value: new THREE.Vector2(w.dir.x, w.dir.z) };
+      const mat = this.track(toonMat({
+        color: 0xffffff, map: sign > 0 ? texA : texB, vertexColors: true, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -8,
+      }));
+      addPatch(mat, 'foam' + sign, (sh) => {
+        sh.uniforms.uWash = uWash; sh.uniforms.uDir = uDir;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uWash;\nuniform vec2 uDir;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.x += uDir.x * uWash;\n  transformed.z += uDir.y * uWash;');
+      });
+      mat.forceSinglePass = true;
+      mat.userData.uWash = uWash;
+      return mat;
+    };
+    this.foamMatA = wash(1); this.foamMatB = wash(-1);
+    const mesh = (mat, name, ox, oy) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name; m.frustumCulled = false; m.renderOrder = 4;
+      m.castShadow = false; m.receiveShadow = false;
+      m.position.set(w.dir.x * ox, oy, w.dir.z * ox);
+      this.root.add(m);
+      return m;
+    };
+    this.foam = mesh(this.foamMatA, 'shoreFoam', 0, 0);
+    this.foamB = mesh(this.foamMatB, 'shoreFoamB', 0.32, 0.012);
+    this._foamPos = pos;
+    this._foamGeo = geo;
+    this._foamY = 999;
+    this._seatFoam(w.seaLevel);
+  }
+
+  /** move the foam strip onto the height contour at this tide, without rebuilding the land */
+  _seatFoam(seaY) {
+    const w = this.world, pos = this._foamPos, cols = 5;
+    const across = [-1.35, -0.68, 0, 0.68, 1.35];
+    const dir = w.dir;
+    const hAt = (u, tt) => { const p = w.shorePoint(u, tt); return { p, h: w.heightAt(p.x, p.z) }; };
+    for (let i = 0; i < this._foamU.length; i++) {
+      const u = this._foamU[i];
+      let lo = 0.72, hi = 1.14;
+      let a = hAt(u, lo);
+      if (a.h < seaY) { lo = 0.5; a = hAt(u, lo); }
+      for (let k = 0; k < 8; k++) {
+        const mid = (lo + hi) * 0.5, q = hAt(u, mid);
+        if (q.h > seaY) { lo = mid; a = q; } else hi = mid;
+      }
+      const p = hAt(u, (lo + hi) * 0.5).p;
+      for (let c = 0; c < cols; c++) {
+        const k = (i * cols + c) * 3, o = across[c] - 0.4;
+        pos[k] = p.x + dir.x * o;
+        pos[k + 1] = seaY + 0.08;
+        pos[k + 2] = p.z + dir.z * o;
+      }
+    }
+    const attr = this._foamGeo.getAttribute('position');
+    attr.needsUpdate = true;
+    this._foamGeo.computeVertexNormals();
+    this._foamGeo.computeBoundingSphere();
+    this._foamY = seaY;
+  }
+
+  // ------------------------------------------------------------ a second, slower skin just above the sea
+  _buildSeaVeil() {
+    const size = this.sea?.userData.size || Math.max(6000, CONFIG.worldSize * 3);
+    const geo = this.track(new THREE.PlaneGeometry(size, size, 8, 8));
+    geo.rotateX(-Math.PI / 2);
+    const tex = this.track(waveStreakTexture());
+    tex.repeat.set(size / 96, size / 96);
+    this.seaVeilTex = tex;
+    const mat = this.track(toonMat({
+      color: 0xd8f6ff, map: tex, transparent: true, opacity: 0.2,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10,
+    }));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'seaVeil'; mesh.frustumCulled = false; mesh.renderOrder = 3;
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.position.copy(this.sea.position);
+    mesh.position.y += 0.02;
+    mesh.rotation.copy(this.sea.rotation);
+    this.seaVeil = mesh;
+    this.root.add(mesh);
   }
 
   // ------------------------------------------------------------ sea
@@ -953,10 +1297,26 @@ export class WorldView {
     this.seaTex.offset.set(t * 0.012, t * 0.007);
     this.sea.material.opacity = 0.72;
     this.sea.position.y = w.seaLevel;
+    if (this._uSea) this._uSea.value = w.seaLevel;
+    if (this.riverFlowTex) this.riverFlowTex.offset.x = -t * 0.42;
+    if (this.foamMatA) {
+      const wash = 0.15 * Math.sin(t * 0.8);
+      this.foamMatA.userData.uWash.value = wash;
+      this.foamMatB.userData.uWash.value = -wash * 0.7;
+      this.foamTexA.offset.x = t * 0.04;
+      this.foamTexB.offset.x = -t * 0.028;
+      if (Math.abs(w.seaLevel - this._foamY) > 0.03) this._seatFoam(w.seaLevel);
+    }
     if (playerPos) {                                   // the sea is endless: the plane follows the player along the shore and out to sea (snapped so the ripples don't slide)
       const lat = Math.round(w.lateral(playerPos.x, playerPos.z) / 28) * 28;
       const along = Math.round((playerPos.x * w.dir.x + playerPos.z * w.dir.z) / 28) * 28, c = Math.max(w.cCoast - 400 + this.sea.userData.size / 2, along);
       this.sea.position.x = w.dir.x * c + w.perp.x * lat; this.sea.position.z = w.dir.z * c + w.perp.z * lat;
+    }
+    if (this.seaVeil) {
+      this.seaVeil.position.copy(this.sea.position);
+      this.seaVeil.position.y += 0.02;
+      this.seaVeil.rotation.copy(this.sea.rotation);
+      this.seaVeilTex.offset.set(t * 0.016, -t * 0.011);
     }
     this._updateTransient();
     if (playerPos && this.finMesh) {
