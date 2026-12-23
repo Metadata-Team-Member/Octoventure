@@ -632,7 +632,7 @@ def build_rotor(mats):
     blade_angles = [0.25, 0.25 + math.tau / 3.0, 0.25 + 2.0 * math.tau / 3.0]
     blade_sizes = [(6.7, 2.85), (6.3, 2.70), (6.0, 2.55)]
     for i, (ang, (L, W)) in enumerate(zip(blade_angles, blade_sizes)):
-        blade = build_notched_leaf_mesh(f"RotorBlade_{i}", L, W, mats, notch_seed=i, add_patch=(i == 0))
+        blade = build_notched_leaf_mesh(f"RotorBlade_{i}", L, W, mats, notch_seed=i, add_patch=False)
         blade.rotation_euler = Euler((0.08, -ang, 0.0), "XYZ")
         parts.append(blade)
 
@@ -646,22 +646,28 @@ def build_rotor(mats):
     rotor.name = "BoabRotor"
     rotor.data.name = "BoabRotorMesh"
 
-    # Generous clearance from trunk and collar at all 360 deg rotation angles!
-    rotor.location = Vector((-2.15, -3.20, 9.25))
-    rotor.rotation_euler = Euler((0.18, 0.0, 0.48), "XYZ")
+    # Outward-facing rotor plane perpendicular to the stubby hub branch:
+    # R_z(-0.45) maps local -Y to (-sin(0.45), -cos(0.45)) = (-0.435, -0.900),
+    # and R_x(-0.10) tilts the rotor slightly upward so lower blades swing outward
+    # cleanly past the fat boab belly at all 360 deg rotation angles.
+    rotor.location = Vector((-2.28, -4.60, 10.15))
+    rotor.rotation_euler = Euler((-0.11, 0.0, -0.45), "XYZ")
     return rotor
 
 
 def build_hub_axle(mats):
-    """Sturdy wooden axle/boss connecting the upper trunk shoulder cleanly into the nut-hub."""
-    pts = [
-        (-0.20, -0.45, 8.75),
-        (-1.15, -1.80, 9.00),
-        (-2.05, -3.05, 9.22),
-    ]
-    radii = [1.08, 0.72, 0.48]
+    """Natural stubby boab bough curving smoothly from the upper trunk shoulder out to the nut-hub."""
+    pts = sample_bezier(
+        (-0.05, -0.15, 9.15),
+        (-0.80, -1.65, 9.90),
+        (-1.58, -3.20, 10.12),
+        (-2.14, -4.32, 10.10),
+        steps=12,
+    )
+    n = len(pts)
+    radii = [0.85 * ((1.0 - i / (n - 1)) ** 0.65) + 0.42 for i in range(n)]
     bm = make_swept_tube(pts, radii, segs=12, flute_amp=0.05, flute_freq=4)
-    obj = new_obj("HubAxle", bm, mats["BoabBarkDeep"])
+    obj = new_obj("HubAxle", bm, mats["BoabBarkMain"])
     return obj
 
 

@@ -729,7 +729,7 @@ function shellsAndBabies(ctx) {
     let n = 0; const want = Math.round(total * share);
     for (let i = 0; i < want * 30 && n < want; i++) {
       const s = w._spotB(names, { maxSlope: 0.4, tries: 6, minW: 0.4, minH: 0.2, notRoad: false });
-      if (!s || w._blocked(s.x, s.z, 0.6)) continue;
+      if (!s || w._blocked(s.x, s.z, 0.6) || w.shells.some((q) => (q.x - s.x) ** 2 + (q.z - s.z) ** 2 < 9)) continue;
       w.shells.push({ x: s.x, z: s.z, y: w.heightAt(s.x, s.z), rot: rnd() * 6.28, got: false, kind: names[0] }); n++;
     }
   }
@@ -739,7 +739,7 @@ function shellsAndBabies(ctx) {
     const x = rnd.range(-w.half + 30, w.half - 30), z = rnd.range(-w.half + 30, w.half - 30);
     const tt = w.tAt(x, z);
     if (tt < 1.0 || tt > 1.35) continue;
-    const h = w.heightAt(x, z); if (h > -0.4 || h < -4) continue;
+    const h = w.heightAt(x, z); if (h > -0.4 || h < -4 || w.shells.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 9)) continue;
     w.shells.push({ x, z, y: h, rot: rnd() * 6.28, got: false, kind: 'sea' }); n++;
   }
   // baby octopuses: hidden in tins, big shells, rock pools and puddles (or just in the long grass). Discoverable: more of
