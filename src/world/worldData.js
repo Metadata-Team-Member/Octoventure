@@ -11,7 +11,7 @@ import { mulberry32, clamp, lerp, smoothstep } from '../util/rng.js';
 import { BiomeField, B, BIOMES, COAST_KINDS, bandZw } from './biomes.js';
 import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
-import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK } from './bands.js';
+import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN } from './bands.js';
 
 const ss = smoothstep;
 void WALL;
@@ -289,7 +289,10 @@ export class WorldData {
     }
     if (tw > 0.97 && tw < 1.02) h += 0.1 * n.noise2(x * 0.2, z * 0.2);        // tidal-flat ripples
     if (h < -7) h = -7;
-    if (this.banded) h = this._features(x, z, h, tw);
+    if (this.banded) {
+      h = this._features(x, z, h, tw);
+      h = this._ningaloo(x, z, h);
+    }
     return h;
   }
   /** banded world: rocky islets and the reef out at sea, a big red rock in the outback, and the soft ranges round the edge */
@@ -315,6 +318,51 @@ export class WorldData {
       h += 46 * Math.pow(k, 1.25) * (0.72 + 0.4 * (n.fbm(x * 0.007 + 13, z * 0.007 - 29, 3) * 0.5 + 0.5));
     }
     return h;
+  }
+  /**
+   * Sunken amphitheatre south of the beach. The -7 m shelf stays everywhere else (shell, jetty, islets, grotto).
+   * Inside the bowl the floor drops to -12 m. A north channel ramps back up toward the beach.
+   */
+  _ningaloo(x, z, h) {
+    const H = HAVEN;
+    if (z < H.channelZ - 36) return h;
+    if (h > -0.35) return h;
+    const dx = x - H.x, dz = z - H.z;
+    const radial = Math.hypot(dx, dz);
+    const gate = Math.abs(dx) < H.channelHalf && z < H.z && z > H.channelZ - 36;
+    if (radial > H.rimR + 4 && !gate) return h;
+    let out = h;
+    if (radial < H.rimR) {
+      const k = radial <= H.floorR ? 0 : ss(H.floorR, H.rimR, radial);
+      out = lerp(H.floor, h, k);
+    }
+    if (gate) {
+      const along = ss(H.channelZ, H.z - H.floorR * 0.45, z);
+      const ramp = lerp(h, H.floor, along);
+      const side = ss(H.channelHalf * 0.62, H.channelHalf, Math.abs(dx));
+      const carved = lerp(ramp, radial < H.rimR ? out : h, side);
+      const mouth = ss(H.channelZ - 36, H.channelZ + 18, z);
+      out = lerp(h, carved, mouth);
+    }
+    const P = H.plot;
+    if (P) {
+      const pd = Math.hypot(x - P.x, z - P.z);
+      if (pd < P.r + 2.4) {
+        const pad = H.floor + P.lift;
+        const u = ss(P.r, P.r + 2.4, pd);
+        out = lerp(pad, out, u);
+      }
+    }
+    if (out < -12) out = -12;
+    return out;
+  }
+  /** metres below the surface to cruise while over the Coralhaven floor (null outside it) */
+  havenCruise(x, z) {
+    if (!this.banded) return null;
+    const dx = x - HAVEN.x, dz = z - HAVEN.z;
+    const R = HAVEN.floorR + 6;
+    if (dx * dx + dz * dz > R * R) return null;
+    return 7.5;
   }
   /**
    * THE ground height. Before freezeTerrain() it is the analytic terrain (+ carved puddles / streams); after, it is the
@@ -1024,6 +1072,7 @@ export class WorldData {
       const list = this.colHash.at(out.x, out.z);
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
+        if (c.ceiling != null && out.y != null && out.y > c.ceiling) continue;
         if (c.r !== undefined) {
           const dx = out.x - c.x, dz = out.z - c.z;
           const d = Math.hypot(dx, dz), m = c.r + rad;

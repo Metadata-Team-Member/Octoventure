@@ -1,6 +1,6 @@
 // Camp spots for the six biome octopuses. No three.js. Called after the world
 // exists and before the view bakes trees and props, so a small clearing is real.
-import { SHORE_Z, ROCK, BAND } from './bands.js';
+import { SHORE_Z, ROCK, BAND, HAVEN } from './bands.js';
 
 const ZONES = [
   { id: 'sea', z0: SHORE_Z + 18, z1: SHORE_Z + 90, seabed: true, accent: 0xFF6B6B },
@@ -49,15 +49,9 @@ export function planCamps(world) {
   const camps = [];
   for (const zone of ZONES) {
     let spot = null;
-    if (zone.id === 'sea' && world._shell) {
-      const sh = world._shell;
-      const tries = [[6, 4], [-6, 6], [8, 10], [-8, 2], [3, 14], [0, 8], [12, 0]];
-      for (const [dx, dz] of tries) {
-        const x = sh.x + dx, z = Math.max(SHORE_Z + 18, sh.z + dz);
-        if (spotOk(world, x, z, zone)) { spot = { x, z }; break; }
-      }
-      if (!spot) spot = search(world, zone, sh.x - 40, sh.x + 40);
-      if (!spot) spot = { x: sh.x - 8, z: Math.max(SHORE_Z + 18, sh.z + 2) };
+    if (zone.id === 'sea') {
+      // Nana Pearl stands in the open on the Coralhaven plaza, not beside the shell.
+      spot = { x: HAVEN.x, z: HAVEN.z };
     } else if (zone.id === 'town' && world.houses?.length) {
       for (const h of world.houses) {
         if (h.z < zone.z0 || h.z > zone.z1) continue;

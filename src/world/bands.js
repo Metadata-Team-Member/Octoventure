@@ -15,7 +15,7 @@ export const SHORE_Z = 460;
 export const SPAN = 720;
 
 /** inner edges of the playable land: past them the ground rises into the ranges and a soft wall holds the octopus */
-export const EDGE = { west: -690, east: 690, north: -690, sea: 735 };
+export const EDGE = { west: -690, east: 690, north: -690, sea: 860 };
 /** how far past the inner edge the octopus may go before the wall (on the foothill slope) */
 export const WALL = 26;
 
@@ -23,9 +23,25 @@ export const WALL = 26;
 export const ISLETS = [{ x: -430, z: 612, r: 30, top: 2.2 }, { x: -205, z: 684, r: 20, top: 1.6 }, { x: 250, z: 650, r: 26, top: 2.0 }, { x: 520, z: 602, r: 22, top: 1.8 }];
 export const ROCK = { x: 430, z: -385, rx: 55, rz: 26, h: 20 };
 
+/**
+ * Ningaloo haven: a flat amphitheatre on the southern shelf.
+ * The floor sits inside the sea wall. The channel is the gentle swim north, back to the beach.
+ * `plot` is the raised Home Plot on the floor (world x,z).
+ */
+export const HAVEN = {
+  x: 0,
+  z: 760,
+  floorR: 54,
+  rimR: 88,
+  floor: -12,
+  channelHalf: 18,
+  channelZ: 700,
+  plot: { x: 15, z: 762, r: 3.4, lift: 2.4 },
+};
+
 /** band order, south to north, with the northern edge (z) of each band (unwarped) and how dangerous it is */
 export const BANDS = [
-  { id: 'sea',   label: 'Ocean',            z0: SHORE_Z + 6, z1: 900,  danger: 0.0, biomes: ['sea'] },
+  { id: 'sea',   label: 'Ocean',            z0: SHORE_Z + 6, z1: 860,  danger: 0.0, biomes: ['sea'] },
   { id: 'shore', label: 'Shore',            z0: 330,  z1: SHORE_Z + 6, danger: 0.55, biomes: ['beach', 'dunes', 'headland', 'estuary', 'wetland'] },
   { id: 'town',  label: 'Suburb & farm',    z0: -40,  z1: 330,  danger: 0.85, biomes: ['suburb', 'town', 'farm'] },
   { id: 'bush',  label: 'Bush',             z0: -270, z1: -40,  danger: 1.15, biomes: ['bush', 'wetland', 'rainforest', 'riverbank'] },

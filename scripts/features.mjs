@@ -884,10 +884,13 @@ const uiBefore = await E(() => document.body.innerText.trim());
     };
     g.advance(0.05);
     shore.level = Math.abs(sea.position.y - w.seaLevel);
-    let sx = o.x, sz = o.z, found = false;
-    for (let s = 0; s < 1600 && !found; s += 3) {
-      const x = w.start.x + w.dir.x * s, z = w.start.z + w.dir.z * s;
-      if (w.seaDepth(x, z) > 2.2) { sx = x; sz = z; found = true; }
+    const from = w.shell || w.start;
+    let sx = from.x, sz = from.z, found = false;
+    for (let s = 0; s < 400 && !found; s += 3) {
+      const x = from.x + w.dir.x * s, z = from.z + w.dir.z * s;
+      if (z > 640) break;
+      const d = w.seaDepth(x, z);
+      if (d > 2.2 && d < 5) { sx = x; sz = z; found = true; }
     }
     G.teleport(sx - w.dir.x * 12, sz - w.dir.z * 12);
     const h = G.spawnPredator('human', w.dir.x * 12, w.dir.z * 12);

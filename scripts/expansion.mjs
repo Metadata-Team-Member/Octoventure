@@ -31,8 +31,8 @@ for (const seed of [45, 1, 42, 2026]) {
   const grotto = grottoOf(world);
   const far = (p) => Math.hypot(a.x - p.x, a.z - p.z);
   ok(world.bandAt(a.x, a.z) === BAND.sea && world.isSea(a.x, a.z), `seed ${seed}: village is in the sea`);
-  ok(a.depth >= 0.8 && a.depth <= 4, `seed ${seed}: seabed depth ${a.depth.toFixed(2)}`);
-  ok(far(shell) >= 14 && far(pearl) >= 14 && far(grotto) >= 14, `seed ${seed}: clear of shell, Nana Pearl and the grotto (${far(shell).toFixed(1)}, ${far(pearl).toFixed(1)}, ${far(grotto).toFixed(1)})`);
+  ok(a.depth >= 8 && a.depth <= 13, `seed ${seed}: seabed depth ${a.depth.toFixed(2)}`);
+  ok(far(shell) >= 14 && far(grotto) >= 14 && far(pearl) < 6, `seed ${seed}: clear of the shell and grotto, Nana Pearl on the plaza (${far(shell).toFixed(1)}, ${far(pearl).toFixed(1)}, ${far(grotto).toFixed(1)})`);
   ok(a.x === b.x && a.z === b.z && a.homes.length >= 5 && a.stalls.length === 3, `seed ${seed}: same plan twice, homes and stalls`);
 }
 

@@ -1,37 +1,5 @@
 // Sunken village layout. Pure data: no Three.js. Same seed, same village.
-import { SHORE_Z, BAND } from './bands.js';
-import { grottoOf } from '../systems/reef.js';
-
-const MIN = 14;
-
-function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
-function avoidOf(world) {
-  const shell = world.shell || world._shell || { x: -60, z: SHORE_Z + 50 };
-  const camps = world.npcCamps || [];
-  const pearl = camps.find((c) => c.id === 'sea') || { x: shell.x - 8, z: Math.max(SHORE_Z + 18, shell.z + 2) };
-  let grotto = { x: shell.x, z: shell.z + 80 };
-  try { grotto = grottoOf(world) || grotto; } catch { /* a stub world */ }
-  return { shell, pearl, grotto };
-}
-
-function clearOf(x, z, avoid) {
-  return dist({ x, z }, avoid.shell) >= MIN && dist({ x, z }, avoid.pearl) >= MIN && dist({ x, z }, avoid.grotto) >= MIN;
-}
-
-function spotOk(world, x, z, avoid) {
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-  if (z < SHORE_Z + 8 || z > 720) return false;
-  if (Math.abs(x) > 640) return false;
-  if (typeof world.bandAt === 'function' && world.bandAt(x, z) !== BAND.sea) return false;
-  if (typeof world.isSea === 'function' && !world.isSea(x, z)) return false;
-  const depth = world.seaDepth ? world.seaDepth(x, z) : 0;
-  if (depth < 0.8 || depth > 4) return false;
-  if (!clearOf(x, z, avoid)) return false;
-  return true;
-}
+import { HAVEN } from './bands.js';
 
 function hash(seed, i) {
   let h = (seed ^ (i * 0x9e3779b1)) >>> 0;
@@ -39,69 +7,63 @@ function hash(seed, i) {
   return (h ^ (h >>> 15)) >>> 0;
 }
 
-/** a village on the seabed, clear of the starting shell, Nana Pearl and the grotto */
+/**
+ * Coralhaven on the amphitheatre floor. North (−z) stays open: that is the swim back to the beach.
+ * The welcome arch sits just south of Nana Pearl so a new game faces her and the channel beyond.
+ * Seed only changes how many shell-homes ring the south side.
+ */
 export function planVillage(world) {
   const seed = (world.seed >>> 0) || 1;
-  const avoid = avoidOf(world);
-  const shell = avoid.shell;
-  let best = null;
-  let bestScore = 1e12;
-  for (let i = 0; i < 420; i++) {
-    const h = hash(seed, i + 3);
-    const ang = ((h % 628) / 100);
-    const rad = 22 + (h % 48);
-    const x = shell.x + Math.cos(ang) * rad + ((hash(seed, i + 90) % 17) - 8);
-    const z = Math.max(SHORE_Z + 16, shell.z + 10) + Math.abs(Math.sin(ang)) * (16 + (h % 36));
-    if (!spotOk(world, x, z, avoid)) continue;
-    const depth = world.seaDepth(x, z);
-    const score = Math.abs(depth - 1.8) * 4 + Math.abs(rad - 34) * 0.02 + (h % 1000) * 1e-6;
-    if (score < bestScore) { bestScore = score; best = { x, z, depth }; }
-  }
-  if (!best) {
-    for (let z = SHORE_Z + 20; z <= 700 && !best; z += 4) {
-      for (let x = shell.x - 90; x <= shell.x + 90; x += 4) {
-        if (!spotOk(world, x, z, avoid)) continue;
-        best = { x, z, depth: world.seaDepth(x, z) };
-        break;
-      }
-    }
-  }
-  if (!best) {
-    const x = shell.x + 36;
-    const z = Math.min(700, Math.max(SHORE_Z + 40, shell.z + 36));
-    best = { x, z, depth: world.seaDepth ? world.seaDepth(x, z) : 1.5 };
-  }
-  const cx = +best.x.toFixed(2);
-  const cz = +best.z.toFixed(2);
-  const yaw = ((hash(seed, 7) % 628) / 100);
-  const local = (lx, lz) => ({ x: +(cx + Math.cos(yaw) * lx - Math.sin(yaw) * lz).toFixed(2), z: +(cz + Math.sin(yaw) * lx + Math.cos(yaw) * lz).toFixed(2) });
-  const homes = [];
+  const H = HAVEN;
+  const cx = H.x;
+  const cz = H.z;
+  const depth = world.seaDepth ? world.seaDepth(cx, cz) : 12;
+  const yaw = 0;
+  const local = (lx, lz) => ({ x: +(cx + lx).toFixed(2), z: +(cz + lz).toFixed(2) });
+  const homeSpots = [[-7.2, 4.4], [7.4, 4.8], [-8.6, 0.2], [8.8, -0.4], [-6.2, 8.4], [6.4, 8.6], [-9.4, 6.6]];
   const homeN = 5 + (hash(seed, 2) % 3);
+  const homes = [];
   for (let i = 0; i < homeN; i++) {
-    const a = (i / homeN) * Math.PI * 2 + 0.4;
-    const rad = 6.2 + (i % 2) * 1.4;
-    const p = local(Math.cos(a) * rad, Math.sin(a) * rad);
+    const [lx, lz] = homeSpots[i];
+    const p = local(lx, lz);
+    const a = Math.atan2(lx, lz);
     homes.push({ kind: 'home', ...p, rot: a + Math.PI, scale: 1.7 + (i % 3) * 0.15, variant: i % 2 });
   }
   const lanterns = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    lanterns.push({ kind: 'lantern', ...local(Math.cos(a) * 3.3, Math.sin(a) * 3.3), rot: a });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    lanterns.push({ kind: 'lantern', ...local(Math.sin(a) * 4.2, Math.cos(a) * 4.2), rot: a });
   }
-  const stalls = [0, 1, 2].map((i) => {
-    const a = -0.9 + i * 0.7;
-    return { kind: 'stall', ...local(Math.cos(a) * 8.4, Math.sin(a) * 4.6 - 1.2), rot: a + Math.PI, i };
-  });
-  const arch = { kind: 'arch', ...local(0, -9.2), rot: yaw };
-  const hall = { kind: 'hall', ...local(0, 7.4), rot: yaw + 0.2 };
-  const plaza = { kind: 'plaza', x: cx, z: cz, r: 4.2 };
-  const sharkC = local(0, 16);
-  let sx = sharkC.x, sz = sharkC.z;
-  for (let k = 0; k < 12; k++) {
-    const d = world.seaDepth ? world.seaDepth(sx, sz) : 2;
-    if (d > 1.2) break;
-    sz += 4;
+  const stalls = [0, 1, 2].map((i) => ({
+    kind: 'stall', ...local(-16.5, 2.2 + (i - 1) * 3.6), rot: Math.PI / 2, i,
+  }));
+  const arch = { kind: 'arch', ...local(0, 6.2), rot: 0, span: 2.8, tall: 1.05 };
+  const gate = { kind: 'arch', ...local(0, -16), rot: 0, span: 6.4, tall: 1.45 };
+  const hall = { kind: 'hall', ...local(12.5, -6.5), rot: -0.6 };
+  const plaza = { kind: 'plaza', x: cx, z: cz, r: 5.4 };
+  const plot = { kind: 'plot', x: H.plot.x, z: H.plot.z, r: H.plot.r };
+  const bench = { kind: 'bench', ...local(15, -1.6), rot: Math.PI };
+  const pillars = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const lx = Math.sin(a) * 26, lz = Math.cos(a) * 26;
+    if (lz < -14 && Math.abs(lx) < 12) continue;
+    pillars.push({ kind: 'pillar', ...local(lx, lz), rot: a });
   }
-  const buildings = [...homes, ...lanterns, plaza, arch, hall, ...stalls, { kind: 'shark', x: sx, z: sz, r: 11 }];
-  return { x: cx, z: cz, r: 14, depth: best.depth, yaw, buildings, stalls, homes, lanterns, plaza, arch, hall, shark: { x: sx, z: sz, r: 11 } };
+  const terraces = [
+    // The market row sits on the east lip. The solid block stops short of the counters so a swimmer is not pushed out of the shop.
+    { kind: 'terrace', ...local(-18, 3), hw: 6.5, hd: 5.2, lift: 1.7, block: { ...local(-20.9, 3), hw: 3.6, hd: 4.8 } },
+    { kind: 'terrace', ...local(0, 18), hw: 8.2, hd: 3.6, lift: 1.55 },
+    { kind: 'terrace', ...local(24, -8), hw: 3.4, hd: 2.6, lift: 1.35 },
+  ];
+  const shark = { x: cx + 34, z: cz + 6, r: 10 };
+  const spawn = { kind: 'spawn', ...local(0, 11) };
+  const buildings = [
+    ...homes, ...lanterns, plaza, arch, gate, hall, ...stalls, plot, bench, ...pillars, ...terraces,
+    { kind: 'shark', x: shark.x, z: shark.z, r: shark.r },
+  ];
+  return {
+    x: cx, z: cz, r: 30, depth, yaw, buildings, stalls, homes, lanterns, plaza, arch, gate, hall, shark,
+    pillars, terraces, plot, bench, spawn,
+  };
 }

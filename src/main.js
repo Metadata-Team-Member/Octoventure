@@ -39,6 +39,8 @@ import { installJettyFromUrl } from './world/jettyModel.js';
 import jettyUrl from './assets/models/jetty.glb?url';
 import { installWindmillBoabFromUrl } from './world/windmillBoabModel.js';
 import windmillBoabUrl from './assets/models/windmill_boab.glb?url';
+import { installCoralhavenFromUrl } from './world/coralhavenModel.js';
+import coralhavenKitUrl from './assets/models/coralhaven_kit.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -68,6 +70,7 @@ async function boot() {
   try { await installFireflyFromUrl(fireflyUrl); } catch { /* fireflies keep the procedural model */ }
   try { await installJettyFromUrl(jettyUrl); } catch { /* jetty keeps procedural fallback */ }
   try { await installWindmillBoabFromUrl(windmillBoabUrl); } catch { /* windmill boab skipped if glb missing */ }
+  try { await installCoralhavenFromUrl(coralhavenKitUrl); } catch { /* Coralhaven keeps procedural fallback */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

@@ -19,7 +19,7 @@ import { HUE_KINDS, LANDMARK_KINDS } from './props.js';
 import { buildGeoLib } from './geoLib.js';
 import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
-import { EDGE } from './bands.js';
+import { EDGE, HAVEN, SHORE_Z } from './bands.js';
 import { createWindmillBoabMesh } from './windmillBoabModel.js';
 
 export const FOG_COLOR = 0xcfe6f2;
@@ -722,6 +722,36 @@ export class WorldView {
     this.stats.chunksVisible = vis;
   }
 
+  /** Deep in Coralhaven the land is already lost in the water fog, so don't draw it. */
+  _havenCull(px, pz) {
+    const H = HAVEN;
+    const dx = px - H.x, dz = pz - H.z;
+    const inBowl = dx * dx + dz * dz < (H.rimR + 12) * (H.rimR + 12)
+      || (Math.abs(dx) < H.channelHalf + 8 && pz > H.channelZ - 10 && pz < H.z);
+    const deep = inBowl && this.world.seaDepth(px, pz) > 6;
+    if (!deep) {
+      if (this.ranges) this.ranges.visible = true;
+      if (this.landmarkGroup) this.landmarkGroup.visible = true;
+      if (this._havenHid) {
+        this._havenHid = false;
+        const R2 = this.visRadius * this.visRadius;
+        for (const grp of this.chunks.values()) {
+          const u = grp.userData;
+          grp.visible = (u.cx - px) ** 2 + (u.cz - pz) ** 2 < R2;
+        }
+      }
+      return;
+    }
+    this._havenHid = true;
+    if (this.ranges) this.ranges.visible = false;
+    // Norfolk pines and coastal landmarks ignore the underwater fog (fog: false), so hide them while deep in the basin
+    if (this.landmarkGroup) this.landmarkGroup.visible = false;
+    for (const grp of this.chunks.values()) {
+      // also hide shore-band chunks (beach, dunes, headland trees) that sit above the underwater horizon
+      if (grp.userData.cz < SHORE_Z + 60) grp.visible = false;
+    }
+  }
+
   // ------------------------------------------------------------ flowing river (visual; the discs still carve and hydrate)
   _buildRiver() {
     const w = this.world;
@@ -1341,6 +1371,7 @@ export class WorldView {
     }
     if (playerPos) {
       this._streamAndCull(dt, playerPos.x, playerPos.z);
+      this._havenCull(playerPos.x, playerPos.z);
       this._updateFish(dt, playerPos.x, playerPos.z);
     }
     // landmarks sit in the haze: tint them with the fog colour and dim them at night

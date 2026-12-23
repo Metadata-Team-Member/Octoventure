@@ -413,7 +413,8 @@ export class Reef {
       flowAt(w, o.x, o.z, o.swim, _flow);
       if (!o.carried && !o.tunnel) {
         const nx = o.x + _flow.x * dt, nz = o.z + _flow.z * dt;
-        const r = w.resolve(nx, nz, 0.7 * (o.sz || 1));
+        const hit = { x: nx, z: nz, y: o.y, hit: false };
+        const r = w.resolve(nx, nz, 0.7 * (o.sz || 1), hit);
         o.x = r.x; o.z = r.z;
       }
     }
