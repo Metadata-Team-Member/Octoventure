@@ -11,6 +11,7 @@ import { buildShellGeos } from '../world/geoLib.js';
 import { seat, instanceSpec, geoHeight, shellScale, shellKind, fitDisc } from '../world/placement.js';
 import { dotTexture, haloTexture } from '../world/worldView.js';
 import { CONFIG } from '../config.js';
+import { babyOctopusTemplate } from '../world/babyOctopusModel.js';
 import { clamp, smoothstep as ss } from '../util/rng.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
@@ -66,7 +67,7 @@ export class Collectibles {
     for (const sh of world.shells) if (sh.reg) gadd(this.grid, 20, sh);
     this.active = new Set(); this.actT = 0;
     // ---- babies
-    this.babyGeo = babyGeometry();
+    this.babyGeo = babyOctopusTemplate()?.staticGeo || babyGeometry();
     this.babyMat = toonMat({ vertexColors: true, roughness: 0.4, emissive: 0x0a3a9a, emissiveIntensity: 0.0 });
     this.fx = [];                 // running rescue animations
     this.dotMat = new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, map: dotTexture(), transparent: true, depthWrite: false, vertexColors: true });
@@ -216,7 +217,7 @@ export class Collectibles {
     o.health = Math.min(100, o.health + 12); o.energy = Math.min(o.energy + 20, CONFIG.camo.maxEnergy);
     o.glowBoost = 1;
   }
-  dispose() { for (const f of this.fx) f.dispose(); this.scene.remove(this.root); for (const k in this.geos) { this.geos[k].dispose(); this.meshes[k].dispose(); } this.mat.dispose(); this.babyGeo.dispose(); this.babyMat.dispose(); this.peek.dispose(); this.glint.geometry.dispose(); this.glint.material.dispose(); this.dotMat.dispose(); }
+  dispose() { for (const f of this.fx) f.dispose(); this.scene.remove(this.root); for (const k in this.geos) { this.geos[k].dispose(); this.meshes[k].dispose(); } this.mat.dispose(); if (!this.babyGeo.userData?.shared) this.babyGeo.dispose(); this.babyMat.dispose(); this.peek.dispose(); this.glint.geometry.dispose(); this.glint.material.dispose(); this.dotMat.dispose(); }
 }
 
 /** ~5 s of celebration: pops up, bubbles, rings glow, scampers & swirls, dissolves into a puddle, soft chime (audio) */

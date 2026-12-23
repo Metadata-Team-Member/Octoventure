@@ -5,6 +5,30 @@ import { loadSave } from './systems/save.js';
 import { ensureNpcModels } from './entities/npcs.js';
 import { installSeagullFromUrl } from './world/seagullModel.js';
 import seagullUrl from './assets/models/seagull.glb?url';
+import { installDogFromUrl } from './world/dogModel.js';
+import dogUrl from './assets/models/dog.glb?url';
+import { installCatFromUrl } from './world/catModel.js';
+import catUrl from './assets/models/cat.glb?url';
+import { installFoxFromUrl } from './world/foxModel.js';
+import foxUrl from './assets/models/fox.glb?url';
+import { installSnakeFromUrl } from './world/snakeModel.js';
+import snakeUrl from './assets/models/snake.glb?url';
+import { installGoannaFromUrl } from './world/goannaModel.js';
+import goannaUrl from './assets/models/goanna.glb?url';
+import { installMagpieFromUrl } from './world/magpieModel.js';
+import magpieUrl from './assets/models/magpie.glb?url';
+import { installKookaburraFromUrl } from './world/kookaburraModel.js';
+import kookaburraUrl from './assets/models/kookaburra.glb?url';
+import { installEagleFromUrl } from './world/eagleModel.js';
+import eagleUrl from './assets/models/eagle.glb?url';
+import { installHeronFromUrl } from './world/heronModel.js';
+import heronUrl from './assets/models/heron.glb?url';
+import { installBeeFromUrl } from './world/beeModel.js';
+import beeUrl from './assets/models/bee.glb?url';
+import { installButterflyFromUrl } from './world/butterflyModel.js';
+import butterflyUrl from './assets/models/butterfly.glb?url';
+import { installBabyOctopusFromUrl } from './world/babyOctopusModel.js';
+import babyOctopusUrl from './assets/models/baby_octopus.glb?url';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -17,6 +41,18 @@ installDebugHooks(game);
 async function boot() {
   try { await ensureNpcModels(); } catch { /* camps still exist; elders simply do not appear */ }
   try { await installSeagullFromUrl(seagullUrl); } catch { /* the gulls keep the procedural model */ }
+  try { await installDogFromUrl(dogUrl); } catch { /* dogs keep the procedural model */ }
+  try { await installCatFromUrl(catUrl); } catch { /* cats keep the procedural model */ }
+  try { await installFoxFromUrl(foxUrl); } catch { /* foxes keep the procedural model */ }
+  try { await installSnakeFromUrl(snakeUrl); } catch { /* snakes keep the procedural model */ }
+  try { await installGoannaFromUrl(goannaUrl); } catch { /* goannas keep the procedural model */ }
+  try { await installMagpieFromUrl(magpieUrl); } catch { /* magpies keep the procedural model */ }
+  try { await installKookaburraFromUrl(kookaburraUrl); } catch { /* kookaburras keep the procedural model */ }
+  try { await installEagleFromUrl(eagleUrl); } catch { /* eagles keep the procedural model */ }
+  try { await installHeronFromUrl(heronUrl); } catch { /* herons keep the procedural model */ }
+  try { await installBeeFromUrl(beeUrl); } catch { /* bees keep the procedural model */ }
+  try { await installButterflyFromUrl(butterflyUrl); } catch { /* butterflies keep the procedural model */ }
+  try { await installBabyOctopusFromUrl(babyOctopusUrl); } catch { /* babies keep the procedural model */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();

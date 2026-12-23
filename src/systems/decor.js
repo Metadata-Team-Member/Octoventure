@@ -6,6 +6,7 @@ import { toonMat, outlineMat, outline } from '../world/toon.js';
 import { seat } from '../world/placement.js';
 import { ALL_ITEMS, DYE_COLOR } from './items.js';
 import { isDecorId, isKeep, isTrophy } from './placeables.js';
+import { babyOctopusTemplate } from '../world/babyOctopusModel.js';
 
 export const DECOR_NEAR = 3.4;
 export const DECOR_MAX = 12;
@@ -308,15 +309,22 @@ export class Decor {
   ensureVisitor() {
     if (this.visitor) return;
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), toonMat({ color: 0xe3b04a }));
-    body.scale.set(1, 0.75, 1.15);
-    body.position.y = 0.12;
-    g.add(body);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 4), toonMat({ color: 0x1a1a1a }));
-    eye.position.set(0.05, 0.16, 0.1);
-    const eye2 = eye.clone();
-    eye2.position.x = -0.05;
-    g.add(eye, eye2);
+    const bTpl = babyOctopusTemplate();
+    if (bTpl?.staticGeo) {
+      const body = new THREE.Mesh(bTpl.staticGeo, toonMat({ vertexColors: true, roughness: 0.45 }));
+      body.scale.setScalar(0.85);
+      g.add(body);
+    } else {
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), toonMat({ color: 0xe3b04a }));
+      body.scale.set(1, 0.75, 1.15);
+      body.position.y = 0.12;
+      g.add(body);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 5, 4), toonMat({ color: 0x1a1a1a }));
+      eye.position.set(0.05, 0.16, 0.1);
+      const eye2 = eye.clone();
+      eye2.position.x = -0.05;
+      g.add(eye, eye2);
+    }
     outline(g, outlineMat());
     g.visible = false;
     this.root.add(g);

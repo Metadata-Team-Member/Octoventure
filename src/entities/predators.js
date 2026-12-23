@@ -16,6 +16,15 @@ import { inkDeter } from '../systems/ink.js';
 import { planLife, AGGRO } from '../world/bands.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { seagullTemplate } from '../world/seagullModel.js';
+import { dogTemplate } from '../world/dogModel.js';
+import { catTemplate } from '../world/catModel.js';
+import { foxTemplate } from '../world/foxModel.js';
+import { snakeTemplate } from '../world/snakeModel.js';
+import { goannaTemplate } from '../world/goannaModel.js';
+import { magpieTemplate } from '../world/magpieModel.js';
+import { kookaburraTemplate } from '../world/kookaburraModel.js';
+import { eagleTemplate } from '../world/eagleModel.js';
+import { heronTemplate } from '../world/heronModel.js';
 
 let RND = Math.random;
 const _up = new THREE.Vector3(0, 1, 0), _sv = new THREE.Vector3(), _sn = { x: 0, y: 1, z: 0 };
@@ -416,7 +425,7 @@ let GULL_MAT = null;
  * Soft-toon silver gull from seagull.glb. parts.g holds the skinned model; legs / head / wings stay empty so the
  * procedural per-part posing in sync() is skipped and the animation clips drive the bird instead (animateGull).
  */
-function buildGullModel(tpl) {
+function buildGullModel(tpl, kind = 'gull') {
   const g = new THREE.Group();
   const model = SkeletonUtils.clone(tpl.scene);
   g.add(model);
@@ -436,7 +445,11 @@ function buildGullModel(tpl) {
     a.setLoop(THREE.LoopRepeat, Infinity);
     actions[clip.name] = a;
   }
-  return { g, legs: [], head: null, wings: [], rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
+  const head = kind !== 'gull' ? (model.getObjectByName('head') || null) : null;
+  const wingL = kind !== 'gull' ? model.getObjectByName('wing_L') : null;
+  const wingR = kind !== 'gull' ? model.getObjectByName('wing_R') : null;
+  const wings = (wingL && wingR) ? [wingL, wingR] : [];
+  return { g, legs: [], head, wings, rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
 }
 
 /** Pick the gull clip from what the bird is doing: folded idle / walking on the shore, wingbeats in the air, swept wings on a dive. */
@@ -452,10 +465,98 @@ function gullClipFor(p) {
   return p.speed > 0.35 ? 'walk' : 'idle';
 }
 
-function animateGull(p, dt) {
+function dogClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.5) return 'run';
+  if (p.state === 'search' || p.trackPt) return 'sniff';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function catClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'stalk' || p.state === 'wiggle') return 'stalk';
+  if (p.state === 'pounce' || p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.2) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function foxClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.5) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function snakeClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 0.25) return 'slither';
+  return 'idle';
+}
+
+function goannaClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'chase' || p.state === 'attack' || p.state === 'flee' || p.speed > 4.2) return 'run';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function magpieClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'perch') return 'idle';
+  if (p.state === 'swoop' || p.state === 'dive') return 'glide';
+  if ((p.alt || 0) > 0.35 || (p.lift || 0) > 0.35 || p.state === 'hopflight' || p.state === 'climb' || p.state === 'flee' || p.state === 'alert') return 'fly';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function kookaburraClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'perch') return p.preen ? 'laugh' : 'idle';
+  if (p.state === 'swoop' || p.state === 'dive') return 'glide';
+  if ((p.alt || 0) > 0.35 || (p.lift || 0) > 0.35 || p.state === 'hopflight' || p.state === 'climb' || p.state === 'flee' || p.state === 'alert') return 'fly';
+  return 'idle';
+}
+
+function eagleClipFor(p) {
+  if (p.dead) return 'idle';
+  if ((p.alt || 0) < 0.35 && (p.lift || 0) < 0.35 && p.state === 'perch') return 'idle';
+  if (p.state === 'climb' || p.state === 'alert' || p.state === 'flee') return 'fly';
+  return 'glide';
+}
+
+function heronClipFor(p) {
+  if (p.dead) return 'idle';
+  if ((p.lift || 0) > 0.35) return (p.state === 'flee' || p.state === 'climb') ? 'fly' : 'glide';
+  return p.speed > 0.35 ? 'walk' : 'idle';
+}
+
+function rigTemplateFor(kind) {
+  if (kind === 'gull') return seagullTemplate();
+  if (kind === 'dog') return dogTemplate();
+  if (kind === 'cat') return catTemplate();
+  if (kind === 'fox') return foxTemplate();
+  if (kind === 'snake') return snakeTemplate();
+  if (kind === 'goanna') return goannaTemplate();
+  if (kind === 'magpie') return magpieTemplate();
+  if (kind === 'kookaburra') return kookaburraTemplate();
+  if (kind === 'eagle') return eagleTemplate();
+  if (kind === 'heron') return heronTemplate();
+  return null;
+}
+
+function rigClipFor(p) {
+  if (p.kind === 'dog') return dogClipFor(p);
+  if (p.kind === 'cat') return catClipFor(p);
+  if (p.kind === 'fox') return foxClipFor(p);
+  if (p.kind === 'snake') return snakeClipFor(p);
+  if (p.kind === 'goanna') return goannaClipFor(p);
+  if (p.kind === 'magpie') return magpieClipFor(p);
+  if (p.kind === 'kookaburra') return kookaburraClipFor(p);
+  if (p.kind === 'eagle') return eagleClipFor(p);
+  if (p.kind === 'heron') return heronClipFor(p);
+  return gullClipFor(p);
+}
+
+function animateRig(p, dt) {
   const rig = p.parts.rig;
   if (!rig) return;
-  const want = gullClipFor(p);
+  const want = rigClipFor(p);
   const next = rig.actions[want] || rig.actions.idle;
   if (next && rig.current !== want) {
     if (!rig.current) {
@@ -467,7 +568,7 @@ function animateGull(p, dt) {
     }
     rig.current = want;
   }
-  if (next && want === 'walk') next.timeScale = 0.7 + 0.6 * Math.min(1.2, p.speed / 2.4);
+  if (next && (want === 'walk' || want === 'run')) next.timeScale = 0.75 + 0.55 * Math.min(1.3, p.speed / (want === 'run' ? 8.5 : 2.4));
   else if (next) next.timeScale = 1;
   rig.mixer.update(p.dead ? 0 : dt);
 }
@@ -476,8 +577,8 @@ function animateGull(p, dt) {
 export class Predator {
   constructor(kind, x, z, world, scene) {
     this.kind = kind; this.spec = SPECIES[kind]; this.world = world;
-    const gullTpl = kind === 'gull' ? seagullTemplate() : null;
-    const m = gullTpl ? buildGullModel(gullTpl) : bake(this.spec.build());
+    const rigTpl = rigTemplateFor(kind);
+    const m = rigTpl ? buildGullModel(rigTpl, kind) : bake(this.spec.build());
     this.parts = m;
     this.group = new THREE.Group(); this.group.add(m.g);
     m.g.traverse((o) => { if (o.isMesh) o.castShadow = CONFIG.graphics.shadows; });
@@ -1173,7 +1274,7 @@ export class Predator {
   }
 
   sync(dt = 0) {
-    if (this.parts.rig) animateGull(this, dt || 0.016);
+    if (this.parts.rig) animateRig(this, dt || 0.016);
     this.updateShadow();
     const s = this.spec, p = this.parts, t = this.phase;
     this.group.position.set(this.x, this.y + (this.lift || 0), this.z);
@@ -1199,8 +1300,12 @@ export class Predator {
         const perched = this.state === 'perch';
         p.wings.forEach((w, i) => {
           const side = i ? -1 : 1;
-          const fold = perched ? -0.9 + 0.1 * Math.sin(this.phase * 0.7 + this.seed) + flick : this.state === 'alert' ? 1.0 : this.state === 'swoop' ? 0.6 : this.state === 'hopflight' ? Math.sin(this.phase * 14 + this.seed) * 0.55 : Math.sin(this.phase * 16) * 0.7;
-          w.rotation.z = side * fold;
+          if (p.rig) {
+            if (perched) w.rotation.z += side * (0.1 * Math.sin(this.phase * 0.7 + this.seed) + flick);
+          } else {
+            const fold = perched ? -0.9 + 0.1 * Math.sin(this.phase * 0.7 + this.seed) + flick : this.state === 'alert' ? 1.0 : this.state === 'swoop' ? 0.6 : this.state === 'hopflight' ? Math.sin(this.phase * 14 + this.seed) * 0.55 : Math.sin(this.phase * 16) * 0.7;
+            w.rotation.z = side * fold;
+          }
         });
         if (p.g) {
           p.g.position.x = perched ? this.hopShift : 0;
@@ -1210,7 +1315,7 @@ export class Predator {
           p.head.rotation.y += this.idleHead;
           if (this.preen) { p.head.rotation.z = 0.85; p.head.rotation.x = 0.55; p.head.rotation.y += 0.7; }
         }
-      } else p.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (this.state === 'dive' ? 0.7 : this.state === 'alert' ? 0.45 : flap + 0.08); });
+      } else if (!p.rig) p.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (this.state === 'dive' ? 0.7 : this.state === 'alert' ? 0.45 : flap + 0.08); });
       this.group.rotation.z = Math.sin(t * 0.2) * 0.15;
       this.group.rotation.x = this.state === 'dive' || this.state === 'swoop' ? 0.6 : this.state === 'climb' ? -0.35 : this.state === 'hopflight' ? -0.18 : 0;
       return;
@@ -1255,7 +1360,7 @@ export class Predator {
     if (p.claws) p.claws.forEach((c, i) => { c.position.y = 0.7 + (this.state === 'attack' ? Math.sin(this.lunge * Math.PI) * 0.4 : Math.sin(t * 2 + i) * 0.04); });
     const lowSlung = this.kind === 'cat' || this.kind === 'fox' || this.kind === 'dog';
     if (this.crouch) { p.g.scale.y = 1 - 0.3 * this.crouch; if (this.state !== 'stalk' && this.state !== 'pounce') this.crouch = Math.max(0, this.crouch - dt * 3); } else p.g.scale.y = lowSlung ? 1 - 0.1 * av : 1;     // a quick crouch before they commit
-    if (p.wings && !s.flying) p.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (this.lift > 0.4 ? Math.sin(this.phase * 14) * 0.7 : 0.55 * av); });     // wings half-raised when alarmed
+    if (p.wings && !s.flying && !p.rig) p.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (this.lift > 0.4 ? Math.sin(this.phase * 14) * 0.7 : 0.55 * av); });     // wings half-raised when alarmed
     // body bob / lunge
     const strike = this.state === 'attack' ? Math.sin(this.lunge * Math.PI) : 0;
     const wind = this.state === 'attack' && this.windup > 0 ? 1 - this.windup / (this.windup0 || 0.25) : 0;      // 0 -> 1 over the anticipation
