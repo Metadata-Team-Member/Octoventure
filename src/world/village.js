@@ -6,6 +6,7 @@ import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
 import { SHORE_Z } from './bands.js';
 import { coralhavenPiece } from './coralhavenModel.js';
+import { addHavenDress, syncHavenDress } from './havenDress.js';
 
 function mesh(geo, mat) {
   const m = new THREE.Mesh(geo, mat);
@@ -92,6 +93,11 @@ export class Village {
     this.keepers = [];
     this.shark = null;
     this.beamMat = null;
+    this.dress = null;
+    this.pearlMesh = null;
+    this.babyMesh = null;
+    this.pearlGot = new Set();
+    this.babyN = 0;
   }
 
   rebuild(world) {
@@ -350,6 +356,7 @@ export class Village {
     this.addHavenModules(world, plan, yAt, add);
     this.seatColliders(world, plan);
     this.seedMarket(world, plan);
+    addHavenDress(this, world, plan);
     world.marketCalm = { x: plan.x, z: plan.z, r: 34 };
     return plan;
   }
@@ -471,6 +478,86 @@ export class Village {
       this.shark.userData.ang += dt * 0.18;
       this.placeShark(this.shark.userData.ang, world);
     }
+    if (this.dress?.visible) syncHavenDress(this, world, this.t);
+  }
+
+  setBabyCount(n) {
+    this.babyN = Math.max(0, Math.min(12, n | 0));
+  }
+
+  setPearlGot(ids) {
+    this.pearlGot = new Set(ids || []);
+    this.syncPearls(this.t || 0);
+  }
+
+  notePearl(id) {
+    if (!this.pearlGot) this.pearlGot = new Set();
+    this.pearlGot.add(id);
+  }
+
+  syncPearls(t) {
+    const mesh = this.pearlMesh;
+    const spots = this.plan?.pearls || [];
+    if (!mesh || !spots.length) return;
+    const dummy = this._dummy || (this._dummy = new THREE.Object3D());
+    const got = this.pearlGot || new Set();
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
+      const hide = got.has(s.id);
+      const bob = hide ? 0 : Math.sin(t * 1.2 + i) * 0.05;
+      dummy.position.set(s.x, (s.y || 0) + bob, s.z);
+      dummy.rotation.set(0, t * 0.15 + i, 0);
+      dummy.scale.setScalar(hide ? 0.0001 : 1.7);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.count = spots.length;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  syncBabies(world, t) {
+    const mesh = this.babyMesh;
+    const plan = this.plan;
+    if (!mesh || !plan) return;
+    const n = this.babyN || 0;
+    const dummy = this._dummy || (this._dummy = new THREE.Object3D());
+    for (let i = 0; i < n; i++) {
+      const ang = t * 0.18 + i * (Math.PI * 2 / 12);
+      const rad = 3.2 + (i % 5) * 0.55;
+      const x = plan.x + Math.sin(ang) * rad;
+      const z = plan.z + Math.cos(ang) * rad * 0.86;
+      const y = world.heightAt(x, z) + 0.02 + Math.sin(t * 1.5 + i) * 0.07;
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, -ang + Math.PI / 2, 0);
+      dummy.scale.setScalar(0.92);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** a pearl on the floor within reach, or null */
+  scoopPearls(x, z, r = 1.6) {
+    const spots = this.plan?.pearls || [];
+    const got = this.pearlGot;
+    for (const s of spots) {
+      if (got?.has(s.id)) continue;
+      if (Math.hypot(s.x - x, s.z - z) <= r) return s;
+    }
+    return null;
+  }
+
+  chestNear(x, z, r = 3.2) {
+    const c = this.plan?.chest;
+    if (!c) return null;
+    return Math.hypot(x - c.x, z - c.z) <= r ? c : null;
+  }
+
+  armourNear(x, z, r = 3.2) {
+    const c = this.plan?.armourer;
+    if (!c) return null;
+    return Math.hypot(x - c.x, z - c.z) <= r ? c : null;
   }
 
   /** nearest stall within r, or null */
@@ -810,6 +897,20 @@ export class Village {
     if (plan.bench) {
       const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;
       world._addBox(plan.bench.x, plan.bench.z, 0.8, 0.4, { kind: 'haven', climb: false, ceiling });
+    }
+    if (plan.chest) world._addBox(plan.chest.x, plan.chest.z, 0.55, 0.4, { kind: 'haven', climb: false });
+    if (plan.armourer) world._addBox(plan.armourer.x, plan.armourer.z, 0.7, 0.5, { kind: 'haven', climb: false });
+    const posts = plan.wall || [];
+    for (let i = 0; i < posts.length; i++) {
+      const a = posts[i], b = posts[(i + 1) % posts.length];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 18) continue;
+      const steps = Math.max(1, Math.round(d / 4));
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        world._addCircle(a.x + dx * t, a.z + dz * t, 2.6, { kind: 'haven', climb: false });
+      }
     }
   }
 }

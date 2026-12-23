@@ -43,7 +43,16 @@ export const CORALHAVEN_PIECES = [
   'PlazaMedallion',
 ];
 
+/** Drop-in Blender slots. Gameplay places these by name; a missing file uses a procedural stand-in. */
+export const CORALHAVEN_SLOTS = ['MarketVendor', 'Armourer', 'StorageChest'];
+const SLOT_FILE = {
+  MarketVendor: 'coralhaven_npcs.glb',
+  Armourer: 'coralhaven_npcs.glb',
+  StorageChest: 'coralhaven_chest.glb',
+};
+
 let _kit = null;
+let _slots = {};
 
 function isNode() {
   return typeof window === 'undefined' && typeof process !== 'undefined' && !!process.versions?.node && typeof process.getBuiltinModule === 'function';
@@ -153,4 +162,48 @@ export function hasCoralhavenKit() {
   return !!_kit;
 }
 
+export function coralhavenSlot(name) {
+  return _slots[name] ?? null;
+}
+
+function readOptional(file) {
+  try {
+    const { readFileSync, existsSync } = process.getBuiltinModule('fs');
+    const { dirname, join } = process.getBuiltinModule('path');
+    const { fileURLToPath } = process.getBuiltinModule('url');
+    const p = join(dirname(fileURLToPath(import.meta.url)), '../assets/models/', file);
+    if (!existsSync(p)) return null;
+    const buf = readFileSync(p);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  } catch { return null; }
+}
+
+async function parseSlotBuffer(buffer) {
+  const gltf = await new GLTFLoader().parseAsync(buffer, '');
+  gltf.scene.updateMatrixWorld(true);
+  const out = {};
+  for (const name of CORALHAVEN_SLOTS) {
+    const node = gltf.scene.getObjectByName(name);
+    if (node) out[name] = bakePiece(node);
+  }
+  return out;
+}
+
+/** Browser: pass the inlined urls for coralhaven_npcs.glb and coralhaven_chest.glb when those files exist. */
+export async function installCoralhavenSlotsFromUrls({ npcs, chest } = {}) {
+  if (npcs) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(npcs)));
+  if (chest) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(chest)));
+  return _slots;
+}
+
 if (isNode()) _kit = await parseGlb(readBytesNode());
+if (isNode()) {
+  const seen = new Set();
+  for (const name of CORALHAVEN_SLOTS) {
+    const file = SLOT_FILE[name];
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const bytes = readOptional(file);
+    if (bytes) Object.assign(_slots, await parseSlotBuffer(bytes));
+  }
+}
