@@ -14,11 +14,11 @@ import { Levels } from './levels.js';
 import { Journal } from './journal.js';
 import { cleanMissions } from './missions.js';
 import { isDecorId } from './placeables.js';
-import { cleanMarket } from './market.js';
+import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -108,6 +108,14 @@ export const MIGRATIONS = {
     daily: o.daily && typeof o.daily === 'object' ? o.daily : { lastKey: '', request: '', done: false },
     calendar: o.calendar && typeof o.calendar === 'object' ? o.calendar : { days: [] },
   }),
+  // v14 adds the pearl wallet, the home-plot chest, bought armour and which reef pearls were picked up.
+  13: (o) => ({
+    ...o, v: 14,
+    pearls: 0,
+    chest: [],
+    armour: { owned: ['none'], equipped: 'none' },
+    pearlGot: [],
+  }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -149,7 +157,15 @@ function cleanGuide(raw) {
   }
   return { landmarks, photos: Math.floor(num(raw && raw.photos, 0, 9999, 0)) };
 }
-const FIRST_OK = new Set(['baby', 'shell', 'den', 'lv5', 'lv10', 'lv15', 'lv20', 'lv25', 'lv30']);
+function cleanPearlGot(a) {
+  const out = [];
+  for (const id of ids(a, /^pearl[0-9]{1,2}$/, 16)) {
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+const FIRST_OK = new Set(['baby', 'shell', 'den', 'lv5', 'lv10', 'lv15', 'lv20', 'lv25', 'lv30', 'kinder']);
 function cleanFeel(raw) {
   const firsts = [];
   const src = raw && Array.isArray(raw.firsts) ? raw.firsts : [];
@@ -243,6 +259,10 @@ export function validateSave(o) {
     verbs: cleanVerbs(o.verbs),
     daily: cleanDailyBlock(o.daily),
     calendar: cleanCalendar(o.calendar),
+    pearls: clampPearls(o.pearls),
+    chest: cleanChest(o.chest),
+    armour: cleanArmour(o.armour),
+    pearlGot: cleanPearlGot(o.pearlGot),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -286,6 +306,10 @@ export function snapshot(game) {
     verbs: cleanVerbs(game.verbsState),
     daily: cleanDailyBlock(game.dailyRequest),
     calendar: cleanCalendar(game.calendarState),
+    pearls: clampPearls(game.pearls),
+    chest: cleanChest(game.chest),
+    armour: cleanArmour(game.armour),
+    pearlGot: cleanPearlGot(game.pearlGot),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -309,6 +333,12 @@ export function applySave(game, s) {
   game.verbsState = cleanVerbs(s.verbs);
   game.dailyRequest = cleanDailyBlock(s.daily);
   game.calendarState = cleanCalendar(s.calendar);
+  game.pearls = s.pearls;
+  game.chest = s.chest;
+  game.armour = s.armour;
+  game.pearlGot = s.pearlGot.slice();
+  game.village?.setPearlGot?.(s.pearlGot);
+  game.syncShopArmour?.();
   if (game.octopus) game.octopus.polish = game.stalls.polish ? 0.08 : 0;
   game.collect.restore(s.shells.o, s.shells.r, s.babies);
   game.inv.load(s.inv);
