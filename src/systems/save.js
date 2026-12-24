@@ -16,10 +16,11 @@ import { cleanMissions } from './missions.js';
 import { isDecorId } from './placeables.js';
 import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
 import { cleanPowers, clampRangeBest } from './powers.js';
+import { cleanPlotDecor } from './plotDecor.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -123,6 +124,8 @@ export const MIGRATIONS = {
     abilities: { inkCannon: 0, bubbleCannon: 0, superBurst: 0 },
     rangeBest: 0,
   }),
+  // v16 adds owned Home Plot cosmetics. Placed den pieces stay in `decor`.
+  15: (o) => ({ ...o, v: 16, plotDecor: [] }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -272,6 +275,7 @@ export function validateSave(o) {
     pearlGot: cleanPearlGot(o.pearlGot),
     abilities: cleanPowers(o.abilities),
     rangeBest: clampRangeBest(o.rangeBest),
+    plotDecor: cleanPlotDecor(o.plotDecor),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -321,6 +325,7 @@ export function snapshot(game) {
     pearlGot: cleanPearlGot(game.pearlGot),
     abilities: cleanPowers(game.powers),
     rangeBest: clampRangeBest(game.rangeBest),
+    plotDecor: cleanPlotDecor(game.plotDecor),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -350,6 +355,8 @@ export function applySave(game, s) {
   game.pearlGot = s.pearlGot.slice();
   game.powers = s.abilities;
   game.rangeBest = s.rangeBest;
+  game.plotDecor = s.plotDecor;
+  game.village?.syncPlotOwned?.(s.plotDecor);
   game.powerCool = { inkCannon: 0, bubbleCannon: 0, superBurst: 0 };
   game.rangeOn = false;
   game.rangeLeft = 0;
