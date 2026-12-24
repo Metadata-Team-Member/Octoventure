@@ -42,48 +42,52 @@ function quietShells(days) {
 import babyPicUrl from '../assets/babyMenu.js';
 const BABY_PIC = babyPicUrl;
 
+// The Satchel portrait: a cute blue-ringed octopus (round head, big friendly eyes, rosy cheeks, a smile, short curly arms).
 const OCTO_SVG = `<svg class="por-svg" viewBox="0 0 64 64" aria-hidden="true">
-  <g class="por-arm-ink">
-    <path d="M17 33c-8 2-10 11-5 17" stroke-width="6.6"/>
-    <path d="M23 37c-8 4-8 12-1 16" stroke-width="6.2"/>
-    <path d="M29 40c-4 6-5 12-1 16" stroke-width="5.8"/>
-    <path d="M35 40c4 6 5 12 1 16" stroke-width="5.8"/>
-    <path d="M41 37c8 4 8 12 1 16" stroke-width="6.2"/>
-    <path d="M47 33c8 2 10 11 5 17" stroke-width="6.6"/>
-    <path d="M15 29c-9 1-12 8-8 15" stroke-width="5.6"/>
-    <path d="M49 29c9 1 12 8 8 15" stroke-width="5.6"/>
+  <g class="por-arm-ink" fill="none" stroke-linecap="round" stroke-width="6.6">
+      <path d="M17 32 C10 32.5 5.5 36.5 5 42 C4.6 46.8 8.2 49.4 10.8 47.2 C12.6 45.7 11.7 43.4 10 44.1"/>
+      <path d="M47 32 C54 32.5 58.5 36.5 59 42 C59.4 46.8 55.8 49.4 53.2 47.2 C51.4 45.7 52.3 43.4 54 44.1"/>
+      <path d="M21.5 37.5 C17.5 40.5 16 45 18 49 C19.6 52 23 51.8 23.4 49.4 C23.6 47.8 22.2 47.1 21.5 48.3"/>
+      <path d="M42.5 37.5 C46.5 40.5 48 45 46 49 C44.4 52 41 51.8 40.6 49.4 C40.4 47.8 41.8 47.1 42.5 48.3"/>
+      <path d="M27 40 C25.6 43.5 25.8 47.5 27.6 50 C29 52 31.2 51.2 30.8 49.4"/>
+      <path d="M37 40 C38.4 43.5 38.2 47.5 36.4 50 C35 52 32.8 51.2 33.2 49.4"/>
+      <path d="M15.5 27.5 C10.5 27.5 7 30 6.5 33.5"/>
+      <path d="M48.5 27.5 C53.5 27.5 57 30 57.5 33.5"/>
   </g>
-  <g class="por-body">
-    <g class="por-arms">
-      <path d="M17 33c-8 2-10 11-5 17" stroke-width="4.6"/>
-      <path d="M23 37c-8 4-8 12-1 16" stroke-width="4.3"/>
-      <path d="M29 40c-4 6-5 12-1 16" stroke-width="4"/>
-      <path d="M35 40c4 6 5 12 1 16" stroke-width="4"/>
-      <path d="M41 37c8 4 8 12 1 16" stroke-width="4.3"/>
-      <path d="M47 33c8 2 10 11 5 17" stroke-width="4.6"/>
-      <path d="M15 29c-9 1-12 8-8 15" stroke-width="3.8"/>
-      <path d="M49 29c9 1 12 8 8 15" stroke-width="3.8"/>
+  <g class="por-body" fill="#d9711f" stroke="#d9711f">
+    <g class="por-arms" fill="none" stroke-linecap="round" stroke-width="4.8">
+      <path d="M17 32 C10 32.5 5.5 36.5 5 42 C4.6 46.8 8.2 49.4 10.8 47.2 C12.6 45.7 11.7 43.4 10 44.1"/>
+      <path d="M47 32 C54 32.5 58.5 36.5 59 42 C59.4 46.8 55.8 49.4 53.2 47.2 C51.4 45.7 52.3 43.4 54 44.1"/>
+      <path d="M21.5 37.5 C17.5 40.5 16 45 18 49 C19.6 52 23 51.8 23.4 49.4 C23.6 47.8 22.2 47.1 21.5 48.3"/>
+      <path d="M42.5 37.5 C46.5 40.5 48 45 46 49 C44.4 52 41 51.8 40.6 49.4 C40.4 47.8 41.8 47.1 42.5 48.3"/>
+      <path d="M27 40 C25.6 43.5 25.8 47.5 27.6 50 C29 52 31.2 51.2 30.8 49.4"/>
+      <path d="M37 40 C38.4 43.5 38.2 47.5 36.4 50 C35 52 32.8 51.2 33.2 49.4"/>
+      <path d="M15.5 27.5 C10.5 27.5 7 30 6.5 33.5"/>
+      <path d="M48.5 27.5 C53.5 27.5 57 30 57.5 33.5"/>
     </g>
-    <path d="M32 12.5c11.5.2 16.2 7.2 15.4 15.2c-.9 8.6-6.2 13-15.4 13s-14.5-4.4-15.4-13C15.8 19.7 20.5 12.7 32 12.5z"/>
+    <ellipse cx="32" cy="26.5" rx="17.5" ry="16.8"/>
   </g>
-  <ellipse cx="27.5" cy="17.2" rx="3.2" ry="1.7" fill="#fff6df" opacity="0.28"/>
+  <ellipse cx="25" cy="16" rx="5" ry="2.6" fill="#fff6df" opacity="0.3" transform="rotate(-20 25 16)"/>
   <g class="por-rings">
-    <circle class="rim" cx="22.5" cy="17.5" r="3.15"/><circle class="dot" cx="22.5" cy="17.5" r="1.65"/>
-    <circle class="rim" cx="41" cy="18.2" r="2.85"/><circle class="dot" cx="41" cy="18.2" r="1.45"/>
-    <circle class="rim" cx="32" cy="31.2" r="2.55"/><circle class="dot" cx="32" cy="31.2" r="1.3"/>
-    <circle class="rim" cx="15" cy="44" r="2.15"/><circle class="dot" cx="15" cy="44" r="1.05"/>
-    <circle class="rim" cx="49.5" cy="45" r="2.15"/><circle class="dot" cx="49.5" cy="45" r="1.05"/>
+    <circle class="rim" cx="23.5" cy="14" r="2.9"/><circle class="dot" cx="23.5" cy="14" r="1.5"/>
+    <circle class="rim" cx="40.5" cy="14" r="2.9"/><circle class="dot" cx="40.5" cy="14" r="1.5"/>
+    <circle class="rim" cx="32" cy="11.2" r="2.3"/><circle class="dot" cx="32" cy="11.2" r="1.15"/>
   </g>
   <g class="por-eyes">
-    <ellipse cx="26.2" cy="24.6" rx="3.15" ry="3.45" fill="#fff8ee"/>
-    <ellipse cx="37.8" cy="24.6" rx="3.15" ry="3.45" fill="#fff8ee"/>
-    <circle class="por-eye" cx="26.4" cy="25.2" r="1.55"/>
-    <circle class="por-eye" cx="37.6" cy="25.2" r="1.55"/>
-    <circle cx="25.8" cy="24.4" r="0.45" fill="#fff"/>
-    <circle cx="37" cy="24.4" r="0.45" fill="#fff"/>
-    <ellipse class="por-lid" cx="26.2" cy="24.6" rx="3.45" ry="3.7"/>
-    <ellipse class="por-lid" cx="37.8" cy="24.6" rx="3.45" ry="3.7"/>
+    <ellipse cx="25.5" cy="26.5" rx="4.6" ry="5.2" fill="#fffaf2"/>
+    <ellipse cx="38.5" cy="26.5" rx="4.6" ry="5.2" fill="#fffaf2"/>
+    <circle class="por-eye" cx="25.8" cy="27.1" r="2.9"/>
+    <circle class="por-eye" cx="38.2" cy="27.1" r="2.9"/>
+    <circle cx="24.6" cy="25.6" r="1.25" fill="#fff"/>
+    <circle cx="37" cy="25.6" r="1.25" fill="#fff"/>
+    <circle cx="27" cy="28.6" r="0.6" fill="#fff" opacity="0.85"/>
+    <circle cx="39.4" cy="28.6" r="0.6" fill="#fff" opacity="0.85"/>
+    <ellipse class="por-lid" cx="25.5" cy="26.5" rx="4.9" ry="5.5"/>
+    <ellipse class="por-lid" cx="38.5" cy="26.5" rx="4.9" ry="5.5"/>
   </g>
+  <ellipse cx="20.4" cy="33" rx="3" ry="1.8" fill="#ff8f8a" opacity="0.8"/>
+  <ellipse cx="43.6" cy="33" rx="3" ry="1.8" fill="#ff8f8a" opacity="0.8"/>
+  <path d="M28.6 32.8 Q32 36.4 35.4 32.8" fill="none" stroke="#3a2218" stroke-width="1.5" stroke-linecap="round"/>
   <g class="wear wear-kelp" hidden><path d="M22 16 C18 26 26 30 22 38" fill="none" stroke="#6a7a2a" stroke-width="2" stroke-linecap="round"/><path d="M42 16 C46 26 38 30 42 38" fill="none" stroke="#6a7a2a" stroke-width="2" stroke-linecap="round"/><path d="M32 13 C30 22 36 26 32 36" fill="none" stroke="#6a7a2a" stroke-width="2" stroke-linecap="round"/></g>
   <g class="wear wear-mimic" hidden><circle cx="24" cy="20" r="2.2" fill="#e4b842"/><circle cx="40" cy="22" r="1.8" fill="#ef6a78"/><circle cx="33" cy="16" r="1.6" fill="#e4b842"/></g>
   <g class="wear wear-shield" hidden><path d="M16 26 Q20 18 28 22 L26 34 Q20 36 16 30z" fill="#f3dcc9" stroke="#d9b49a"/><path d="M48 26 Q44 18 36 22 L38 34 Q44 36 48 30z" fill="#f3dcc9" stroke="#d9b49a"/></g>
