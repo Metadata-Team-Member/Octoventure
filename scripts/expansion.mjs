@@ -64,7 +64,7 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
 }
 
 {
-  ok(SAVE_VERSION === 16, 'save version is 16');
+  ok(SAVE_VERSION === 17, 'save version is 16');
   const v11 = {
     v: 11, seed: 45, fresh: false, saved: 10,
     octo: { x: 4, z: 5, heading: 0.2, health: 80, energy: 70 }, run: 3, sea: false,
@@ -77,13 +77,13 @@ ok(!!fish.attributes.normal && fish.attributes.normal.count === fish.attributes.
     missions: { met: ['sea'], states: { ocean_first_den: 'active' }, progress: {}, pinned: null, perks: [], trophies: ['Pearl Pin'] },
   };
   const up = readSaveText(JSON.stringify(v11));
-  ok(up && up.v === 16 && up.missions.met.join() === 'sea' && up.missions.trophies.join() === 'Pearl Pin' && up.inv.counts.pebble === 2 && up.dens.length === 1 && up.decor.length === 1, 'a v11 save keeps missions, the satchel, dens and decor');
+  ok(up && up.v === 17 && up.missions.met.join() === 'sea' && up.missions.trophies.join() === 'Pearl Pin' && up.inv.counts.pebble === 2 && up.dens.length === 1 && up.decor.length === 1, 'a v11 save keeps missions, the satchel, dens and decor');
   ok(up.home.owned.length === 0 && up.home.charm === null && up.events.seen.length === 0 && up.guide.photos === 0 && up.guide.landmarks.length === 0, 'v11 gains an empty market, event list and guide');
   const messy = validateSave({ ...up, home: { owned: ['nope', 'pearl_lantern', 'pearl_lantern'], charm: 'cowrie_charm', polish: true }, events: { seen: ['bloom', 'nope', 'bloom'] }, guide: { landmarks: ['village', 'nope'], photos: 9.8 }, decor: [...up.decor, { id: 'Pearl Pin', x: 3, z: 4, rot: 1, denx: 1, denz: 2 }, { id: 'not-a-thing', x: 0, z: 0, rot: 0, denx: 0, denz: 0 }] });
   ok(messy.home.owned.join() === 'pearl_lantern' && messy.home.charm === null && messy.events.seen.join() === 'bloom' && messy.guide.landmarks.join() === 'village' && messy.guide.photos === 9, 'damaged home, events and guide blocks are cleaned');
   ok(messy.decor.some((p) => p.id === 'Pearl Pin') && !messy.decor.some((p) => p.id === 'not-a-thing') && isDecorId('Pearl Pin'), 'a trophy can be saved as decor and junk ids cannot');
   const old = readSaveText(JSON.stringify({ v: 10, seed: 45, fresh: true, octo: { heading: 0, health: 90, energy: 90 }, run: 0, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.2, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, lv: { xp: 15, b: [], st: {} }, journal: { seen: [], tab: 'bag' } }));
-  ok(old && old.v === 16 && old.missions && old.home && old.events && old.guide && old.lv.xp === 15, 'a v10 save still migrates, and gains missions plus the new blocks');
+  ok(old && old.v === 17 && old.missions && old.home && old.events && old.guide && old.lv.xp === 15, 'a v10 save still migrates, and gains missions plus the new blocks');
   const seen = validateSave({ ...up, guide: { landmarks: ['village', 'maze', 'lamp', 'nope', 'village'], photos: 4.2 } });
   ok(seen && seen.guide.landmarks.join() === 'village,maze,lamp' && seen.guide.photos === 4, 'guide landmarks round-trip in v12 and junk is dropped');
   ok(JSON.stringify(validateSave(seen).guide) === JSON.stringify(seen.guide), 'a seen guide validates again');

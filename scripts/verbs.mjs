@@ -14,7 +14,7 @@ let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
 
 {
-  ok(SAVE_VERSION === 16, 'save version is 16');
+  ok(SAVE_VERSION === 17, 'save version is 16');
   ok(HAUL_KINDS.join() === 'pebble,shellhalf,crab,sponge', 'a pebble, a shell half, a crab or a sponge can be carried');
   const day = favourFor('2026-12-22');
   ok(day === favourFor('2026-12-22') && FAVOURS.includes(day), `one favour for a day (${day.id})`);
@@ -47,7 +47,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
     guide: { landmarks: ['village'], photos: 2 },
   };
   const up = readSaveText(JSON.stringify(v12));
-  ok(up && up.v === 16 && up.missions.met.join() === 'sea' && up.home.owned.join() === 'pearl_lantern' && up.events.seen.join() === 'bloom' && up.guide.landmarks.join() === 'village' && up.guide.photos === 2, 'a v12 save keeps missions, market, events and the guide');
+  ok(up && up.v === 17 && up.missions.met.join() === 'sea' && up.home.owned.join() === 'pearl_lantern' && up.events.seen.join() === 'bloom' && up.guide.landmarks.join() === 'village' && up.guide.photos === 2, 'a v12 save keeps missions, market, events and the guide');
   ok(up.feel.firsts.length === 0 && up.feel.intro === false && up.verbs.squeeze === false && up.verbs.inkDecoy === false && up.verbs.carry === false && up.daily.done === false && up.calendar.days.length === 0 && up.inv.counts.pebble === 3 && up.pearls === 0 && up.chest.length === 0 && up.armour.owned.join() === 'none' && up.armour.equipped === 'none' && up.pearlGot.length === 0, 'v12 gains empty verb, milestone, request, calendar, pearl, chest and armour fields');
   ok(up.octo.x === 8 && up.dens.length === 1 && up.babies.join() === 'm0', 'position, dens and babies stay put');
   const dirty = validateSave({ ...up, feel: { firsts: ['shell', 'nope', 'shell', 'lv5'] }, verbs: { squeeze: 1, inkDecoy: 0, carry: 'yes', extra: true }, daily: { lastKey: '2026-12-22', request: 'bring-cowrie', done: 1, n: 9 }, calendar: { days: [{ key: '2026-12-22', marks: ['visit', 'nope!', 'visit'] }, { key: 'bad' }, null] } });
