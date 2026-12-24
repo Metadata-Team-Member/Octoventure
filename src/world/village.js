@@ -5,7 +5,7 @@ import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
 import { SHORE_Z } from './bands.js';
-import { coralhavenPiece } from './coralhavenModel.js';
+import { coralhavenPiece, coralhavenSlot } from './coralhavenModel.js';
 import { addHavenDress, syncHavenDress } from './havenDress.js';
 import { planHavenDecor, syncPlotDecor } from './havenDecor.js';
 
@@ -134,14 +134,18 @@ export class Village {
     const shellB = this.keepGeo(scallop(1));
     const turb = this.keepGeo(turban());
 
+    const hasBlenderRoofs = !!coralhavenSlot('HouseShellA')?.base;
     const homes = new THREE.Group();
     homes.name = 'homes';
     for (const h of plan.homes) {
       const g = new THREE.Group();
-      const roof = mesh(h.variant ? shellB : shellA, this.shellMat);
-      roof.scale.setScalar(h.scale * 2.1);
-      roof.position.y = 0.55;
-      roof.rotation.y = h.rot;
+      if (!hasBlenderRoofs) {
+        const roof = mesh(h.variant ? shellB : shellA, this.shellMat);
+        roof.scale.setScalar(h.scale * 2.1);
+        roof.position.y = 0.55;
+        roof.rotation.y = h.rot;
+        g.add(roof);
+      }
       const body = mesh(turb, this.shellMat);
       body.scale.setScalar(h.scale * 1.35);
       body.rotation.y = h.rot + 0.4;
@@ -149,7 +153,7 @@ export class Village {
       const door = mesh(this.keepGeo(puff(0.28, 1)), doorMat);
       door.scale.set(1.1, 1.35, 0.45);
       door.position.set(Math.sin(h.rot) * 0.7, 0.32, Math.cos(h.rot) * 0.7);
-      g.add(roof, body, door);
+      g.add(body, door);
       outline(g, this.outline);
       g.position.set(h.x, yAt(h.x, h.z), h.z);
       homes.add(g);

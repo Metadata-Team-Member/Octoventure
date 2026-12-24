@@ -20,12 +20,12 @@ export const LIFE_SLOT_NAMES = [
 ];
 
 const CORAL_WANT = {
-  CoralPlate: 78,
-  CoralStaghorn: 72,
-  CoralBrain: 66,
-  SeaFan: 74,
-  AnemoneClump: 52,
-  SeagrassTuft: 96,
+  CoralPlate: 92,
+  CoralStaghorn: 84,
+  CoralBrain: 76,
+  SeaFan: 86,
+  AnemoneClump: 64,
+  SeagrassTuft: 108,
 };
 const CORAL_TINT = {
   CoralPlate: [0xe07a78, 0xf2b37a, 0xc988b4, 0xe08a4a],
@@ -296,7 +296,7 @@ export function planHavenDecor(world, plan) {
     const u = unit(seed, 1000 + i);
     const v = unit(seed, 2000 + i);
     const ang = u * Math.PI * 2;
-    const rad = 8.5 + v * 42;
+    const rad = 7.8 + Math.pow(v, 1.32) * 38;
     const lx = Math.sin(ang) * rad;
     const lz = Math.cos(ang) * rad;
     if (lz < -8 && Math.abs(lx) < 16) continue;
@@ -321,7 +321,7 @@ export function planHavenDecor(world, plan) {
       ...seat(world, plan, x, z),
       rot: unit(seed, 4000 + i) * Math.PI * 2,
       tilt: (unit(seed, 5000 + i) - 0.5) * 0.35,
-      s: 0.7 + unit(seed, 6000 + i) * 0.7,
+      s: 0.85 + unit(seed, 6000 + i) * 0.75,
       tint: tints[hash(seed, 7000 + i) % tints.length],
       seat: true,
     };
@@ -342,11 +342,11 @@ export function planHavenDecor(world, plan) {
       slot: shellNames[i % 3],
       ...seat(world, plan, h.x, h.z),
       rot: face,
-      s: 1.15 + (i % 3) * 0.08,
+      s: 0.96 + (i % 3) * 0.08,
       seat: true,
     });
-    const lantern = seat(world, plan, h.x + sx * 0.95 + fx * 0.35, h.z + sz * 0.95 + fz * 0.35);
-    if (!tooClose(zones, lantern.x, lantern.z, 0)) lanterns.push({ ...lantern, rot: face, seat: true });
+    const lantern = seat(world, plan, h.x + sx * 1.15 + fx * 0.55, h.z + sz * 1.15 + fz * 0.55);
+    if (!tooClose(zones, lantern.x, lantern.z, 0)) lanterns.push({ ...lantern, rot: face, s: 0.85, seat: true });
     const garden = seat(world, plan, h.x + fx * 1.85, h.z + fz * 1.85);
     if (!tooClose(zones, garden.x, garden.z, 0)) {
       gardens.push({
@@ -361,38 +361,43 @@ export function planHavenDecor(world, plan) {
   });
 
   const flags = [];
-  let strings = 0;
+  const pairs = [];
   const usedPairs = new Set();
-  for (let i = 0; i < homes.length && strings < 3; i++) {
-    let best = -1;
-    let bd = 14;
-    for (let j = 0; j < homes.length; j++) {
-      if (j === i) continue;
-      const key = i < j ? `${i}:${j}` : `${j}:${i}`;
-      if (usedPairs.has(key)) continue;
+  for (let i = 0; i < homes.length; i++) {
+    for (let j = i + 1; j < homes.length; j++) {
       const d = Math.hypot(homes[i].x - homes[j].x, homes[i].z - homes[j].z);
-      if (d >= 4 && d < bd) { bd = d; best = j; }
+      if (d >= 4 && d < 18) pairs.push({ i, j, d });
     }
-    if (best < 0) continue;
-    usedPairs.add(i < best ? `${i}:${best}` : `${best}:${i}`);
-    const a = homes[i], b = homes[best];
+  }
+  pairs.sort((p, q) => p.d - q.d);
+  const maxStrings = Math.min(6, pairs.length);
+  const perSpan = maxStrings >= 6 ? 2 : 3;
+  for (let sIdx = 0; sIdx < pairs.length && usedPairs.size < maxStrings; sIdx++) {
+    const { i, j, d } = pairs[sIdx];
+    const key = `${i}:${j}`;
+    if (usedPairs.has(key)) continue;
+    usedPairs.add(key);
+    const a = homes[i], b = homes[j];
+    const dx = b.x - a.x, dz = b.z - a.z;
     const ya = havenFloorAt(world, plan, a.x, a.z);
     const yb = havenFloorAt(world, plan, b.x, b.z);
-    for (let k = 1; k <= 6; k++) {
-      const u = k / 7;
-      const x = a.x + (b.x - a.x) * u;
-      const z = a.z + (b.z - a.z) * u;
-      const sag = Math.sin(Math.PI * u) * 0.28;
+    // KelpBunting runs along +X (4.1 m wide), so align +X with (dx, dz).
+    const rot = Math.atan2(-dz, dx);
+    const segScale = Math.max(0.42, Math.min(0.95, (d * 0.82) / (perSpan * 4.1)));
+    for (let k = 0; k < perSpan; k++) {
+      const u = (k + 0.5) / perSpan;
+      const x = a.x + dx * u;
+      const z = a.z + dz * u;
+      const sag = Math.sin(Math.PI * u) * 0.22;
       flags.push({
         x, z,
-        y: ya + (yb - ya) * u + 1.65 - sag,
-        rot: Math.atan2(b.x - a.x, b.z - a.z),
-        s: 0.9,
-        ph: k + strings,
+        y: ya + (yb - ya) * u + 1.78 - sag,
+        rot,
+        s: segScale,
+        ph: k + sIdx,
         seat: false,
       });
     }
-    strings++;
   }
 
   const life = [];
@@ -401,30 +406,30 @@ export function planHavenDecor(world, plan) {
     life.push({ kind, ...p, cx: plan.x, cz: plan.z, fy: havenFloorAt(world, plan, plan.x, plan.z), ...extra });
   }
   gardens.forEach((g, gi) => {
-    for (let k = 0; k < 3; k++) addLife('Clownfish', g.x, g.z, { rot: g.rot + k, ph: gi * 1.7 + k, s: 0.85 });
+    for (let k = 0; k < 3; k++) addLife('Clownfish', g.x, g.z, { rot: g.rot + k, ph: gi * 1.7 + k, s: 0.78 });
   });
   for (let s = 0; s < 2; s++) {
     const n = s === 0 ? 10 : 12;
     const r = s === 0 ? 9.2 : 12.4;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      addLife('BlueTang', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.4 + s, r, school: s, s: 0.9 });
+      addLife('BlueTang', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.4 + s, r, school: s, s: 0.82 });
     }
   }
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.4;
     const r = 16 + (i % 3) * 3.5;
-    addLife('MoonJelly', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.8, s: 0.9 + (i % 3) * 0.15 });
+    addLife('MoonJelly', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.8, s: 0.72 + (i % 3) * 0.14 });
   }
-  addLife('SeaTurtle', cx + 22, cz + 4, { ph: 0.2, r: 22, s: 1.3 });
-  addLife('SeaTurtle', cx - 18, cz + 14, { ph: 2.1, r: 24, s: 1.15 });
-  addLife('Pufferfish', cx + 18, cz - 10, { ph: 0.3, s: 1 });
-  addLife('Pufferfish', cx - 16, cz + 16, { ph: 1.1, s: 1 });
-  addLife('Seahorse', cx + 14, cz + 20, { ph: 0.6, s: 1 });
-  addLife('Seahorse', cx - 22, cz - 6, { ph: 1.8, s: 1 });
-  addLife('WhaleShark', cx + 46, cz, { ph: 0.6, r: 48, s: 3.4 });
-  addLife('MantaRay', cx + 34, cz + 8, { ph: 0.3, r: 38, s: 2.1 });
-  addLife('MantaRay', cx - 30, cz + 12, { ph: 2.4, r: 36, s: 1.8 });
+  addLife('SeaTurtle', cx + 22, cz + 4, { ph: 0.2, r: 22, s: 0.65 });
+  addLife('SeaTurtle', cx - 18, cz + 14, { ph: 2.1, r: 24, s: 0.58 });
+  addLife('Pufferfish', cx + 18, cz - 10, { ph: 0.3, s: 0.85 });
+  addLife('Pufferfish', cx - 16, cz + 16, { ph: 1.1, s: 0.85 });
+  addLife('Seahorse', cx + 14, cz + 20, { ph: 0.6, s: 0.75 });
+  addLife('Seahorse', cx - 22, cz - 6, { ph: 1.8, s: 0.75 });
+  addLife('WhaleShark', cx + 46, cz, { ph: 0.6, r: 44, s: 1.25 });
+  addLife('MantaRay', cx + 34, cz + 8, { ph: 0.3, r: 34, s: 1.0 });
+  addLife('MantaRay', cx - 30, cz + 12, { ph: 2.4, r: 32, s: 0.88 });
 
   let coralCount = gardens.length;
   for (const k in coral) coralCount += coral[k].length;
@@ -475,14 +480,14 @@ export function lifePosition(item, t, out) {
     const r = item.r || 48;
     o.x = item.cx + Math.cos(ang) * r;
     o.z = item.cz + Math.sin(ang) * r * 0.8;
-    o.y = item.fy + 6.4;
+    o.y = item.fy + 7.2;
     o.ry = -ang;
   } else if (item.kind === 'MantaRay') {
     const ang = t * 0.07 + ph;
     const r = item.r || 36;
     o.x = item.cx + Math.cos(ang) * r;
     o.z = item.cz + Math.sin(ang) * r * 0.9;
-    o.y = item.fy + 5.1;
+    o.y = item.fy + 5.6;
     o.ry = -ang;
     o.rx = Math.sin(t * 1.6 + ph) * 0.22;
   } else {
@@ -576,29 +581,44 @@ export function addHavenDecor(village, world, plan) {
     color: 0xd8fff8, emissive: 0x9fffee, emissiveIntensity: 0.85, transparent: true, opacity: 0.85, depthWrite: false,
   }));
 
+  const vGlow = village.glowMat || glowMat;
+  const fountainSlot = coralhavenSlot('ClamFountain');
+  const hasFountainGlow = !!fountainSlot?.glow;
   const fountains = makeInstances(village, geoFor('ClamFountain'), solid, 2);
   fountains.name = 'ClamFountain';
-  const pearl = makeInstances(village, pearlGeo(), glowMat, 2);
+  const pearl = makeInstances(village, hasFountainGlow ? fountainSlot.glow : pearlGeo(), hasFountainGlow ? vGlow : glowMat, 2);
   pearl.name = 'fountain-pearl';
+  pearl.receiveShadow = false;
   writeItems(fountains, [layout.fountain], dummy, 0, 1);
-  writeItems(pearl, [{ ...layout.fountain, y: layout.fountain.y + 0.55, s: 1 }], dummy, 0, 1);
+  writeItems(pearl, [hasFountainGlow ? layout.fountain : { ...layout.fountain, y: layout.fountain.y + 0.55, s: 1 }], dummy, 0, 1);
   dress.add(fountains, pearl);
 
+  const stoneSlot = coralhavenSlot('PearlPathStone');
   const stoneMesh = makeInstances(village, geoFor('PearlPathStone'), solid, layout.stones.length + 5);
   stoneMesh.name = 'PearlPathStone';
   writeItems(stoneMesh, layout.stones, dummy, 0, 5);
-  paint(stoneMesh, layout.stones, (_it, i) => (i % 2 ? 0xf4efe4 : 0xd7c4a4));
+  paint(stoneMesh, layout.stones, (_it, i) => (stoneSlot?.base ? (i % 2 ? 0xffffff : 0xf4eee6) : (i % 2 ? 0xf4efe4 : 0xd7c4a4)));
   dress.add(stoneMesh);
+  let stoneGlow = null;
+  if (stoneSlot?.glow) {
+    stoneGlow = makeInstances(village, stoneSlot.glow, vGlow, layout.stones.length + 5);
+    stoneGlow.name = 'PearlPathStone-glow';
+    stoneGlow.receiveShadow = false;
+    writeItems(stoneGlow, layout.stones, dummy, 0, 5);
+    dress.add(stoneGlow);
+  }
 
+  const coralBlend = [0xffffff, 0xfff0e6, 0xf2f6ff, 0xffeef6];
   const coralMeshes = {};
   for (const type of Object.keys(layout.coral)) {
+    const hasGlb = !!coralhavenSlot(type)?.base;
     const items = type === 'AnemoneClump' ? layout.coral[type].concat(layout.gardens) : layout.coral[type];
     const tail = type === 'AnemoneClump' ? 1 : 0;
     const mat = (type === 'SeaFan' || type === 'SeagrassTuft') ? sway : solid;
     const mesh = makeInstances(village, geoFor(type), mat, items.length + tail);
     mesh.name = type;
     writeItems(mesh, items, dummy, 0, tail);
-    paint(mesh, items, (it) => it.tint || 0xffffff);
+    paint(mesh, items, (it, i) => (hasGlb ? coralBlend[i % coralBlend.length] : (it.tint || 0xffffff)));
     dress.add(mesh);
     coralMeshes[type] = mesh;
   }
@@ -608,26 +628,31 @@ export function addHavenDecor(village, world, plan) {
   for (const slot of Object.keys(byShell)) {
     const items = byShell[slot];
     if (!items.length) continue;
+    const hasGlb = !!coralhavenSlot(slot)?.base;
     const mesh = makeInstances(village, geoFor(slot), solid, items.length);
     mesh.name = slot;
-    writeItems(mesh, items, dummy);
-    paint(mesh, items, () => 0xf0d7c4);
+    writeItems(mesh, items, dummy, hasGlb ? 0.42 : 0);
+    paint(mesh, items, () => (hasGlb ? 0xffffff : 0xf0d7c4));
     dress.add(mesh);
   }
 
+  const lanternSlot = coralhavenSlot('JellyLantern');
+  const hasLanternGlow = !!lanternSlot?.glow;
   const lanterns = makeInstances(village, geoFor('JellyLantern'), solid, layout.lanterns.length + 1);
   lanterns.name = 'JellyLantern';
   writeItems(lanterns, layout.lanterns, dummy, 0, 1);
-  paint(lanterns, layout.lanterns, () => 0xc9b8d4);
-  const lglow = makeInstances(village, lanternGlowGeo(), glowMat, layout.lanterns.length + 1);
+  paint(lanterns, layout.lanterns, () => (lanternSlot?.base ? 0xffffff : 0xc9b8d4));
+  const lglow = makeInstances(village, hasLanternGlow ? lanternSlot.glow : lanternGlowGeo(), hasLanternGlow ? vGlow : glowMat, layout.lanterns.length + 1);
   lglow.name = 'lantern-glow';
-  writeItems(lglow, layout.lanterns.map((it) => ({ ...it, y: it.y + 0.78, s: 1 })), dummy, 0, 1);
+  lglow.receiveShadow = false;
+  writeItems(lglow, hasLanternGlow ? layout.lanterns : layout.lanterns.map((it) => ({ ...it, y: it.y + 0.78, s: 1 })), dummy, 0, 1);
   dress.add(lanterns, lglow);
 
+  const buntingGlb = !!coralhavenSlot('KelpBunting')?.base;
   const flags = makeInstances(village, geoFor('KelpBunting'), sway, Math.max(1, layout.flags.length + 5));
   flags.name = 'KelpBunting';
   writeItems(flags, layout.flags, dummy, 0, 5);
-  paint(flags, layout.flags, (_it, i) => (i % 2 ? 0x85a35c : 0x5c8045));
+  paint(flags, layout.flags, (_it, i) => (buntingGlb ? 0xffffff : (i % 2 ? 0x85a35c : 0x5c8045)));
   dress.add(flags);
 
   const rayMat = new THREE.MeshBasicMaterial({
@@ -647,20 +672,33 @@ export function addHavenDecor(village, world, plan) {
     const items = layout.life.filter((q) => q.kind === kind);
     if (!items.length) continue;
     items.forEach((it, idx) => { it.slot = idx; });
+    const lSlot = coralhavenSlot(kind);
+    const hasGlb = !!lSlot?.base;
     const mesh = makeInstances(village, geoFor(kind), solid, items.length);
     mesh.name = kind;
     mesh.receiveShadow = false;
-    const tintHex = {
+    const tintHex = hasGlb ? 0xffffff : ({
       Clownfish: 0xf2a05a, BlueTang: 0x3d8fe0, MoonJelly: 0xd7c4f2, SeaTurtle: 0x6aaa72,
       Pufferfish: 0xf2c14e, Seahorse: 0xe07a9a, WhaleShark: 0x8ec9d6, MantaRay: 0x9fd0ea,
-    }[kind] || 0xffffff;
+    }[kind] || 0xffffff);
     writeItems(mesh, items, dummy);
     paint(mesh, items, () => tintHex);
     dress.add(mesh);
-    lifeMeshes[kind] = { mesh, items };
+    let glowMesh = null;
+    if (lSlot?.glow) {
+      glowMesh = makeInstances(village, lSlot.glow, vGlow, items.length);
+      glowMesh.name = `${kind}-glow`;
+      glowMesh.receiveShadow = false;
+      writeItems(glowMesh, items, dummy);
+      dress.add(glowMesh);
+    }
+    lifeMeshes[kind] = { mesh, glowMesh, items };
   }
 
-  village.havenDraw = { fountains, pearl, stoneMesh, coralMeshes, lanterns, lglow, flags, rays, lifeMeshes };
+  village.havenDraw = {
+    fountains, pearl, hasFountainGlow, stoneMesh, stoneGlow, coralMeshes,
+    lanterns, lglow, hasLanternGlow, flags, rays, lifeMeshes,
+  };
   syncPlotDecor(village, village.plotOwned || []);
   syncHavenDecor(village, world, 0, 0);
 }
@@ -686,20 +724,22 @@ export function syncPlotDecor(village, owned) {
     mesh.instanceMatrix.needsUpdate = true;
   };
   put(draw.fountains, 1, spots.miniFountain.x, spots.miniFountain.z, 0.2, have.has('miniFountain') ? 0.55 : 0.0001);
-  put(draw.pearl, 1, spots.miniFountain.x, spots.miniFountain.z, 0, have.has('miniFountain') ? 0.45 : 0.0001, 0.32);
+  put(draw.pearl, 1, spots.miniFountain.x, spots.miniFountain.z, draw.hasFountainGlow ? 0.2 : 0, have.has('miniFountain') ? (draw.hasFountainGlow ? 0.55 : 0.45) : 0.0001, draw.hasFountainGlow ? 0 : 0.32);
   const anem = draw.coralMeshes.AnemoneClump;
   if (anem) put(anem, layout.coral.AnemoneClump.length + layout.gardens.length, spots.coralGarden.x, spots.coralGarden.z, 0.4, have.has('coralGarden') ? 1 : 0.0001);
-  put(draw.lanterns, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 1 : 0.0001);
-  put(draw.lglow, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 1 : 0.0001, 0.78);
+  put(draw.lanterns, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 0.85 : 0.0001);
+  put(draw.lglow, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? (draw.hasLanternGlow ? 0.85 : 1) : 0.0001, draw.hasLanternGlow ? 0 : 0.78);
   for (let k = 0; k < 5; k++) {
     const on = have.has('pearlPath') ? 0.7 : 0.0001;
     put(draw.stoneMesh, layout.stones.length + k, spots.pearlPath.x + (k - 2) * 0.55, spots.pearlPath.z, k * 0.2, on);
+    if (draw.stoneGlow) put(draw.stoneGlow, layout.stones.length + k, spots.pearlPath.x + (k - 2) * 0.55, spots.pearlPath.z, k * 0.2, on);
   }
+  const buntGlb = !!coralhavenSlot('KelpBunting')?.base;
   for (let k = 0; k < 5; k++) {
-    const on = have.has('kelpBunting') ? 0.85 : 0.0001;
-    const x = spots.kelpBunting.x - 1 + k * 0.5;
+    const on = have.has('kelpBunting') ? (buntGlb ? (k === 0 ? 0.55 : 0.0001) : 0.85) : 0.0001;
+    const x = buntGlb ? spots.kelpBunting.x : spots.kelpBunting.x - 1 + k * 0.5;
     const z = spots.kelpBunting.z;
-    const y = havenFloorAt(world, plan, x, z) + 1.15 - Math.sin((k / 5) * Math.PI) * 0.15;
+    const y = havenFloorAt(world, plan, x, z) + (buntGlb ? 1.35 : 1.15 - Math.sin((k / 5) * Math.PI) * 0.15);
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, 0.2, 0);
     dummy.scale.setScalar(on);
@@ -729,8 +769,12 @@ export function syncHavenDecor(village, world, t, dt = 0) {
     dummy.scale.setScalar(pose.s || 1);
     dummy.updateMatrix();
     bucket.mesh.setMatrixAt(idx, dummy.matrix);
+    if (bucket.glowMesh) bucket.glowMesh.setMatrixAt(idx, dummy.matrix);
   }
-  for (const k in draw.lifeMeshes) draw.lifeMeshes[k].mesh.instanceMatrix.needsUpdate = true;
+  for (const k in draw.lifeMeshes) {
+    draw.lifeMeshes[k].mesh.instanceMatrix.needsUpdate = true;
+    if (draw.lifeMeshes[k].glowMesh) draw.lifeMeshes[k].glowMesh.instanceMatrix.needsUpdate = true;
+  }
 
   const rays = draw.rays;
   const cam = village._cam;
@@ -758,7 +802,7 @@ export function syncHavenDecor(village, world, t, dt = 0) {
     village._bubAcc = (village._bubAcc || 0) + dt;
     if (village._bubAcc >= 0.09) {
       village._bubAcc = 0;
-      village.bubbleAt(f.x, f.y + 0.62, f.z);
+      village.bubbleAt(f.x, f.y + (draw.hasFountainGlow ? 1.12 : 0.62), f.z);
       if (village.plotOwned && village.plotOwned.indexOf('miniFountain') >= 0 && village.plan) {
         const spot = plotCosmeticSpots(village.plan).miniFountain;
         if (spot) village.bubbleAt(spot.x, havenFloorAt(world, village.plan, spot.x, spot.z) + 0.4, spot.z);

@@ -30,9 +30,19 @@ export const CORALHAVEN_TINT = {
   GlowTeal:    0x22e5d4,
   GlowDeep:    0x1398a8,
   GlowCore:    0xc7fff7,
+  GlowPearl:   0xfaf5ff,
+  GlowJelly:   0xb3dbff,
+  CoralPink:   0xf28c9e,
+  CoralSun:    0xf7cc4c,
+  CoralOrange: 0xf58c3d,
+  WhaleGrey:   0x5c7894,
+  WhaleGreyDk: 0x384f69,
+  ReefBlue:    0x336bc7,
+  ReefBlueDk:  0x193375,
+  TurtleOlive: 0x738c4c,
 };
 
-export const CORALHAVEN_GLOW_MATS = new Set(['GlowTeal', 'GlowDeep', 'GlowCore']);
+export const CORALHAVEN_GLOW_MATS = new Set(['GlowTeal', 'GlowDeep', 'GlowCore', 'GlowPearl', 'GlowJelly']);
 
 export const CORALHAVEN_PIECES = [
   'CoralArch',

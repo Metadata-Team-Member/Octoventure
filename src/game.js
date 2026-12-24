@@ -597,8 +597,7 @@ void main(){
     this.soundMode = ((this.soundMode ?? 0) + 1) % 3;
     const mode = this.soundMode;
     if (this.music) { this.music.enabled = mode === 0; this.music.applyLevel(); }
-    this.audio.muted = mode === 2;
-    if (this.audio.master) this.audio.master.gain.value = this.audio.muted ? 0 : CONFIG.audio.volume;
+    this.audio.setMuted(mode === 2);
     return mode;
   }
   setPaused(on) {
@@ -1780,7 +1779,7 @@ void main(){
     this.pearls = clampPearls((this.pearls || 0) + 1);
     this.village.notePearl(spot.id);
     this.playHud?.pop('+1 Pearl');
-    this.audio?.scoopChain?.(this.runTime);
+    this.audio?.pearlPickup?.(this.runTime);
     o.scoopToward?.(spot.x, spot.y ?? o.y, spot.z);
     this.saveSoon?.('pearl');
   }

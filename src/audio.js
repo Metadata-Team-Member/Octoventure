@@ -11,7 +11,7 @@ export const SCOOP_NOTES = [392, 440, 494, 587, 659, 784];
 export const SCOOP_WINDOW = 2.6;
 
 export class GameAudio {
-  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 }; this.scoopN = 0; this.scoopAt = -10; this.scoopNotes = []; this.milestoneHits = 0; }
+  constructor() { this.ctx = null; this.muted = false; this.nextGull = 3; this.t = 0; this.timers = {}; this.log = []; this.last = {}; this.croakBeat = 0; this.chirpBeat = 0; this.placeHits = { kelp: 0, clam: 0, porch: 0, tin: 0 }; this.scoopN = 0; this.scoopAt = -10; this.scoopNotes = []; this.milestoneHits = 0; this.pearlHits = 0; }
 
   start() {
     if (this.ctx || !CONFIG.audio.enabled) return;
@@ -20,7 +20,10 @@ export class GameAudio {
       if (!AC) return;
       this.ctx = new AC();
       const c = this.ctx;
-      this.master = c.createGain(); this.master.gain.value = CONFIG.audio.volume;
+      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : CONFIG.audio.volume;
+      // UI / pickup chimes bypass the underwater lowpass so pearl sparkles stay crisp under the surface.
+      this.uiGain = c.createGain(); this.uiGain.gain.value = this.muted ? 0 : CONFIG.audio.volume;
+      this.uiGain.connect(c.destination);
       // t246u: everything passes through one lowpass that closes when the octopus goes under (muffled underwater world)
       this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.5;
       this.master.connect(this.lp); this.lp.connect(c.destination); this.under = false;
@@ -46,7 +49,14 @@ export class GameAudio {
     } catch (e) { this.ctx = null; }
   }
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
-  toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : CONFIG.audio.volume; return this.muted; }
+  setMuted(on) {
+    this.muted = !!on;
+    const v = this.muted ? 0 : CONFIG.audio.volume;
+    if (this.master) this.master.gain.value = v;
+    if (this.uiGain) this.uiGain.gain.value = v;
+    return this.muted;
+  }
+  toggleMute() { return this.setMuted(!this.muted); }
 
   /** a 3D panner at a world position, wired to the master bus */
   panner(x, y, z) {
@@ -328,6 +338,20 @@ export class GameAudio {
     if (this.scoopNotes.length > 24) this.scoopNotes.shift();
     if (this.ctx && !this.muted) this.tone(f, 0.2, 'sine', 0.12 + Math.min(5, this.scoopN) * 0.016, 36);
     return f;
+  }
+  /** Bright crystalline chime for picking up a Pearl; bypasses underwater lowpass so it sparkles clearly. */
+  pearlPickup(now = 0) {
+    this.pearlHits = (this.pearlHits || 0) + 1;
+    const base = this.scoopChain(now);
+    if (!this.ctx || this.muted) return base;
+    this.resume();
+    const out = this.uiGain || this.master;
+    const root = Math.max(880, base * 2);
+    this.tone(root, 0.15, 'sine', 0.16, 28, 0, out);
+    this.tone(root * 1.25, 0.18, 'triangle', 0.12, 32, 0.055, out);
+    this.tone(root * 1.5, 0.26, 'sine', 0.11, 18, 0.11, out);
+    this.tone(root * 2.0, 0.22, 'triangle', 0.06, 0, 0.13, out);
+    return root;
   }
   /** a small in-world congratulations: counted even if the device is quiet */
   milestone() {

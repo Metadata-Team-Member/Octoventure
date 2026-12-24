@@ -13,6 +13,7 @@ import {
 } from '../src/world/havenDecor.js';
 import { PLOT_DECOR, cleanPlotDecor, buyPlotDecor } from '../src/systems/plotDecor.js';
 import { pearlPrice } from '../src/systems/market.js';
+import { GameAudio } from '../src/audio.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -32,6 +33,9 @@ const got = buyPlotDecor(120, [], 'jellyLantern', 0);
 ok(got.ok && got.pearls === 0 && got.owned.join() === 'jellyLantern', '120 pearls buys the jelly lantern');
 ok(buyPlotDecor(500, got.owned, 'jellyLantern', 0).reason === 'owned', 'a piece is not bought twice');
 ok(PLOT_DECOR.length === 5, 'five home decor pieces');
+const pa = new GameAudio();
+const pFreq = pa.pearlPickup(1.5);
+ok(pa.pearlHits === 1 && pa.scoopNotes.length === 1 && pFreq > 0, 'pearlPickup records a pearl chime hit and scoop note');
 
 function seated(layout) {
   const out = [];
@@ -106,9 +110,14 @@ if (!existsSync(html) || !chrome) {
     g.view.update(0.05, { x: v.x, y, z: v.z }, g.camera);
     g.render();
     const dress = g.scene.getObjectByName('haven-dress');
-    return { calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles, dress: !!dress?.visible, y };
+    g.audio.start(); g.audio.resume();
+    const pSpot = g.village.plan.pearls[0];
+    const h0 = g.audio.pearlHits || 0, c0 = g.audio.count || 0;
+    if (pSpot) { g.octopus.x = pSpot.x; g.octopus.z = pSpot.z; g.scoopPearl(); }
+    return { calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles, dress: !!dress?.visible, y, pearlHits: (g.audio.pearlHits || 0) - h0, pearlTones: (g.audio.count || 0) - c0, uiGain: !!g.audio.uiGain };
   });
   ok(info.dress && info.calls <= 300, `basin draw calls ${info.calls} (tris ${info.tris}, dress ${info.dress}) stay at or under 300`);
+  ok(info.pearlHits === 1 && info.pearlTones >= 4 && info.uiGain, `picking up a pearl plays the crystalline chime on uiGain (hits ${info.pearlHits}, tones ${info.pearlTones})`);
   ok(problems.length === 0, `no page errors (${problems[0] || 'none'})`);
   await browser.close();
 }
