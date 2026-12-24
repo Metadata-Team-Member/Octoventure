@@ -47,6 +47,8 @@ import pearlUrl from './assets/models/pearl.glb?url';
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
 const rangeSlot = import.meta.glob('./assets/models/coralhaven_range.glb', { query: '?url', import: 'default', eager: true });
+const decorSlot = import.meta.glob('./assets/models/coralhaven_decor.glb', { query: '?url', import: 'default', eager: true });
+const lifeSlot = import.meta.glob('./assets/models/coralhaven_life.glb', { query: '?url', import: 'default', eager: true });
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -82,7 +84,9 @@ async function boot() {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
     const range = Object.values(rangeSlot)[0];
-    if (npcs || chest || range) await installCoralhavenSlotsFromUrls({ npcs, chest, range });
+    const decor = Object.values(decorSlot)[0];
+    const life = Object.values(lifeSlot)[0];
+    if (npcs || chest || range || decor || life) await installCoralhavenSlotsFromUrls({ npcs, chest, range, decor, life });
   } catch { /* vendor, armourer and chest keep procedural stand-ins */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);

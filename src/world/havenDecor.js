@@ -1,0 +1,769 @@
+// Coralhaven living reef: fountain, coral, house dressing and ambient life.
+// Built once. Sway is a vertex shader. Reef life is seeded loops, no physics.
+// Everything seated uses havenFloorAt. Hidden with haven-dress when you leave the basin.
+import * as THREE from 'three';
+import { toonMat, addPatch } from './toon.js';
+import { merge, at, tint } from './models.js';
+import { coralhavenSlot, coralhavenPiece } from './coralhavenModel.js';
+import { havenFloorAt } from './havenDress.js';
+
+const PLAZA_SINK = 0.04;
+const PLAZA_Y_SCALE = 0.55;
+
+export const DECOR_SLOT_NAMES = [
+  'ClamFountain', 'HouseShellA', 'HouseShellB', 'HouseShellC',
+  'CoralPlate', 'CoralStaghorn', 'CoralBrain', 'SeaFan', 'AnemoneClump',
+  'JellyLantern', 'KelpBunting', 'PearlPathStone', 'SeagrassTuft',
+];
+export const LIFE_SLOT_NAMES = [
+  'WhaleShark', 'MantaRay', 'SeaTurtle', 'MoonJelly', 'Clownfish', 'BlueTang', 'Pufferfish', 'Seahorse',
+];
+
+const CORAL_WANT = {
+  CoralPlate: 78,
+  CoralStaghorn: 72,
+  CoralBrain: 66,
+  SeaFan: 74,
+  AnemoneClump: 52,
+  SeagrassTuft: 96,
+};
+const CORAL_TINT = {
+  CoralPlate: [0xe07a78, 0xf2b37a, 0xc988b4, 0xe08a4a],
+  CoralStaghorn: [0xf2b37a, 0xe07a78, 0xf2c14e, 0xd46a9a],
+  CoralBrain: [0xc988b4, 0xd46a9a, 0x8f5980, 0xe07a78],
+  SeaFan: [0x3e9a78, 0x5c8045, 0x7ad7c4, 0xc988b4],
+  AnemoneClump: [0xf2c14e, 0xe08a4a, 0x7ad7c4, 0xd46a9a],
+  SeagrassTuft: [0x5c8045, 0x85a35c, 0x3e9a78, 0x4d998f],
+};
+
+function hash(seed, i) {
+  let h = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+function unit(seed, i) { return (hash(seed, i) % 10000) / 10000; }
+
+function merged(parts) {
+  const g = merge(parts);
+  for (const p of parts) p.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function ground(geo) {
+  geo.computeBoundingBox();
+  const dy = -geo.boundingBox.min.y;
+  if (dy) geo.translate(0, dy, 0);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function plateGeo() { return ground(tint(new THREE.CylinderGeometry(0.72, 0.86, 0.18, 7), 0xffffff)); }
+function stagGeo() {
+  return ground(merged([
+    at(tint(new THREE.CylinderGeometry(0.07, 0.11, 0.95, 5), 0xffffff), 0, 0.48, 0),
+    at(tint(new THREE.CylinderGeometry(0.05, 0.08, 0.72, 5), 0xffffff), 0.32, 0.92, 0, 0, 0, 0.7),
+    at(tint(new THREE.CylinderGeometry(0.05, 0.08, 0.66, 5), 0xffffff), -0.28, 0.86, 0.08, 0.2, 0, -0.65),
+    at(tint(new THREE.CylinderGeometry(0.04, 0.06, 0.5, 4), 0xffffff), 0.08, 1.15, -0.12, -0.4, 0.3, 0.4),
+  ]));
+}
+function brainGeo() { return ground(tint(new THREE.SphereGeometry(0.42, 7, 5), 0xffffff)); }
+function fanGeo() { return ground(tint(new THREE.BoxGeometry(0.12, 1.15, 0.72), 0xffffff)); }
+function anemoneGeo() {
+  const parts = [at(tint(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 6), 0xffffff), 0, 0.06, 0)];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    parts.push(at(tint(new THREE.CylinderGeometry(0.035, 0.05, 0.55, 4), 0xffffff), Math.cos(a) * 0.16, 0.36, Math.sin(a) * 0.16));
+    parts.push(at(tint(new THREE.SphereGeometry(0.08, 5, 4), 0xffffff), Math.cos(a) * 0.16, 0.66, Math.sin(a) * 0.16));
+  }
+  return ground(merged(parts));
+}
+function grassGeo() {
+  const parts = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI;
+    parts.push(at(tint(new THREE.BoxGeometry(0.06, 0.85, 0.16), 0xffffff), Math.cos(a) * 0.08, 0.42, Math.sin(a) * 0.08, 0, a, 0.12));
+  }
+  return ground(merged(parts));
+}
+function shellAGeo() { return ground(tint(new THREE.SphereGeometry(0.7, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55), 0xffffff)); }
+function shellBGeo() {
+  return ground(merged([
+    at(tint(new THREE.TorusGeometry(0.38, 0.16, 5, 8), 0xffffff), 0, 0.28, 0, Math.PI / 2, 0, 0),
+    at(tint(new THREE.ConeGeometry(0.22, 0.45, 6), 0xffffff), 0, 0.55, 0),
+  ]));
+}
+function shellCGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.62, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xffffff), 0, 0.15, 0),
+    at(tint(new THREE.SphereGeometry(0.5, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.45), 0xffffff), 0, 0.2, 0.15, -0.8, 0, 0),
+  ]));
+}
+function lanternGeo() {
+  return ground(merged([
+    at(tint(new THREE.CylinderGeometry(0.05, 0.07, 0.7, 5), 0xffffff), 0, 0.35, 0),
+    at(tint(new THREE.SphereGeometry(0.16, 6, 5), 0xffffff), 0, 0.78, 0),
+  ]));
+}
+function lanternGlowGeo() { return ground(tint(new THREE.SphereGeometry(0.22, 6, 5), 0xffffff)); }
+function buntingGeo() { return ground(tint(new THREE.ConeGeometry(0.12, 0.28, 3), 0xffffff)); }
+function stoneGeo() { return ground(tint(new THREE.SphereGeometry(0.22, 6, 4), 0xffffff)); }
+function fountainGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.9, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xf3e2cf), 0, 0.2, 0, 0.4, 0, 0, 1.3, 0.7, 1.1),
+    at(tint(new THREE.SphereGeometry(0.85, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.48), 0xe7d3b8), 0, 0.55, 0, 2.2, 0, 0.2, 1.25, 0.55, 1.05),
+  ]));
+}
+function pearlGeo() { return tint(new THREE.SphereGeometry(0.22, 8, 6), 0xf7fbff); }
+function fishGeo() { return ground(tint(new THREE.SphereGeometry(0.16, 6, 4), 0xffffff)); }
+function tangGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.2, 6, 4), 0xffffff), 0, 0.12, 0, 0, 0, 0, 1.6, 0.45, 0.7),
+    at(tint(new THREE.ConeGeometry(0.08, 0.18, 4), 0xffffff), 0, 0.12, -0.28, Math.PI / 2, 0, 0),
+  ]));
+}
+function jellyGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.28, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55), 0xffffff), 0, 0.2, 0),
+    at(tint(new THREE.CylinderGeometry(0.02, 0.015, 0.45, 4), 0xffffff), 0.08, -0.1, 0),
+    at(tint(new THREE.CylinderGeometry(0.02, 0.015, 0.5, 4), 0xffffff), -0.08, -0.12, 0.04),
+  ]));
+}
+function turtleGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.28, 6, 5), 0xffffff), 0, 0.22, 0, 0, 0, 0, 1.3, 0.55, 1),
+    at(tint(new THREE.SphereGeometry(0.1, 5, 4), 0xffffff), 0, 0.16, 0.32),
+  ]));
+}
+function pufferGeo() { return ground(tint(new THREE.IcosahedronGeometry(0.22, 0), 0xffffff)); }
+function horseGeo() {
+  return ground(merged([
+    at(tint(new THREE.CylinderGeometry(0.04, 0.05, 0.35, 5), 0xffffff), 0, 0.2, 0, 0.4, 0, 0),
+    at(tint(new THREE.SphereGeometry(0.08, 5, 4), 0xffffff), 0.08, 0.4, 0.05),
+    at(tint(new THREE.BoxGeometry(0.02, 0.16, 0.08), 0xffffff), -0.02, 0.08, -0.04),
+  ]));
+}
+function whaleGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.55, 7, 5), 0xffffff), 0, 0.4, 0, 0, 0, 0, 0.7, 0.55, 2.2),
+    at(tint(new THREE.BoxGeometry(1.1, 0.08, 0.35), 0xffffff), 0, 0.45, -1.05),
+  ]));
+}
+function mantaGeo() {
+  return ground(merged([
+    at(tint(new THREE.SphereGeometry(0.35, 6, 4), 0xffffff), 0, 0.12, 0, 0, 0, 0, 2.4, 0.12, 1.3),
+    at(tint(new THREE.BoxGeometry(0.15, 0.05, 0.45), 0xffffff), 0, 0.12, -0.55),
+  ]));
+}
+
+const STAND = {
+  ClamFountain: fountainGeo,
+  HouseShellA: shellAGeo,
+  HouseShellB: shellBGeo,
+  HouseShellC: shellCGeo,
+  CoralPlate: plateGeo,
+  CoralStaghorn: stagGeo,
+  CoralBrain: brainGeo,
+  SeaFan: fanGeo,
+  AnemoneClump: anemoneGeo,
+  JellyLantern: lanternGeo,
+  KelpBunting: buntingGeo,
+  PearlPathStone: stoneGeo,
+  SeagrassTuft: grassGeo,
+  WhaleShark: whaleGeo,
+  MantaRay: mantaGeo,
+  SeaTurtle: turtleGeo,
+  MoonJelly: jellyGeo,
+  Clownfish: fishGeo,
+  BlueTang: tangGeo,
+  Pufferfish: pufferGeo,
+  Seahorse: horseGeo,
+};
+
+/** Procedural stand-in for one slot. Always returns a geometry, even with no GLB. */
+export function decorStandIn(name) {
+  const fn = STAND[name];
+  return fn ? fn() : null;
+}
+
+export function interactableZones(plan) {
+  const zones = [];
+  const add = (x, z, r = 3) => { if (Number.isFinite(x) && Number.isFinite(z)) zones.push({ x, z, r }); };
+  add(plan.x, plan.z, 3);
+  for (const s of plan.stalls || []) add(s.x, s.z, 3);
+  add(plan.chest?.x, plan.chest?.z, 3);
+  add(plan.armourer?.x, plan.armourer?.z, 3);
+  add(plan.range?.sign?.x, plan.range?.sign?.z, 3);
+  add(plan.ability?.x, plan.ability?.z, 3);
+  add(plan.bench?.x, plan.bench?.z, 3);
+  if (plan.plot) {
+    add(plan.plot.x, plan.plot.z, 3);
+    add(plan.plot.x + 4.3, plan.plot.z, 3);
+  }
+  return zones;
+}
+
+function tooClose(zones, x, z, pad = 0) {
+  for (let i = 0; i < zones.length; i++) {
+    const q = zones[i];
+    if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) return true;
+  }
+  return false;
+}
+
+function seat(world, plan, x, z) {
+  return { x, z, y: havenFloorAt(world, plan, x, z) };
+}
+
+/** Fixed spots on the Home Plot for bought cosmetics. Clear of the den centre and the bench. */
+export function plotCosmeticSpots(plan) {
+  const p = plan?.plot;
+  if (!p) return {};
+  const atP = (dx, dz) => ({ x: +(p.x + dx).toFixed(2), z: +(p.z + dz).toFixed(2) });
+  return {
+    jellyLantern: atP(-0.85, 2.55),
+    coralGarden: atP(-1.7, 2.05),
+    kelpBunting: atP(0.2, 2.5),
+    pearlPath: atP(1.4, 2.35),
+    miniFountain: atP(-2.2, 1.55),
+  };
+}
+
+function pushStone(out, world, plan, x, z, rot, s) {
+  const p = seat(world, plan, x, z);
+  out.push({ ...p, rot, s, seat: true });
+}
+
+function ensurePlazaTop(world, plan) {
+  if (world.havenPlazaTop || !plan?.plaza) return;
+  const piece = coralhavenPiece('PlazaMedallion');
+  const floorY = world.heightAt(plan.x, plan.z);
+  if (!piece?.base) return;
+  if (!piece.base.boundingBox) piece.base.computeBoundingBox();
+  world.havenPlazaTop = {
+    x: plan.x, z: plan.z, r: plan.plaza.r,
+    y: floorY - PLAZA_SINK + piece.base.boundingBox.max.y * PLAZA_Y_SCALE,
+  };
+}
+
+export function planHavenDecor(world, plan) {
+  ensurePlazaTop(world, plan);
+  const seed = (world.seed >>> 0) || 1;
+  const zones = interactableZones(plan);
+  const cx = plan.x, cz = plan.z;
+  // East of Nana, still on the plaza, so the south arch and the north channel stay open.
+  const fountain = seat(world, plan, cx + 3.55, cz + 0.35);
+  fountain.rot = -0.4;
+  fountain.seat = true;
+  const fountainZone = { x: fountain.x, z: fountain.z, r: 1.7 };
+
+  const stones = [];
+  const pushIf = (x, z, rot, s, salt) => {
+    if (tooClose(zones, x, z, 0.05)) return;
+    if ((x - fountain.x) ** 2 + (z - fountain.z) ** 2 < 1.7 * 1.7) return;
+    const lx = x - cx, lz = z - cz;
+    if (lz < -7 && Math.abs(lx) < 6) return;
+    pushStone(stones, world, plan, x, z, rot, s);
+    void salt;
+  };
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    pushIf(cx + Math.cos(a) * 4.7, cz + Math.sin(a) * 4.7, a, 0.72 + unit(seed, 400 + i) * 0.35, i);
+  }
+  const spokes = [[0.35, 1], [-1, 0.12], [1, -0.08]];
+  for (let s = 0; s < spokes.length; s++) {
+    const dx = spokes[s][0], dz = spokes[s][1];
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len, nz = dx / len;
+    for (let k = 0; k < 8; k++) {
+      const dist = 8.2 + k * 2.4;
+      const side = (k % 2 ? 0.85 : -0.85);
+      const x = cx + (dx / len) * dist + nx * side;
+      const z = cz + (dz / len) * dist + nz * side;
+      if ((x - cx) ** 2 + (z - cz) ** 2 > 46 * 46) continue;
+      pushIf(x, z, Math.atan2(dx, dz), 0.68 + unit(seed, 500 + s * 20 + k) * 0.45, k);
+    }
+  }
+
+  const homes = plan.homes || [];
+  const houseZones = homes.map((h) => ({ x: h.x, z: h.z, r: 2.55 }));
+  const coral = {};
+  for (const type of Object.keys(CORAL_WANT)) coral[type] = [];
+  const placed = [];
+  let n = 0;
+  for (let i = 0; n < 520 && i < 5000; i++) {
+    const u = unit(seed, 1000 + i);
+    const v = unit(seed, 2000 + i);
+    const ang = u * Math.PI * 2;
+    const rad = 8.5 + v * 42;
+    const lx = Math.sin(ang) * rad;
+    const lz = Math.cos(ang) * rad;
+    if (lz < -8 && Math.abs(lx) < 16) continue;
+    const x = cx + lx, z = cz + lz;
+    if (tooClose(zones, x, z)) continue;
+    if (tooClose(houseZones, x, z)) continue;
+    if ((x - fountainZone.x) ** 2 + (z - fountainZone.z) ** 2 < fountainZone.r * fountainZone.r) continue;
+    if (plan.range && (x - plan.range.x) ** 2 + (z - plan.range.z) ** 2 < 16) continue;
+    let near = false;
+    for (let p = Math.max(0, placed.length - 40); p < placed.length; p++) {
+      if ((placed[p].x - x) ** 2 + (placed[p].z - z) ** 2 < 1.35 * 1.35) { near = true; break; }
+    }
+    if (near) continue;
+    const keys = Object.keys(CORAL_WANT);
+    let type = keys[hash(seed, 3000 + i) % keys.length];
+    if (coral[type].length >= CORAL_WANT[type]) {
+      type = keys.find((k) => coral[k].length < CORAL_WANT[k]);
+      if (!type) break;
+    }
+    const tints = CORAL_TINT[type];
+    const item = {
+      ...seat(world, plan, x, z),
+      rot: unit(seed, 4000 + i) * Math.PI * 2,
+      tilt: (unit(seed, 5000 + i) - 0.5) * 0.35,
+      s: 0.7 + unit(seed, 6000 + i) * 0.7,
+      tint: tints[hash(seed, 7000 + i) % tints.length],
+      seat: true,
+    };
+    coral[type].push(item);
+    placed.push(item);
+    n++;
+  }
+
+  const shells = [];
+  const lanterns = [];
+  const gardens = [];
+  const shellNames = ['HouseShellA', 'HouseShellB', 'HouseShellC'];
+  homes.forEach((h, i) => {
+    const face = h.rot || 0;
+    const fx = Math.sin(face), fz = Math.cos(face);
+    const sx = Math.cos(face), sz = -Math.sin(face);
+    shells.push({
+      slot: shellNames[i % 3],
+      ...seat(world, plan, h.x, h.z),
+      rot: face,
+      s: 1.15 + (i % 3) * 0.08,
+      seat: true,
+    });
+    const lantern = seat(world, plan, h.x + sx * 0.95 + fx * 0.35, h.z + sz * 0.95 + fz * 0.35);
+    if (!tooClose(zones, lantern.x, lantern.z, 0)) lanterns.push({ ...lantern, rot: face, seat: true });
+    const garden = seat(world, plan, h.x + fx * 1.85, h.z + fz * 1.85);
+    if (!tooClose(zones, garden.x, garden.z, 0)) {
+      gardens.push({
+        ...garden,
+        rot: face,
+        tilt: 0.05,
+        s: 0.95,
+        tint: CORAL_TINT.AnemoneClump[i % 4],
+        seat: true,
+      });
+    }
+  });
+
+  const flags = [];
+  let strings = 0;
+  const usedPairs = new Set();
+  for (let i = 0; i < homes.length && strings < 3; i++) {
+    let best = -1;
+    let bd = 14;
+    for (let j = 0; j < homes.length; j++) {
+      if (j === i) continue;
+      const key = i < j ? `${i}:${j}` : `${j}:${i}`;
+      if (usedPairs.has(key)) continue;
+      const d = Math.hypot(homes[i].x - homes[j].x, homes[i].z - homes[j].z);
+      if (d >= 4 && d < bd) { bd = d; best = j; }
+    }
+    if (best < 0) continue;
+    usedPairs.add(i < best ? `${i}:${best}` : `${best}:${i}`);
+    const a = homes[i], b = homes[best];
+    const ya = havenFloorAt(world, plan, a.x, a.z);
+    const yb = havenFloorAt(world, plan, b.x, b.z);
+    for (let k = 1; k <= 6; k++) {
+      const u = k / 7;
+      const x = a.x + (b.x - a.x) * u;
+      const z = a.z + (b.z - a.z) * u;
+      const sag = Math.sin(Math.PI * u) * 0.28;
+      flags.push({
+        x, z,
+        y: ya + (yb - ya) * u + 1.65 - sag,
+        rot: Math.atan2(b.x - a.x, b.z - a.z),
+        s: 0.9,
+        ph: k + strings,
+        seat: false,
+      });
+    }
+    strings++;
+  }
+
+  const life = [];
+  function addLife(kind, x, z, extra) {
+    const p = seat(world, plan, x, z);
+    life.push({ kind, ...p, cx: plan.x, cz: plan.z, fy: havenFloorAt(world, plan, plan.x, plan.z), ...extra });
+  }
+  gardens.forEach((g, gi) => {
+    for (let k = 0; k < 3; k++) addLife('Clownfish', g.x, g.z, { rot: g.rot + k, ph: gi * 1.7 + k, s: 0.85 });
+  });
+  for (let s = 0; s < 2; s++) {
+    const n = s === 0 ? 10 : 12;
+    const r = s === 0 ? 9.2 : 12.4;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      addLife('BlueTang', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.4 + s, r, school: s, s: 0.9 });
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4;
+    const r = 16 + (i % 3) * 3.5;
+    addLife('MoonJelly', cx + Math.cos(a) * r, cz + Math.sin(a) * r, { ph: i * 0.8, s: 0.9 + (i % 3) * 0.15 });
+  }
+  addLife('SeaTurtle', cx + 22, cz + 4, { ph: 0.2, r: 22, s: 1.3 });
+  addLife('SeaTurtle', cx - 18, cz + 14, { ph: 2.1, r: 24, s: 1.15 });
+  addLife('Pufferfish', cx + 18, cz - 10, { ph: 0.3, s: 1 });
+  addLife('Pufferfish', cx - 16, cz + 16, { ph: 1.1, s: 1 });
+  addLife('Seahorse', cx + 14, cz + 20, { ph: 0.6, s: 1 });
+  addLife('Seahorse', cx - 22, cz - 6, { ph: 1.8, s: 1 });
+  addLife('WhaleShark', cx + 46, cz, { ph: 0.6, r: 48, s: 3.4 });
+  addLife('MantaRay', cx + 34, cz + 8, { ph: 0.3, r: 38, s: 2.1 });
+  addLife('MantaRay', cx - 30, cz + 12, { ph: 2.4, r: 36, s: 1.8 });
+
+  let coralCount = gardens.length;
+  for (const k in coral) coralCount += coral[k].length;
+
+  return { fountain, stones, coral, shells, lanterns, gardens, flags, life, coralCount, zones };
+}
+
+/** Pose of one ambient creature at time t. Writes into `out` so the frame loop allocates nothing. */
+export function lifePosition(item, t, out) {
+  const o = out || { x: 0, y: 0, z: 0, ry: 0, rx: 0, s: 1 };
+  const ph = item.ph || 0;
+  const base = item.y || 0;
+  o.s = item.s || 1;
+  o.rx = 0;
+  if (item.kind === 'Clownfish') {
+    const w = Math.sin(t * 1.7 + ph) * 0.55;
+    o.x = item.x + Math.sin(item.rot || 0) * w;
+    o.z = item.z + Math.cos(item.rot || 0) * w;
+    o.y = base + 0.55 + Math.sin(t * 3.1 + ph) * 0.05;
+    o.ry = (item.rot || 0) + Math.sin(t * 1.7 + ph);
+  } else if (item.kind === 'BlueTang') {
+    const ang = t * 0.28 + ph;
+    const r = item.r || 10;
+    o.x = item.cx + Math.cos(ang) * r;
+    o.z = item.cz + Math.sin(ang) * r;
+    o.y = item.fy + 3.3 + Math.sin(t * 0.8 + ph) * 0.12;
+    o.ry = -ang;
+  } else if (item.kind === 'MoonJelly') {
+    o.x = item.x + Math.sin(t * 0.15 + ph) * 0.8;
+    o.z = item.z + Math.cos(t * 0.12 + ph) * 0.6;
+    o.y = item.fy + 3.4 + Math.sin(t * 0.45 + ph) * 0.9;
+    o.ry = t * 0.1 + ph;
+    o.s = (item.s || 1) * (1 + Math.sin(t * 1.4 + ph) * 0.06);
+  } else if (item.kind === 'SeaTurtle') {
+    const ang = t * 0.09 + ph;
+    const r = item.r || 22;
+    o.x = item.cx + Math.cos(ang) * r;
+    o.z = item.cz + Math.sin(ang) * r * 0.86;
+    o.y = item.fy + 2.7;
+    o.ry = -ang;
+  } else if (item.kind === 'Pufferfish' || item.kind === 'Seahorse') {
+    o.x = item.x + Math.sin(t * 0.4 + ph) * 0.25;
+    o.z = item.z + Math.cos(t * 0.35 + ph) * 0.2;
+    o.y = item.y + (item.kind === 'Seahorse' ? 0.75 : 0.55) + Math.sin(t * 1.2 + ph) * 0.1;
+    o.ry = ph + t * 0.2;
+  } else if (item.kind === 'WhaleShark') {
+    const ang = t * 0.035 + ph;
+    const r = item.r || 48;
+    o.x = item.cx + Math.cos(ang) * r;
+    o.z = item.cz + Math.sin(ang) * r * 0.8;
+    o.y = item.fy + 6.4;
+    o.ry = -ang;
+  } else if (item.kind === 'MantaRay') {
+    const ang = t * 0.07 + ph;
+    const r = item.r || 36;
+    o.x = item.cx + Math.cos(ang) * r;
+    o.z = item.cz + Math.sin(ang) * r * 0.9;
+    o.y = item.fy + 5.1;
+    o.ry = -ang;
+    o.rx = Math.sin(t * 1.6 + ph) * 0.22;
+  } else {
+    o.x = item.x; o.y = base; o.z = item.z; o.ry = 0;
+  }
+  return o;
+}
+
+function geoFor(name) {
+  const slot = coralhavenSlot(name);
+  if (slot?.base) return slot.base;
+  return decorStandIn(name);
+}
+
+function swayMat(village, uniform) {
+  const m = village.keepMat(toonMat({ vertexColors: true, side: THREE.DoubleSide }));
+  addPatch(m, 'havenSway', (sh) => {
+    sh.uniforms.uSwayT = uniform;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uSwayT;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float swayH = max(transformed.y, 0.0);
+        transformed.x += sin(uSwayT.x + transformed.z * 2.5) * swayH * 0.16;
+        transformed.z += cos(uSwayT.y + transformed.x * 1.7) * swayH * 0.05;`);
+  });
+  return m;
+}
+
+function paint(mesh, items, colorOf) {
+  const c = new THREE.Color();
+  for (let i = 0; i < items.length; i++) {
+    c.setHex(colorOf(items[i], i));
+    mesh.setColorAt(i, c);
+  }
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
+function makeInstances(village, geo, mat, capacity) {
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, capacity));
+  mesh.count = 0;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+function hideAt(mesh, dummy, index) {
+  dummy.position.set(0, -80, 0);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.setScalar(0.0001);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(index, dummy.matrix);
+}
+
+function writeItems(mesh, items, dummy, lift = 0, tail = 0) {
+  const n = items.length;
+  const cap = n + tail;
+  mesh.count = Math.max(cap, 1);
+  for (let i = 0; i < n; i++) {
+    const it = items[i];
+    dummy.position.set(it.x, (it.y || 0) + lift, it.z);
+    dummy.rotation.set(it.tilt || 0, it.rot || 0, it.roll || 0);
+    dummy.scale.setScalar(it.s || 1);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  for (let i = n; i < mesh.count; i++) hideAt(mesh, dummy, i);
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+const RAYS = [
+  { lx: -8, lz: 2, ph: 0.2 },
+  { lx: -2, lz: -7, ph: 1.1 },
+  { lx: 4, lz: 6, ph: 2.0 },
+  { lx: 9, lz: -3, ph: 2.8 },
+  { lx: 1, lz: 11, ph: 3.6 },
+];
+
+export function addHavenDecor(village, world, plan) {
+  const dress = village.dress;
+  if (!dress || !plan) return;
+  village._havenWorld = world;
+  const layout = village.havenLayout || planHavenDecor(world, plan);
+  village.havenLayout = layout;
+  const dummy = village._dummy || (village._dummy = new THREE.Object3D());
+  const swayU = { value: new THREE.Vector2() };
+  village._swayU = swayU;
+  const solid = village.keepMat(toonMat({ vertexColors: true }));
+  const sway = swayMat(village, swayU);
+  const glowMat = village.keepMat(toonMat({
+    color: 0xd8fff8, emissive: 0x9fffee, emissiveIntensity: 0.85, transparent: true, opacity: 0.85, depthWrite: false,
+  }));
+
+  const fountains = makeInstances(village, geoFor('ClamFountain'), solid, 2);
+  fountains.name = 'ClamFountain';
+  const pearl = makeInstances(village, pearlGeo(), glowMat, 2);
+  pearl.name = 'fountain-pearl';
+  writeItems(fountains, [layout.fountain], dummy, 0, 1);
+  writeItems(pearl, [{ ...layout.fountain, y: layout.fountain.y + 0.55, s: 1 }], dummy, 0, 1);
+  dress.add(fountains, pearl);
+
+  const stoneMesh = makeInstances(village, geoFor('PearlPathStone'), solid, layout.stones.length + 5);
+  stoneMesh.name = 'PearlPathStone';
+  writeItems(stoneMesh, layout.stones, dummy, 0, 5);
+  paint(stoneMesh, layout.stones, (_it, i) => (i % 2 ? 0xf4efe4 : 0xd7c4a4));
+  dress.add(stoneMesh);
+
+  const coralMeshes = {};
+  for (const type of Object.keys(layout.coral)) {
+    const items = type === 'AnemoneClump' ? layout.coral[type].concat(layout.gardens) : layout.coral[type];
+    const tail = type === 'AnemoneClump' ? 1 : 0;
+    const mat = (type === 'SeaFan' || type === 'SeagrassTuft') ? sway : solid;
+    const mesh = makeInstances(village, geoFor(type), mat, items.length + tail);
+    mesh.name = type;
+    writeItems(mesh, items, dummy, 0, tail);
+    paint(mesh, items, (it) => it.tint || 0xffffff);
+    dress.add(mesh);
+    coralMeshes[type] = mesh;
+  }
+
+  const byShell = { HouseShellA: [], HouseShellB: [], HouseShellC: [] };
+  for (const s of layout.shells) byShell[s.slot].push(s);
+  for (const slot of Object.keys(byShell)) {
+    const items = byShell[slot];
+    if (!items.length) continue;
+    const mesh = makeInstances(village, geoFor(slot), solid, items.length);
+    mesh.name = slot;
+    writeItems(mesh, items, dummy);
+    paint(mesh, items, () => 0xf0d7c4);
+    dress.add(mesh);
+  }
+
+  const lanterns = makeInstances(village, geoFor('JellyLantern'), solid, layout.lanterns.length + 1);
+  lanterns.name = 'JellyLantern';
+  writeItems(lanterns, layout.lanterns, dummy, 0, 1);
+  paint(lanterns, layout.lanterns, () => 0xc9b8d4);
+  const lglow = makeInstances(village, lanternGlowGeo(), glowMat, layout.lanterns.length + 1);
+  lglow.name = 'lantern-glow';
+  writeItems(lglow, layout.lanterns.map((it) => ({ ...it, y: it.y + 0.78, s: 1 })), dummy, 0, 1);
+  dress.add(lanterns, lglow);
+
+  const flags = makeInstances(village, geoFor('KelpBunting'), sway, Math.max(1, layout.flags.length + 5));
+  flags.name = 'KelpBunting';
+  writeItems(flags, layout.flags, dummy, 0, 5);
+  paint(flags, layout.flags, (_it, i) => (i % 2 ? 0x85a35c : 0x5c8045));
+  dress.add(flags);
+
+  const rayMat = new THREE.MeshBasicMaterial({
+    color: 0xc9fff7, transparent: true, opacity: 0.16, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  rayMat.forceSinglePass = true;
+  village.keepMat(rayMat);
+  const rays = makeInstances(village, new THREE.PlaneGeometry(1.15, 1), rayMat, RAYS.length);
+  rays.name = 'haven-rays';
+  rays.receiveShadow = false;
+  rays.count = RAYS.length;
+  dress.add(rays);
+
+  const lifeMeshes = {};
+  for (const kind of LIFE_SLOT_NAMES) {
+    const items = layout.life.filter((q) => q.kind === kind);
+    if (!items.length) continue;
+    items.forEach((it, idx) => { it.slot = idx; });
+    const mesh = makeInstances(village, geoFor(kind), solid, items.length);
+    mesh.name = kind;
+    mesh.receiveShadow = false;
+    const tintHex = {
+      Clownfish: 0xf2a05a, BlueTang: 0x3d8fe0, MoonJelly: 0xd7c4f2, SeaTurtle: 0x6aaa72,
+      Pufferfish: 0xf2c14e, Seahorse: 0xe07a9a, WhaleShark: 0x8ec9d6, MantaRay: 0x9fd0ea,
+    }[kind] || 0xffffff;
+    writeItems(mesh, items, dummy);
+    paint(mesh, items, () => tintHex);
+    dress.add(mesh);
+    lifeMeshes[kind] = { mesh, items };
+  }
+
+  village.havenDraw = { fountains, pearl, stoneMesh, coralMeshes, lanterns, lglow, flags, rays, lifeMeshes };
+  syncPlotDecor(village, village.plotOwned || []);
+  syncHavenDecor(village, world, 0, 0);
+}
+
+export function syncPlotDecor(village, owned) {
+  const layout = village.havenLayout;
+  const draw = village.havenDraw;
+  const plan = village.plan;
+  if (!layout || !draw || !plan?.plot) return;
+  const have = new Set(owned || []);
+  const spots = plotCosmeticSpots(plan);
+  const world = village._havenWorld;
+  const dummy = village._dummy;
+  if (!dummy || !world) return;
+  const put = (mesh, index, x, z, rot, s, lift = 0) => {
+    if (!mesh || index < 0 || index >= mesh.count) return;
+    const y = havenFloorAt(world, plan, x, z);
+    dummy.position.set(x, y + lift, z);
+    dummy.rotation.set(0, rot || 0, 0);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  put(draw.fountains, 1, spots.miniFountain.x, spots.miniFountain.z, 0.2, have.has('miniFountain') ? 0.55 : 0.0001);
+  put(draw.pearl, 1, spots.miniFountain.x, spots.miniFountain.z, 0, have.has('miniFountain') ? 0.45 : 0.0001, 0.32);
+  const anem = draw.coralMeshes.AnemoneClump;
+  if (anem) put(anem, layout.coral.AnemoneClump.length + layout.gardens.length, spots.coralGarden.x, spots.coralGarden.z, 0.4, have.has('coralGarden') ? 1 : 0.0001);
+  put(draw.lanterns, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 1 : 0.0001);
+  put(draw.lglow, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 1 : 0.0001, 0.78);
+  for (let k = 0; k < 5; k++) {
+    const on = have.has('pearlPath') ? 0.7 : 0.0001;
+    put(draw.stoneMesh, layout.stones.length + k, spots.pearlPath.x + (k - 2) * 0.55, spots.pearlPath.z, k * 0.2, on);
+  }
+  for (let k = 0; k < 5; k++) {
+    const on = have.has('kelpBunting') ? 0.85 : 0.0001;
+    const x = spots.kelpBunting.x - 1 + k * 0.5;
+    const z = spots.kelpBunting.z;
+    const y = havenFloorAt(world, plan, x, z) + 1.15 - Math.sin((k / 5) * Math.PI) * 0.15;
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, 0.2, 0);
+    dummy.scale.setScalar(on);
+    dummy.updateMatrix();
+    draw.flags.setMatrixAt(layout.flags.length + k, dummy.matrix);
+  }
+  if (draw.flags) draw.flags.instanceMatrix.needsUpdate = true;
+}
+
+export function syncHavenDecor(village, world, t, dt = 0) {
+  const draw = village.havenDraw;
+  const layout = village.havenLayout;
+  if (!draw || !layout) return;
+  if (village._swayU) village._swayU.value.set(t * 1.3, t * 0.9);
+  const dummy = village._dummy || (village._dummy = new THREE.Object3D());
+  const pose = village._pose || (village._pose = { x: 0, y: 0, z: 0, ry: 0, rx: 0, s: 1 });
+  const life = layout.life;
+  for (let i = 0; i < life.length; i++) {
+    const item = life[i];
+    const bucket = draw.lifeMeshes[item.kind];
+    if (!bucket) continue;
+    lifePosition(item, t, pose);
+    const idx = item.slot;
+    if (idx == null || idx < 0) continue;
+    dummy.position.set(pose.x, pose.y, pose.z);
+    dummy.rotation.set(pose.rx || 0, pose.ry || 0, 0);
+    dummy.scale.setScalar(pose.s || 1);
+    dummy.updateMatrix();
+    bucket.mesh.setMatrixAt(idx, dummy.matrix);
+  }
+  for (const k in draw.lifeMeshes) draw.lifeMeshes[k].mesh.instanceMatrix.needsUpdate = true;
+
+  const rays = draw.rays;
+  const cam = village._cam;
+  if (rays && layout.fountain) {
+    const cx = layout.fountain.x - 3.55;
+    const cz = layout.fountain.z - 0.35;
+    const floor = layout.fountain.y;
+    for (let i = 0; i < RAYS.length; i++) {
+      const r = RAYS[i];
+      const x = cx + r.lx + Math.sin(t * 0.07 + r.ph) * 1.4;
+      const z = cz + r.lz + Math.cos(t * 0.05 + r.ph) * 1.1;
+      const y = floor + 4.2;
+      dummy.position.set(x, y, z);
+      dummy.scale.set(1, 8.2, 1);
+      if (cam) dummy.lookAt(cam.position.x, y, cam.position.z);
+      else dummy.rotation.set(0, r.ph, 0);
+      dummy.updateMatrix();
+      rays.setMatrixAt(i, dummy.matrix);
+    }
+    rays.instanceMatrix.needsUpdate = true;
+  }
+
+  const f = layout.fountain;
+  if (f && typeof village.bubbleAt === 'function' && dt > 0) {
+    village._bubAcc = (village._bubAcc || 0) + dt;
+    if (village._bubAcc >= 0.09) {
+      village._bubAcc = 0;
+      village.bubbleAt(f.x, f.y + 0.62, f.z);
+      if (village.plotOwned && village.plotOwned.indexOf('miniFountain') >= 0 && village.plan) {
+        const spot = plotCosmeticSpots(village.plan).miniFountain;
+        if (spot) village.bubbleAt(spot.x, havenFloorAt(world, village.plan, spot.x, spot.z) + 0.4, spot.z);
+      }
+    }
+  }
+}
+

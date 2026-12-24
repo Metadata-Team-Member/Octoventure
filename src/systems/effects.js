@@ -100,6 +100,18 @@ export class Effects {
       this.bl[k] = 0.42;
     }
   }
+  /** one rising bubble on the shared bubble points (fountain stream, no extra draw) */
+  rise(x, y, z) {
+    const k = this.bI++ % this.bN;
+    const a = k * 2.399;
+    this.bp[k * 3] = x + Math.cos(a) * 0.12;
+    this.bp[k * 3 + 1] = y;
+    this.bp[k * 3 + 2] = z + Math.sin(a) * 0.12;
+    this.bv[k * 3] = Math.cos(a) * 0.04;
+    this.bv[k * 3 + 1] = 0.62;
+    this.bv[k * 3 + 2] = Math.sin(a) * 0.04;
+    this.bl[k] = 1.5;
+  }
 
   update(dt, o, ctx) {
     const w = this.world;
