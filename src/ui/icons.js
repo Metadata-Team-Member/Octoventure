@@ -1,3 +1,5 @@
+import babyPicUrl from '../assets/babyMenu.js';
+const BABY_PIC = babyPicUrl;
 // =====================================================================
 //  Pictograms for the satchel (t236u): no words anywhere, so every item is a tiny hand-drawn SVG (24 x 24) in natural colours.
 //  (Inline SVG on purpose: emoji fonts are missing on some systems and would show as empty boxes.)
@@ -49,8 +51,8 @@ const ICONS = {
   b_sun: s(`<circle cx="12" cy="12" r="4.6" fill="#f2b93a"/><g stroke="#f2b93a" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></g><path d="M3 21c4-2 7-2 9-1s6 1 9-1" stroke="#c4552c" stroke-width="1.6" fill="none"/>`),
   b_fern: s(`<path d="M12 22V3" stroke="#3f8a3a" stroke-width="1.6"/><g stroke="#5fae4c" stroke-width="2" stroke-linecap="round"><path d="M12 6 8 4M12 6l4-2M12 10 7 8M12 10l5-2M12 14 6 12M12 14l6-2M12 18l-5-2M12 18l5-2"/></g>`),
   b_wave: s(`<path d="M2 14c3-4 6-4 8 0s5 4 7 0 4-3 5-1v8H2z" fill="#3d8fc6"/><path d="M2 14c3-4 6-4 8 0s5 4 7 0 4-3 5-1" stroke="#cfeeff" stroke-width="1.4" fill="none"/>`),
-  b_baby: s(`<ellipse cx="12" cy="9" rx="5" ry="5.4" fill="#d9a441"/><path d="M8 13c-1 4-3 5-4 6M10 14c0 3-1 5-2 7M14 14c0 3 1 5 2 7M16 13c1 4 3 5 4 6" stroke="#d9a441" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="10" cy="8" r="1.1" fill="#4aa8ff"/><circle cx="14" cy="8" r="1.1" fill="#4aa8ff"/>`),
-  b_babies: s(`<g fill="#d9a441"><ellipse cx="7" cy="9" rx="3.6" ry="4"/><ellipse cx="17" cy="9" rx="3.6" ry="4"/><ellipse cx="12" cy="15" rx="3.6" ry="4"/></g><g fill="#4aa8ff"><circle cx="7" cy="8" r=".9"/><circle cx="17" cy="8" r=".9"/><circle cx="12" cy="14" r=".9"/></g>`),
+  b_baby: (`<img class="baby-ico" src="${BABY_PIC}" alt="" draggable="false">`),
+  b_babies: (`<img class="baby-ico trio a" src="${BABY_PIC}" alt="" draggable="false"><img class="baby-ico trio b" src="${BABY_PIC}" alt="" draggable="false"><img class="baby-ico trio c" src="${BABY_PIC}" alt="" draggable="false">`),
   b_basket: s(`<path d="M3 10h18l-2 10H5z" fill="#c08a4a"/><path d="M6 10c0-4 3-6 6-6s6 2 6 6" stroke="#8a5c2a" stroke-width="1.6" fill="none"/><path d="M4 14h16M8 10l1 10M12 10v10M16 10l-1 10" stroke="#8a5c2a" stroke-width=".9"/>`),
   b_mortar: s(`<path d="M4 11h16c0 5-3 9-8 9s-8-4-8-9z" fill="#9a9a96"/><path d="M14 11 20 3" stroke="#c8c8c2" stroke-width="2.6" stroke-linecap="round"/><circle cx="9" cy="10" r="1.4" fill="#7cc86a"/>`),
   b_star: s(`<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" fill="#f2c94c"/>`),

@@ -1,5 +1,5 @@
 // Mission steps, the step chime, and the save waypoint. No browser.
-import { emptyMissions, accept, onEvent, stepStatus, noteStepCues, MISSIONS, missionById } from '../src/systems/missions.js';
+import { emptyMissions, accept, onEvent, tick, turnIn, stepStatus, noteStepCues, reconcileCrafts, MISSIONS, missionById } from '../src/systems/missions.js';
 import { SAVE_VERSION, migrate, readSaveText, validateSave, MIGRATIONS } from '../src/systems/save.js';
 
 let failed = 0;
@@ -99,6 +99,65 @@ ok(SAVE_VERSION === 17 && typeof MIGRATIONS[16] === 'function', 'saves are versi
   ok(flag === false, 'M can turn the mini map off');
   flag = !flag;
   ok(flag === true, 'M can turn the mini map on again');
+}
+
+
+// Audit regression checks
+{
+  // Pre-crafted shield before shore_shell_shield -> holding still counts and completes
+  const s = emptyMissions();
+  accept(s, 'shore_shell_shield');
+  reconcileCrafts(s, ctx({}, ['shield']));
+  const ready = tick(s, 3.2, { shore: true, still: true });
+  ok(ready.includes('shore_shell_shield') && s.states.shore_shell_shield === 'ready_to_turn_in', 'pre-crafted shell shield reconciles so holding still completes shore_shell_shield');
+
+  // Pre-crafted feast & glowmix -> immediately ready_to_turn_in
+  const s2 = emptyMissions();
+  s2.states.outback_feast_craft = 'active';
+  s2.states.waste_glow_alchemy = 'active';
+  const r2 = reconcileCrafts(s2, ctx({}, ['feast', 'glowmix']));
+  ok(r2.includes('outback_feast_craft') && s2.states.outback_feast_craft === 'ready_to_turn_in', 'pre-crafted feast reconciles outback_feast_craft to ready_to_turn_in');
+  ok(r2.includes('waste_glow_alchemy') && s2.states.waste_glow_alchemy === 'ready_to_turn_in', 'pre-crafted glowmix reconciles waste_glow_alchemy to ready_to_turn_in');
+
+  // Pre-crafted bait + 3 pollen -> town_pollen_brew ready
+  const s3 = emptyMissions();
+  s3.states.town_pollen_brew = 'active';
+  onEvent(s3, 'pollen', { id: 'a' }); onEvent(s3, 'pollen', { id: 'b' }); onEvent(s3, 'pollen', { id: 'c' });
+  const r3 = reconcileCrafts(s3, ctx({}, ['bait']));
+  ok(r3.includes('town_pollen_brew') && s3.states.town_pollen_brew === 'ready_to_turn_in', 'pre-crafted bait reconciles town_pollen_brew to ready_to_turn_in');
+
+  // chain_reef_relay becomes ready_to_turn_in right after Ollie
+  const s4 = emptyMissions();
+  s4.states.chain_reef_relay = 'active';
+  s4.progress.chain_reef_relay = { n: 1, bits: [], flags: { leg: 'bush' } };
+  onEvent(s4, 'relay', { npc: 'bush' });
+  const r4 = onEvent(s4, 'relay', { npc: 'outback' });
+  ok(r4.includes('chain_reef_relay') && s4.states.chain_reef_relay === 'ready_to_turn_in', 'chain_reef_relay becomes ready_to_turn_in after Ollie so Nana Pearl gets her star');
+
+  // turnIn clears stale pinned mission
+  const s5 = emptyMissions();
+  s5.states.ocean_first_den = 'ready_to_turn_in';
+  s5.pinned = 'ocean_first_den';
+  turnIn(s5, 'ocean_first_den');
+  ok(s5.pinned === null, 'turning in a pinned mission clears the stale pin');
+
+  // Re-completing a reverted step dings again
+  const s6 = emptyMissions();
+  accept(s6, 'ocean_first_den');
+  const audio = { n: 0, stepDing() { this.n++; }, stepReady() {} };
+  let seen = noteStepCues(null, s6, ctx({}), audio, false).seen;
+  seen = noteStepCues(seen, s6, ctx({ pebble: 3 }), audio, true).seen;
+  seen = noteStepCues(seen, s6, ctx({ pebble: 1 }), audio, true).seen;
+  seen = noteStepCues(seen, s6, ctx({ pebble: 3 }), audio, true).seen;
+  ok(audio.n === 2, 're-collecting pebbles after spending them plays the step ding again');
+
+  // bush_rain_dance puddle counter shows 1/3 and 2/3
+  const s7 = emptyMissions();
+  s7.states.bush_rain_dance = 'active';
+  onEvent(s7, 'puddle', { band: 3 });
+  onEvent(s7, 'puddle', { band: 3 });
+  const wetRow = stepStatus(s7, 'bush_rain_dance', ctx({})).find((r) => r.id === 'wet');
+  ok(wetRow.count === 2 && wetRow.need === 3 && !wetRow.done, 'bush_rain_dance shows 2/3 bush puddles before third puddle');
 }
 
 console.log(failed ? `${failed} check(s) FAILED` : 'all mission step checks passed');

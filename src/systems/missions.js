@@ -194,7 +194,7 @@ function eventBits(state, missionId, step) {
       break;
     case 'relay-bush': count = n >= 2 ? 1 : 0; break;
     case 'relay-outback': count = n >= 3 ? 1 : 0; break;
-    case 'wet': count = flags.wet ? 1 : 0; break;
+    case 'wet': if (flags.wet) return { count: 1, need: 1, done: true }; if (flags.puddles > 0) return { count: Math.min(3, flags.puddles), need: 3, done: false }; count = 0; break;
     case 'forest': count = flags.forest ? 1 : 0; break;
     case 'mud': count = flags.mud ? 1 : 0; break;
     case 'desert': count = flags.desert ? 1 : 0; break;
@@ -322,7 +322,8 @@ export function noteStepCues(seen, state, ctx, audio, sound) {
     const fresh = [];
     for (const row of rows) {
       const key = id + ':' + row.id;
-      if (!row.done || next.has(key)) continue;
+      if (!row.done) { next.delete(key); continue; }
+      if (next.has(key)) continue;
       next.add(key);
       if (row.kind !== 'turnin') fresh.push(row);
     }
@@ -456,7 +457,7 @@ export function statusOf(state, id) {
 export function badgeFor(status) {
   if (status === 'available') return { shape: 'diamond', text: '! New' };
   if (status === 'active') return { shape: 'square', text: '? In Progress' };
-  if (status === 'ready_to_turn_in') return { shape: 'star', text: '★ Ready' };
+  if (status === 'ready_to_turn_in') return { shape: 'star', text: 'Ready' };   // the star shape is drawn once by CSS (.shape-star::before)
   if (status === 'completed') return { shape: 'check', text: '✓ Completed' };
   return { shape: 'dot', text: 'Locked' };
 }
@@ -518,6 +519,7 @@ export function turnIn(state, id) {
   const m = BY_ID[id];
   if (!m) return null;
   state.states[id] = 'completed';
+  if (state.pinned === id) state.pinned = null;
   for (const p of m.reward.perks) if (!state.perks.includes(p)) state.perks.push(p);
   for (const t of m.reward.trophies) if (!state.trophies.includes(t)) state.trophies.push(t);
   return { id, xp: m.reward.xp, items: m.reward.items.slice(), perks: m.reward.perks.slice(), trophies: m.reward.trophies.slice() };
@@ -647,7 +649,10 @@ export function onEvent(state, type, payload = {}) {
       const i = RELAY.indexOf(next);
       p.n = i + 2;
       if (next === 'sea') markReady(state, 'chain_reef_relay', out);
-      else if (i >= 0) p.flags.leg = RELAY[i + 1];
+      else if (i >= 0) {
+        p.flags.leg = RELAY[i + 1];
+        if (next === 'outback') markReady(state, 'chain_reef_relay', out);
+      }
     }
   }
   return out;
@@ -739,4 +744,29 @@ export function pickOffer(state, npcId) {
   }
   for (const id of ORDER[npcId] || []) if (state.states[id] === 'active') return { id, mode: 'remind' };
   return { id: null, mode: 'banter' };
+}
+
+/** Sync active craft missions when the player already crafted the item before accepting. Returns newly ready ids. */
+export function reconcileCrafts(state, ctx) {
+  const out = [];
+  if (!state || !ctx) return out;
+  const active = (id) => state.states?.[id] === 'active';
+  const hasStepCraft = (id) => {
+    const step = (BY_ID[id]?.steps || []).find((s) => s.kind === 'craft');
+    return step ? ownsCraft(state, id, step, ctx) : false;
+  };
+  if (active('shore_shell_shield') && hasStepCraft('shore_shell_shield')) {
+    ensure(state, 'shore_shell_shield').flags.crafted = true;
+  }
+  if (active('town_pollen_brew') && hasStepCraft('town_pollen_brew')) {
+    ensure(state, 'town_pollen_brew').flags.craft = true;
+    maybePollen(state, out);
+  }
+  if (active('outback_feast_craft') && hasStepCraft('outback_feast_craft')) {
+    markReady(state, 'outback_feast_craft', out);
+  }
+  if (active('waste_glow_alchemy') && hasStepCraft('waste_glow_alchemy')) {
+    markReady(state, 'waste_glow_alchemy', out);
+  }
+  return out;
 }

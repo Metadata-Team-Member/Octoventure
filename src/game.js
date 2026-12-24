@@ -51,7 +51,7 @@ import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
-import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId } from './systems/missions.js';
+import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
@@ -1851,9 +1851,12 @@ void main(){
   }
   cueSteps() {
     if (!this.missions || this.state !== 'playing') return;
+    const mctx = this.missionCtx();
+    const rec = reconcileCrafts(this.missions, mctx);
+    if (rec.length) this.noteReady(rec);
     const sound = this._stepSeen instanceof Set;
     if (!sound) this._stepSeen = new Set();
-    const res = noteStepCues(this._stepSeen, this.missions, this.missionCtx(), this.audio, sound);
+    const res = noteStepCues(this._stepSeen, this.missions, mctx, this.audio, sound);
     this._stepSeen = res.seen;
     if (res.pulsed?.length) this.playHud?.pulseSteps?.(res.pulsed);
     if (res.nextLabel && (res.dings || res.ready)) this.playHud?.toast?.('Next: ' + res.nextLabel, 'note', true);
