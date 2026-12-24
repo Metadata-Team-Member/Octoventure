@@ -30,9 +30,19 @@ export const CORALHAVEN_TINT = {
   GlowTeal:    0x22e5d4,
   GlowDeep:    0x1398a8,
   GlowCore:    0xc7fff7,
+  GlowPearl:   0xfaf5ff,
+  GlowJelly:   0xb3dbff,
+  CoralPink:   0xf28c9e,
+  CoralSun:    0xf7cc4c,
+  CoralOrange: 0xf58c3d,
+  WhaleGrey:   0x5c7894,
+  WhaleGreyDk: 0x384f69,
+  ReefBlue:    0x336bc7,
+  ReefBlueDk:  0x193375,
+  TurtleOlive: 0x738c4c,
 };
 
-export const CORALHAVEN_GLOW_MATS = new Set(['GlowTeal', 'GlowDeep', 'GlowCore']);
+export const CORALHAVEN_GLOW_MATS = new Set(['GlowTeal', 'GlowDeep', 'GlowCore', 'GlowPearl', 'GlowJelly']);
 
 export const CORALHAVEN_PIECES = [
   'CoralArch',
@@ -44,7 +54,14 @@ export const CORALHAVEN_PIECES = [
 ];
 
 /** Drop-in Blender slots. Gameplay places these by name; a missing file uses a procedural stand-in. */
-export const CORALHAVEN_SLOTS = ['MarketVendor', 'Armourer', 'StorageChest', 'TargetRangeHull', 'TargetRangeSign', 'TargetPost', 'TargetPop', 'AbilityShop'];
+export const CORALHAVEN_SLOTS = [
+  'MarketVendor', 'Armourer', 'StorageChest',
+  'TargetRangeHull', 'TargetRangeSign', 'TargetPost', 'TargetPop', 'AbilityShop',
+  'ClamFountain', 'HouseShellA', 'HouseShellB', 'HouseShellC',
+  'CoralPlate', 'CoralStaghorn', 'CoralBrain', 'SeaFan', 'AnemoneClump',
+  'JellyLantern', 'KelpBunting', 'PearlPathStone', 'SeagrassTuft',
+  'WhaleShark', 'MantaRay', 'SeaTurtle', 'MoonJelly', 'Clownfish', 'BlueTang', 'Pufferfish', 'Seahorse',
+];
 const SLOT_FILE = {
   MarketVendor: 'coralhaven_npcs.glb',
   Armourer: 'coralhaven_npcs.glb',
@@ -54,6 +71,27 @@ const SLOT_FILE = {
   TargetPost: 'coralhaven_range.glb',
   TargetPop: 'coralhaven_range.glb',
   AbilityShop: 'coralhaven_range.glb',
+  ClamFountain: 'coralhaven_decor.glb',
+  HouseShellA: 'coralhaven_decor.glb',
+  HouseShellB: 'coralhaven_decor.glb',
+  HouseShellC: 'coralhaven_decor.glb',
+  CoralPlate: 'coralhaven_decor.glb',
+  CoralStaghorn: 'coralhaven_decor.glb',
+  CoralBrain: 'coralhaven_decor.glb',
+  SeaFan: 'coralhaven_decor.glb',
+  AnemoneClump: 'coralhaven_decor.glb',
+  JellyLantern: 'coralhaven_decor.glb',
+  KelpBunting: 'coralhaven_decor.glb',
+  PearlPathStone: 'coralhaven_decor.glb',
+  SeagrassTuft: 'coralhaven_decor.glb',
+  WhaleShark: 'coralhaven_life.glb',
+  MantaRay: 'coralhaven_life.glb',
+  SeaTurtle: 'coralhaven_life.glb',
+  MoonJelly: 'coralhaven_life.glb',
+  Clownfish: 'coralhaven_life.glb',
+  BlueTang: 'coralhaven_life.glb',
+  Pufferfish: 'coralhaven_life.glb',
+  Seahorse: 'coralhaven_life.glb',
 };
 
 let _kit = null;
@@ -195,10 +233,12 @@ async function parseSlotBuffer(buffer) {
 }
 
 /** Browser: pass inlined urls for the optional Coralhaven slot files when they exist. */
-export async function installCoralhavenSlotsFromUrls({ npcs, chest, range } = {}) {
+export async function installCoralhavenSlotsFromUrls({ npcs, chest, range, decor, life } = {}) {
   if (npcs) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(npcs)));
   if (chest) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(chest)));
   if (range) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(range)));
+  if (decor) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(decor)));
+  if (life) Object.assign(_slots, await parseSlotBuffer(bytesFromUrl(life)));
   return _slots;
 }
 

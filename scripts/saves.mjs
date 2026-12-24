@@ -66,7 +66,7 @@ let before;
   });
   await page.keyboard.press('Tab'); await sleep(300);
   const s = await saved();
-  ok(!!s && s.v === 15 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
+  ok(!!s && s.v === 16 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
   ok(s && s.pearls === 12 && s.chest.length === 1 && s.chest[0].id === 'kelp' && s.chest[0].n === 2 && s.armour.equipped === 'light' && s.pearlGot.join() === 'pearl0' && s.abilities.inkCannon === 2 && s.abilities.bubbleCannon === 1 && s.abilities.superBurst === 0 && s.rangeBest === 17, 'the save holds pearls, the chest, armour, which pearls were picked up, abilities and the range best');
   ok(s && Math.abs(s.octo.x - before.pos.x) < 0.1 && Math.abs(s.octo.z - before.pos.z) < 0.1 && Math.abs(s.octo.health - before.health) < 0.3, 'the save holds position and health');
   ok(s && s.got.includes(before.id) && s.shells.o.length + s.shells.r.length === 1 && s.babies.length === 1 && s.dens.length === 1 && s.fx.ink === 3 && s.inv.counts.crab === 2, `it holds ${s && JSON.stringify({ got: s.got.includes(before.id), so: s.shells.o.length + s.shells.r.length, b: s.babies.length, d: s.dens.length, ink: s.fx.ink, crab: s.inv.counts.crab })} what was taken, the shell, the baby, the den, the ink and the satchel`);// what was taken, the shell, the baby, the den, the ink and the satchel');
@@ -152,7 +152,7 @@ let before;
   ok(p.state === 'playing' && Math.hypot(p.x - p.sx, p.z - p.sz) < 1 && Math.hypot(p.x - 120.5, p.z + 33.25) > 5, 'the old position is gone: the octopus begins at a start point of the one world');
   ok(p.crab === 2 && p.kelp === 3 && p.shield === 1 && p.ink === 2 && p.venom === true && p.kelpBuff > 30 && p.babies === 2 && p.shells === 3 && p.dens === 0 && p.run > 800, 'but the satchel, effects, babies, shells and clock were kept');
   await E(() => { const g = window.__game.game; g.setPaused(true); });
-  const v2 = await saved(); ok(v2 && v2.v === 15 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
+  const v2 = await saved(); ok(v2 && v2.v === 16 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
 }
 
 // ================================================================ damaged / future saves, new start, death
@@ -192,6 +192,25 @@ let before;
   ok(has && dead.state === 'dead' && !!dead.key, `dying keeps the save (had one: ${has}, state ${dead.state}, key ${dead.key ? 'kept' : 'cleared'})`);
 }
 ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '\n' + problems.slice(0, 6).join('\n') : ''));
+{
+  const { readSaveText, migrate, validateSave } = await import('../src/systems/save.js');
+  const v15 = {
+    v: 15, seed: 45, fresh: false, saved: 1,
+    octo: { x: 3, z: 4, heading: 0, health: 80, energy: 70 }, run: 1, sea: false,
+    shells: { n: 0, o: [], r: [] }, babies: [],
+    inv: { counts: {}, seen: [], made: [] },
+    fx: { buff: {}, ink: 0, venom: false, lethal: false },
+    dens: [], decor: [{ id: 'pebble', x: 1, z: 2, rot: 0, denx: 1, denz: 2 }], carry: null,
+    got: [], explored: [],
+    env: { t: 0.2, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 },
+    abilities: { inkCannon: 1, bubbleCannon: 0, superBurst: 0 }, rangeBest: 4,
+  };
+  const up = readSaveText(JSON.stringify(v15));
+  ok(up && up.v === 16 && Array.isArray(up.plotDecor) && up.plotDecor.length === 0 && up.decor.length === 1 && up.decor[0].id === 'pebble' && up.abilities.inkCannon === 1 && up.rangeBest === 4, 'a v15 save loads with an empty home-decor list and keeps placed den decor');
+  ok(migrate({ v: 17, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 17, seed: 1 })) === null, 'a v17 save is rejected');
+  const messy = validateSave({ ...up, plotDecor: ['jellyLantern', 'nope', 'jellyLantern', 'miniFountain', 4] });
+  ok(messy && messy.plotDecor.join() === 'jellyLantern,miniFountain', 'home decor ids are deduped and unknown ids are dropped');
+}
 console.log(failed ? `${failed} check(s) FAILED` : 'all save checks passed');
 await browser.close();
 process.exit(failed ? 1 : 0);

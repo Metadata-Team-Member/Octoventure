@@ -7,6 +7,7 @@ import { CONFIG } from '../config.js';
 import { clamp, lerp, smoothstep as ss } from '../util/rng.js';
 import { dotTexture, haloTexture, FOG_COLOR } from '../world/worldView.js';
 import { BIOMES, BIOME_INFO } from '../world/biomes.js';
+import { HAVEN } from '../world/bands.js';
 
 const C = (h) => new THREE.Color(h);
 const PAL = {
@@ -18,7 +19,7 @@ const PAL = {
 };
 const SUN_DAY = C(0xfff1d6), SUN_LOW = C(0xff9a55), MOON = C(0x8fa8ff);
 const HEMI_SKY_DAY = C(0xcfe8ff), HEMI_SKY_NIGHT = C(0x3a4a86), HEMI_GR_DAY = C(0x8d8466), HEMI_GR_NIGHT = C(0x1a2030);
-const UNDER = C(0x1b6f8f), UNDER_DEEP = C(0x0b3550);
+const UNDER = C(0x1b6f8f), UNDER_DEEP = C(0x0b3550), HAVEN_FOG = C(0x1aa0b0);
 /** dusk sky, one colour per biome, so the hour reads differently inland, on the sand and out at sea */
 const DUSK = {
   suburb: C(0xf0b48a), town: C(0xd8b4c4), farm: C(0xf2c06a), bush: C(0xe09058),
@@ -162,6 +163,10 @@ export class Atmosphere {
     if (u > 0.01) fogCol.lerp(st.copy(UNDER).lerp(UNDER_DEEP, clamp(-(camera.position.y - w.seaLevel) / 8 + 0.2, 0, 0.8)).multiplyScalar(0.4 + 0.6 * day), u);
     fogCol.lerp(this.bTint, 0.07 * day);
     if (this.harsh > 0.01 && u < 0.5) fogCol.lerp(HAZE, 0.3 * this.harsh * day * (1 - u));
+    if (u > 0.35) {
+      const dx = camera.position.x - HAVEN.x, dz = camera.position.z - HAVEN.z;
+      if (dx * dx + dz * dz < HAVEN.rimR * HAVEN.rimR) fogCol.lerp(HAVEN_FOG, 0.22 * u);
+    }
     g.scene.fog.color.copy(fogCol);
     g.skyMat.uniforms.top.value.copy(this.top).lerp(fogCol, u);
     g.skyMat.uniforms.mid.value.copy(this.mid).lerp(fogCol, u);

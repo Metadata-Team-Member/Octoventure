@@ -5,8 +5,9 @@ import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
 import { SHORE_Z } from './bands.js';
-import { coralhavenPiece } from './coralhavenModel.js';
+import { coralhavenPiece, coralhavenSlot } from './coralhavenModel.js';
 import { addHavenDress, syncHavenDress } from './havenDress.js';
+import { planHavenDecor, syncPlotDecor } from './havenDecor.js';
 
 const PLAZA_SINK = 0.04;
 const PLAZA_Y_SCALE = 0.55;
@@ -133,14 +134,18 @@ export class Village {
     const shellB = this.keepGeo(scallop(1));
     const turb = this.keepGeo(turban());
 
+    const hasBlenderRoofs = !!coralhavenSlot('HouseShellA')?.base;
     const homes = new THREE.Group();
     homes.name = 'homes';
     for (const h of plan.homes) {
       const g = new THREE.Group();
-      const roof = mesh(h.variant ? shellB : shellA, this.shellMat);
-      roof.scale.setScalar(h.scale * 2.1);
-      roof.position.y = 0.55;
-      roof.rotation.y = h.rot;
+      if (!hasBlenderRoofs) {
+        const roof = mesh(h.variant ? shellB : shellA, this.shellMat);
+        roof.scale.setScalar(h.scale * 2.1);
+        roof.position.y = 0.55;
+        roof.rotation.y = h.rot;
+        g.add(roof);
+      }
       const body = mesh(turb, this.shellMat);
       body.scale.setScalar(h.scale * 1.35);
       body.rotation.y = h.rot + 0.4;
@@ -148,7 +153,7 @@ export class Village {
       const door = mesh(this.keepGeo(puff(0.28, 1)), doorMat);
       door.scale.set(1.1, 1.35, 0.45);
       door.position.set(Math.sin(h.rot) * 0.7, 0.32, Math.cos(h.rot) * 0.7);
-      g.add(roof, body, door);
+      g.add(body, door);
       outline(g, this.outline);
       g.position.set(h.x, yAt(h.x, h.z), h.z);
       homes.add(g);
@@ -381,6 +386,7 @@ export class Village {
     }
     add(life, 'life');
     this.addHavenModules(world, plan, yAt, add);
+    this.havenLayout = planHavenDecor(world, plan);
     this.seatColliders(world, plan);
     this.seedMarket(world, plan);
     addHavenDress(this, world, plan);
@@ -485,6 +491,10 @@ export class Village {
       m.emissiveIntensity = 0.2 + night * 0.7 + Math.sin(this.t * 1.6 + i) * 0.08;
     }
     if (this.beamMat) this.beamMat.opacity = 0.10 + 0.04 * (0.5 + 0.5 * Math.sin(this.t * 0.55));
+    if (this.beamGroup) {
+      this.beamGroup.position.x = Math.sin(this.t * 0.07) * 0.85;
+      this.beamGroup.position.z = Math.cos(this.t * 0.05) * 0.65;
+    }
     for (let i = 0; i < this.sway.length; i++) {
       const f = this.sway[i];
       f.rotation.z = Math.sin(this.t * 0.8 + i) * 0.18;
@@ -622,6 +632,11 @@ export class Village {
     const b = this.plan?.bench;
     if (!b) return null;
     return Math.hypot(x - b.x, z - b.z) <= r ? b : null;
+  }
+
+  syncPlotOwned(owned) {
+    this.plotOwned = owned || [];
+    syncPlotDecor(this, this.plotOwned);
   }
 
   /** lowest terrain height under a piece's footprint (sampled grid), so a base on a slope never shows a gap */
@@ -912,6 +927,7 @@ export class Village {
     beamMesh.frustumCulled = false;
     beamMesh.renderOrder = 4;
     beams.add(beamMesh);
+    this.beamGroup = beams;
     add(beams, 'beams');
   }
 
@@ -949,6 +965,8 @@ export class Village {
       }
     }
     if (plan.ability) world._addCircle(plan.ability.x, plan.ability.z, 1.25, { kind: 'haven', climb: false });
+    const fountain = this.havenLayout?.fountain;
+    if (fountain) world._addCircle(fountain.x, fountain.z, 1.15, { kind: 'haven', climb: false });
     const posts = plan.wall || [];
     for (let i = 0; i < posts.length; i++) {
       const a = posts[i], b = posts[(i + 1) % posts.length];

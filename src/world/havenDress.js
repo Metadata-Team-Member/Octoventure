@@ -8,6 +8,7 @@ import { coralhavenSlot } from './coralhavenModel.js';
 import { pearlGeometry } from './pearlModel.js';
 import { babyOctopusTemplate } from './babyOctopusModel.js';
 import { addRange, syncRange } from './rangeDress.js';
+import { addHavenDecor, syncHavenDecor } from './havenDecor.js';
 
 const FOG_TOP = new THREE.Color(0x0c3e48);
 
@@ -224,6 +225,7 @@ export function addHavenDress(village, world, plan) {
   for (const s of spots) s.y = havenFloorAt(world, plan, s.x, s.z) + 0.44;
   village.syncPearls(0);
   addRange(village, world, plan);
+  addHavenDecor(village, world, plan);
 }
 
 export function syncHavenDress(village, world, t, dt = 0, rangeActive = false) {
@@ -231,4 +233,5 @@ export function syncHavenDress(village, world, t, dt = 0, rangeActive = false) {
   village.syncPearls(t);
   village.syncBabies(world, t);
   syncRange(village, dt, !!rangeActive);
+  syncHavenDecor(village, world, t, dt);
 }
