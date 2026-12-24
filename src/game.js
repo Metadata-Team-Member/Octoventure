@@ -51,7 +51,7 @@ import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
-import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf } from './systems/missions.js';
+import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
@@ -65,6 +65,7 @@ import { emptyPowers, cooldownOf, staminaOf, burstSeconds, addRangeScore, bestRa
 import { strikeTarget } from './world/rangeDress.js';
 import { WorldEvents } from './systems/events.js';
 import { PhotoMode } from './ui/photo.js';
+import { WaypointMark } from './world/waypointMark.js';
 import { ROCK } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
@@ -145,6 +146,9 @@ export class Game {
     this.satchel = new Satchel(this.hud.el.satchel, this);
     this.tideClock = new Clock(this.hud.el.clock);
     this.minimap = new MiniMap(this.hud.el.minimap, this);
+    this.waypoint = null;
+    this._stepSeen = null;
+    this.waypointMark = new WaypointMark(this.scene);
     this.playHud = new PlayHud(document.getElementById('play-hud'), this);
     this.dialogue = new DialogueUI(this);
     this.stalls = emptyMarket();
@@ -339,7 +343,7 @@ void main(){
     const d = (this.params.get('difficulty') || st.difficulty || CONFIG.difficulty || 'normal').toLowerCase();
     CONFIG.difficulty = CONFIG.difficulties[d] ? d : 'normal';
     this.daily = this.params.has('daily') ? this.params.get('daily') !== '0' : !!st.daily;
-    this.minimapOn = st.minimap === true;
+    this.minimapOn = st.minimap !== false;
     let preferStill = false;
     try { preferStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no matchMedia */ }
     this.reduced = typeof st.reduced === 'boolean' ? st.reduced : preferStill;
@@ -478,6 +482,8 @@ void main(){
     this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, cowries: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
     this.journal.reset();
     this.missions = emptyMissions();
+    this.waypoint = null;
+    this._stepSeen = null;
     this.stalls = emptyMarket();
     this.pearls = 0;
     this.chest = emptyChest();
@@ -938,6 +944,9 @@ void main(){
       });
       if (ids.length) this.noteReady(ids);
     }
+    this.cueSteps();
+    this.waypointMark?.update(dt, this);
+    this.updateWayScreen();
     const tower = !!this.places?.tower;
     const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
     this.view.update(dt, viewAt, this.camera);
@@ -1836,6 +1845,108 @@ void main(){
     else if (w?.shell) pins.push({ x: w.shell.x, z: w.shell.z, kind: 'home' });
     return pins;
   }
+  missionCtx() {
+    const inv = this.inv;
+    return { count: (id) => inv?.count?.(id) || 0, made: inv?.made };
+  }
+  cueSteps() {
+    if (!this.missions || this.state !== 'playing') return;
+    const sound = this._stepSeen instanceof Set;
+    if (!sound) this._stepSeen = new Set();
+    const res = noteStepCues(this._stepSeen, this.missions, this.missionCtx(), this.audio, sound);
+    this._stepSeen = res.seen;
+    if (res.pulsed?.length) this.playHud?.pulseSteps?.(res.pulsed);
+    if (res.nextLabel && (res.dings || res.ready)) this.playHud?.toast?.('Next: ' + res.nextLabel, 'note', true);
+  }
+  placeOf(where) {
+    if (!where || !this.world) return null;
+    if (where === 'plot') {
+      const p = this.village?.plan?.plot;
+      return p ? { x: p.x, z: p.z } : null;
+    }
+    if (where === 'rock') return { x: ROCK.x, z: ROCK.z };
+    if (where === 'maze') {
+      const m = this.places?.plan?.maze;
+      return m ? { x: m.x, z: m.z } : null;
+    }
+    if (where === 'light' || where === 'drain') {
+      const hit = (this.places?.plan?.pois || []).find((q) => q.id === where);
+      return hit ? { x: hit.x, z: hit.z } : null;
+    }
+    if (typeof where === 'string' && where.startsWith('npc:')) {
+      const id = where.slice(4);
+      const c = (this.world.npcCamps || []).find((q) => q.id === id);
+      return c ? { x: c.x, z: c.z } : null;
+    }
+    return null;
+  }
+  placeWaypoint(x, z, opt = {}) {
+    const half = this.world?.half || 800;
+    if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const cx = Math.min(half, Math.max(-half, x));
+    const cz = Math.min(half, Math.max(-half, z));
+    const cur = this.waypoint;
+    if (opt.toggle && cur && Math.hypot(cur.x - cx, cur.z - cz) < 14) {
+      this.clearWaypoint('manual');
+      return;
+    }
+    this.waypoint = { x: +cx.toFixed(2), z: +cz.toFixed(2) };
+    if (this.satchelOpen && this.satchel?.tab === 'map') this.satchel.renderMap?.();
+    this.saveSoon?.('waypoint');
+  }
+  clearWaypoint(why) {
+    if (!this.waypoint) return;
+    this.waypoint = null;
+    if (why === 'arrive') {
+      this.audio?.stepDing?.();
+      this.shimmer?.burst?.('badge');
+    }
+    if (this.satchelOpen && this.satchel?.tab === 'map') this.satchel.renderMap?.();
+    this.saveSoon?.('waypoint');
+  }
+  guideTo(where) {
+    const p = this.placeOf(where);
+    if (!p) return;
+    this.placeWaypoint(p.x, p.z, { toggle: false });
+  }
+  missionAim() {
+    const id = trackedId(this.missions);
+    if (!id) return null;
+    const cur = stepStatus(this.missions, id, this.missionCtx()).find((r) => r.current);
+    const where = stepWhere(cur);
+    if (!where) return null;
+    const p = this.placeOf(where);
+    if (!p) return null;
+    const wp = this.waypoint;
+    if (wp && Math.hypot(wp.x - p.x, wp.z - p.z) < 8) return null;
+    return { x: p.x, z: p.z, shape: String(where).startsWith('npc:') ? 'diamond' : 'drop' };
+  }
+  updateWayScreen() {
+    const w = this.waypoint;
+    const o = this.octopus;
+    const cam = this.camera;
+    if (!w || !o || !cam || this.photo?.on) { this._wayScreen = null; return; }
+    const y = this.world?.heightAt?.(w.x, w.z) || 0;
+    const v = this._wayV || (this._wayV = new THREE.Vector3());
+    v.set(w.x, y + 3, w.z);
+    v.project(cam);
+    const behind = v.z > 1;
+    let ux = v.x, uy = -v.y;
+    if (behind) { ux = -ux; uy = -uy; }
+    const off = behind || Math.abs(v.x) > 0.9 || Math.abs(v.y) > 0.9;
+    const width = window.innerWidth || 1, height = window.innerHeight || 1;
+    const narrow = width < 760;
+    const padX = narrow ? 132 : 36, padY = narrow ? 72 : 48;
+    const hw = Math.max(20, width / 2 - padX), hh = Math.max(20, height / 2 - padY);
+    const ax = Math.abs(ux) < 1e-4 ? 1e6 : hw / Math.abs(ux);
+    const ay = Math.abs(uy) < 1e-4 ? 1e6 : hh / Math.abs(uy);
+    const t = Math.min(ax, ay);
+    this._wayScreen = {
+      off, dist: Math.hypot(o.x - w.x, o.z - w.z),
+      x: width / 2 + ux * t, y: height / 2 + uy * t,
+      ang: Math.atan2(uy, ux),
+    };
+  }
   objectiveView() { return buildObjective(this); }
   gatherPrompt() {
     const g = this.nearGather();
@@ -1905,7 +2016,14 @@ void main(){
       if (gp && this.state === 'playing') {
         if (this.satchelOpen) {
           if (gp.back || gp.ink || gp.pause) this.closeSatchel();
-          else {
+          else if (this.satchel.tab === 'map') {
+            if (gp.navX || gp.navY) this.satchel.nudgeMap(gp.navX, -gp.navY, 0.18);
+            if (Math.abs(gp.r) + Math.abs(gp.f) > 0.05) this.satchel.nudgeMap(gp.r, gp.f, dt);
+            if (gp.a) this.satchel.placeCursor();
+            if (gp.nip) this.clearWaypoint('manual');
+            if (gp.shelter) this.satchel.prevTab();
+            if (gp.boost) this.satchel.nextTab();
+          } else {
             if (gp.navX || gp.navY) this.satchel.nav(gp.navX, gp.navY);
             if (gp.a) this.satchel.activate();
             if (gp.shelter) this.satchel.prevTab();

@@ -369,6 +369,25 @@ export class GameAudio {
     this.tone(1175, 0.18, 'triangle', 0.05, 0, 0.07);
     this.tone(1568, 0.22, 'sine', 0.036, 0, 0.13);
   }
+  /** Two rising notes when a mission step is newly done. Counts even if muted. Bypasses the underwater lowpass. */
+  stepDing() {
+    this.stepHits = (this.stepHits || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.resume();
+    const out = this.uiGain || this.master;
+    this.tone(1320, 0.12, 'sine', 0.09, 40, 0, out);
+    this.tone(1760, 0.16, 'triangle', 0.07, 20, 0.09, out);
+  }
+  /** Three-note flourish when the last step before the hand-in is done. */
+  stepReady() {
+    this.stepReadyHits = (this.stepReadyHits || 0) + 1;
+    if (!this.ctx || this.muted) return;
+    this.resume();
+    const out = this.uiGain || this.master;
+    this.tone(988, 0.11, 'sine', 0.08, 18, 0, out);
+    this.tone(1318, 0.13, 'triangle', 0.07, 14, 0.08, out);
+    this.tone(1760, 0.18, 'sine', 0.06, 8, 0.15, out);
+  }
   /** a soft water-jet whoosh for the swim boost */
   jet() {
     this.jetHits = (this.jetHits || 0) + 1;
