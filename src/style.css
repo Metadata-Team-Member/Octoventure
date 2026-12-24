@@ -183,7 +183,7 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .sat-portrait { position: relative; width: 68px; height: 68px; flex: none; }
 .sat-portrait .por-svg { width: 68px; height: 68px; display: block; overflow: visible; }
 .sat-portrait .por-body { fill: #d9a63f; stroke: #d9a63f; }
-.sat-portrait .por-arm-ink { fill: none; stroke: #2a1a14; stroke-linecap: round; }
+.sat-portrait .por-arm-ink { fill: none; stroke: #6a330f; stroke-opacity: 0.5; stroke-linecap: round; }   /* soft edge so the curly arms read apart, not a dark scary outline */
 .sat-portrait .por-arms { fill: none; stroke-linecap: round; }
 .sat-portrait .por-rings .rim { fill: #14110e; }
 .sat-portrait .por-rings .dot { fill: #0a52ff; }
