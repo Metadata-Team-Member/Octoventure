@@ -447,3 +447,12 @@ body.is-mobile #minimap { width: 120px; height: 120px; bottom: 230px; right: 16p
   body.is-mobile .tide-clock { top: 8px; right: 152px; bottom: auto; left: auto; transform: scale(0.76); transform-origin: top right; }
   body.is-mobile #talk-hint { left: 50%; right: auto; bottom: 64px; transform: translateX(-50%); font-size: 11px; padding: 5px 10px; background: linear-gradient(180deg, rgba(14,60,70,0.84), rgba(9,38,48,0.84)); }
 }
+
+/* baby octopus pictures rendered from the in-game baby model */
+.baby-pic { width: 92%; height: 92%; object-fit: contain; display: block; }
+.baby-ico { width: 100%; height: 100%; object-fit: contain; display: block; }
+i:has(> .baby-ico.trio) { position: relative; }
+.baby-ico.trio { position: absolute; width: 62%; height: 62%; }
+.baby-ico.trio.a { left: 0; top: 4%; }
+.baby-ico.trio.b { right: 0; top: 4%; }
+.baby-ico.trio.c { left: 19%; bottom: 0; }

@@ -245,7 +245,7 @@ function done(s, id) {
   ok(claim.offer.mode === 'turnin');
   const pay = act(claim, 'turnin', s);
   ok(pay.reward.xp === 400 && s.trophies.includes('Grand Octoventure Crown') && s.trophies.includes('Six Tides Legend'), 'the crown, the legend, and 400 xp');
-  ok(badgeFor('available').text === '! New' && badgeFor('active').shape === 'square' && badgeFor('ready_to_turn_in').text.startsWith('★') && badgeFor('completed').text.startsWith('✓'), 'status badges use a shape and words');
+  ok(badgeFor('available').text === '! New' && badgeFor('active').shape === 'square' && badgeFor('ready_to_turn_in').shape === 'star' && badgeFor('ready_to_turn_in').text === 'Ready' && badgeFor('completed').text.startsWith('✓'), 'status badges use a shape and words (the Ready pill gets its one star from the shape)');
 }
 
 {

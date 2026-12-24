@@ -457,7 +457,7 @@ export function statusOf(state, id) {
 export function badgeFor(status) {
   if (status === 'available') return { shape: 'diamond', text: '! New' };
   if (status === 'active') return { shape: 'square', text: '? In Progress' };
-  if (status === 'ready_to_turn_in') return { shape: 'star', text: '★ Ready' };
+  if (status === 'ready_to_turn_in') return { shape: 'star', text: 'Ready' };   // the star shape is drawn once by CSS (.shape-star::before)
   if (status === 'completed') return { shape: 'check', text: '✓ Completed' };
   return { shape: 'dot', text: 'Locked' };
 }

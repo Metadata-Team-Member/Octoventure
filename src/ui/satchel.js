@@ -39,6 +39,9 @@ function quietShells(days) {
   return out.slice(-7);
 }
 
+import babyPicUrl from '../assets/babyMenu.js';
+const BABY_PIC = babyPicUrl;
+
 const OCTO_SVG = `<svg class="por-svg" viewBox="0 0 64 64" aria-hidden="true">
   <g class="por-arm-ink">
     <path d="M17 33c-8 2-10 11-5 17" stroke-width="6.6"/>
@@ -473,9 +476,8 @@ export class Satchel {
     page.append(hint, wall, rares);
   }
   babyPortrait(id) {
-    let h = 0; for (let i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
-    const a = 24 + (h % 8);
-    return `<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="14" rx="8" ry="7" fill="hsl(32,${a}%,${48 + (h % 10)}%)"/><circle cx="13" cy="13" r="1.1" fill="#1a1a1a"/><circle cx="19" cy="13" r="1.1" fill="#1a1a1a"/><g fill="none" stroke="hsl(205,80%,60%)" stroke-width="1.1">${[[12,12],[20,12],[16,10],[14,16],[18,16]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="1.4"/>`).join('')}</g></svg>`;
+    // rendered from the in-game Blender baby octopus model (src/assets/models/baby_octopus.glb)
+    return `<img class="baby-pic" src="${BABY_PIC}" alt="" draggable="false">`;
   }
 
   renderMissions() {
