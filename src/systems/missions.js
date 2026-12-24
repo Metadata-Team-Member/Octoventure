@@ -52,6 +52,298 @@ export const MISSIONS = [
 
 export const MISSION_IDS = MISSIONS.map((m) => m.id);
 const BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
+
+/** Ordered steps for every tale. Worked out from the same counters onEvent and tick already keep. */
+const STEP_LIST = {
+  ocean_first_den: [
+    { id: 'pebbles', label: 'Pebbles', kind: 'have', item: 'pebble', n: 3 },
+    { id: 'shell', label: 'Half shell', kind: 'have', item: 'shellhalf', n: 1 },
+    { id: 'craft', label: 'Craft a Den in your Satchel', kind: 'craft', item: 'den' },
+    { id: 'place', label: 'Place your Den', kind: 'event', event: 'den', n: 1, hint: 'on the Home Plot or by the shore', where: 'plot' },
+    { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
+  ],
+  ocean_night_glow: [
+    { id: 'glow', label: 'Swim through the night glow', kind: 'event', event: 'glow', n: 8 },
+    { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
+  ],
+  ocean_baby_tide: [
+    { id: 'baby', label: 'Rescue a lost baby', kind: 'event', event: 'baby', n: 1 },
+    { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
+  ],
+  shore_shell_shield: [
+    { id: 'craft', label: 'Craft a shell shield', kind: 'craft', item: 'shield' },
+    { id: 'still', label: 'Hold still on the beach', kind: 'event', event: 'still', n: 3 },
+    { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
+  ],
+  shore_gull_sneak: [
+    { id: 'sneak', label: 'Slip past gulls or crabs', kind: 'event', event: 'sneak', n: 2 },
+    { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
+  ],
+  shore_lighthouse_view: [
+    { id: 'light', label: 'Reach the lighthouse', kind: 'event', event: 'light', n: 1, where: 'light' },
+    { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
+  ],
+  town_pet_flap: [
+    { id: 'houses', label: 'Slip through two house flaps', kind: 'event', event: 'houses', n: 2 },
+    { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
+  ],
+  town_hedge_dash: [
+    { id: 'maze', label: 'Reach the hedge-maze centre', kind: 'event', event: 'maze', n: 1, where: 'maze' },
+    { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
+  ],
+  town_pollen_brew: [
+    { id: 'pollen', label: 'Brush three pollen colours', kind: 'event', event: 'pollen', n: 3 },
+    { id: 'craft', label: 'Craft a dye or sweet bait', kind: 'craft', item: 'bait', alts: ['dye'] },
+    { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
+  ],
+  bush_dew_trail: [
+    { id: 'dew', label: 'Sip dew from bush flowers', kind: 'event', event: 'dew', n: 4 },
+    { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
+  ],
+  bush_rain_dance: [
+    { id: 'wet', label: 'Meet the rain or three bush puddles', kind: 'event', event: 'wet', n: 1 },
+    { id: 'forest', label: 'Visit the rainforest', kind: 'event', event: 'forest', n: 1 },
+    { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
+  ],
+  bush_predator_deter: [
+    { id: 'preds', label: 'Deter two bush predators', kind: 'event', event: 'predators', n: 2 },
+    { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
+  ],
+  outback_red_rock: [
+    { id: 'rock', label: 'Visit the big red rock', kind: 'event', event: 'rock', n: 1, where: 'rock' },
+    { id: 'back', label: 'Return to Ochre Ollie', kind: 'turnin', npc: 'outback' },
+  ],
+  outback_mud_sprint: [
+    { id: 'mud', label: 'Cross the mudflat', kind: 'event', event: 'mud', n: 1 },
+    { id: 'desert', label: 'Cross the red desert', kind: 'event', event: 'desert', n: 1 },
+    { id: 'back', label: 'Return to Ochre Ollie', kind: 'turnin', npc: 'outback' },
+  ],
+  outback_feast_craft: [
+    { id: 'craft', label: 'Craft a crab feast or a hearty meal', kind: 'craft', item: 'feast', alts: ['meal'] },
+    { id: 'back', label: 'Return to Ochre Ollie', kind: 'turnin', npc: 'outback' },
+  ],
+  waste_glow_alchemy: [
+    { id: 'craft', label: 'Craft glow mix or rainbow dust', kind: 'craft', item: 'glowmix', alts: ['rainbow'] },
+    { id: 'back', label: 'Return to Alchemist Vesper', kind: 'turnin', npc: 'waste' },
+  ],
+  waste_apex_trial: [
+    { id: 'apex', label: 'Face a northern hunter', kind: 'event', event: 'apex', n: 1 },
+    { id: 'back', label: 'Return to Alchemist Vesper', kind: 'turnin', npc: 'waste' },
+  ],
+  waste_drain_secret: [
+    { id: 'drain', label: 'Look into the drain', kind: 'event', event: 'drain', n: 1, where: 'drain' },
+    { id: 'find', label: 'Find a rare thing or a shell', kind: 'event', event: 'find', n: 1 },
+    { id: 'back', label: 'Return to Alchemist Vesper', kind: 'turnin', npc: 'waste' },
+  ],
+  chain_reef_relay: [
+    { id: 'wattle', label: 'Hand the parcel to Ranger Wattle', kind: 'event', event: 'relay-bush', n: 1, where: 'npc:bush' },
+    { id: 'ollie', label: 'Hand the parcel to Ochre Ollie', kind: 'event', event: 'relay-outback', n: 1, where: 'npc:outback' },
+    { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
+  ],
+  finale_octo_council: [
+    { id: 'council', label: 'Every elder has a finished tale', kind: 'event', event: 'council', n: 1 },
+    { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
+  ],
+};
+for (const m of MISSIONS) m.steps = STEP_LIST[m.id] || [];
+
+const DYE_IDS = ['dyepy', 'dyepp', 'dyepu', 'dyepw', 'dyepr', 'dyepb', 'dyepd'];
+
+function invCount(ctx, id) {
+  if (!ctx || !id) return 0;
+  if (typeof ctx.count === 'function') return Number(ctx.count(id)) || 0;
+  if (ctx.counts && typeof ctx.counts === 'object') return Number(ctx.counts[id]) || 0;
+  return 0;
+}
+function madeHas(ctx, id) {
+  const made = ctx?.made;
+  if (!made || !id) return false;
+  if (typeof made.has === 'function') return made.has(id);
+  if (Array.isArray(made)) return made.includes(id);
+  return false;
+}
+function ownsCraft(state, missionId, step, ctx) {
+  const items = [step.item, ...(step.alts || [])].filter(Boolean);
+  for (const it of items) {
+    if (it === 'dye') {
+      if (DYE_IDS.some((id) => madeHas(ctx, id) || invCount(ctx, id) > 0)) return true;
+      const made = ctx?.made;
+      const list = made && typeof made[Symbol.iterator] === 'function' ? [...made] : [];
+      if (list.some((k) => typeof k === 'string' && k.startsWith('dye'))) return true;
+    } else if (madeHas(ctx, it) || invCount(ctx, it) > 0) return true;
+  }
+  const flags = state.progress?.[missionId]?.flags;
+  if (flags?.crafted || flags?.craft) return true;
+  return false;
+}
+function eventBits(state, missionId, step) {
+  const p = state.progress?.[missionId];
+  const need = step.n || 1;
+  const n = p?.n || 0;
+  const flags = p?.flags || {};
+  let count = 0;
+  switch (step.event) {
+    case 'glow':
+    case 'still':
+    case 'sneak':
+    case 'houses':
+    case 'pollen':
+    case 'dew':
+    case 'predators':
+      count = n;
+      break;
+    case 'relay-bush': count = n >= 2 ? 1 : 0; break;
+    case 'relay-outback': count = n >= 3 ? 1 : 0; break;
+    case 'wet': count = flags.wet ? 1 : 0; break;
+    case 'forest': count = flags.forest ? 1 : 0; break;
+    case 'mud': count = flags.mud ? 1 : 0; break;
+    case 'desert': count = flags.desert ? 1 : 0; break;
+    case 'drain': count = flags.drain ? 1 : 0; break;
+    case 'find': count = flags.find ? 1 : 0; break;
+    case 'den': count = flags.den ? 1 : 0; break;
+    case 'baby': count = flags.baby ? 1 : 0; break;
+    case 'light': count = flags.light ? 1 : 0; break;
+    case 'maze': count = flags.maze ? 1 : 0; break;
+    case 'rock': count = flags.rock ? 1 : 0; break;
+    case 'apex': count = flags.apex ? 1 : 0; break;
+    case 'council': count = NPC_IDS.every((npc) => npcHasCompleted(state, npc)) ? 1 : 0; break;
+    default: count = 0;
+  }
+  const done = count >= need;
+  return { count: done ? need : Math.min(need, count), need, done };
+}
+
+/**
+ * Steps in order. Only the first unfinished step is current.
+ * A `have` step stays ticked once a later step is done (crafting spends the pieces).
+ * ctx: { count(id), made: Set|string[] }
+ */
+export function stepStatus(state, id, ctx) {
+  const m = BY_ID[id];
+  const steps = m?.steps || [];
+  const st = state ? statusOf(state, id) : 'locked';
+  const blank = (step) => ({
+    id: step.id, label: step.label, kind: step.kind, npc: step.npc || null,
+    where: step.where || (step.kind === 'turnin' && step.npc ? 'npc:' + step.npc : null),
+    hint: step.hint || '', done: false, current: false, count: 0, need: step.n || 1,
+  });
+  if (!steps.length) return [];
+  if (st !== 'active' && st !== 'ready_to_turn_in' && st !== 'completed') return steps.map(blank);
+  const rows = steps.map((step) => {
+    const row = blank(step);
+    if (step.kind === 'have') {
+      const need = step.n || 1;
+      const count = invCount(ctx, step.item);
+      row.need = need;
+      row.count = Math.min(need, count);
+      row.done = count >= need;
+    } else if (step.kind === 'craft') {
+      row.need = 1;
+      row.done = ownsCraft(state, id, step, ctx);
+      row.count = row.done ? 1 : 0;
+    } else if (step.kind === 'event') {
+      const bits = eventBits(state, id, step);
+      row.need = bits.need; row.count = bits.count; row.done = bits.done;
+    } else {
+      row.need = 1; row.count = 0; row.done = false;
+    }
+    return row;
+  });
+  if (st === 'ready_to_turn_in' || st === 'completed') {
+    for (const row of rows) if (row.kind !== 'turnin') { row.done = true; row.count = row.need; }
+  }
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].kind !== 'have' || rows[i].done) continue;
+    if (rows.slice(i + 1).some((r) => r.done && r.kind !== 'turnin')) {
+      rows[i].done = true;
+      rows[i].count = rows[i].need;
+    }
+  }
+  if (st === 'completed') {
+    for (const row of rows) if (row.kind === 'turnin') { row.done = true; row.count = row.need; }
+  }
+  let found = false;
+  for (const row of rows) {
+    row.current = !found && !row.done;
+    if (row.current) found = true;
+  }
+  return rows;
+}
+
+/** At most four rows: recent done steps, the current one, and the next. */
+export function visibleSteps(rows) {
+  const list = rows || [];
+  const i = list.findIndex((r) => r.current);
+  if (i < 0) return list.filter((r) => r.done).slice(-4);
+  const out = [...list.slice(0, i).filter((r) => r.done), list[i]];
+  if (list[i + 1]) out.push(list[i + 1]);
+  while (out.length > 4) out.shift();
+  return out;
+}
+
+export function stepWhere(row) {
+  if (!row || row.done) return null;
+  return row.where || null;
+}
+
+export function stepText(row) {
+  if (!row) return '';
+  const show = row.kind === 'have' || row.need > 1;
+  const n = show ? ` ${Math.min(row.need, Math.max(0, Math.floor(row.count)))}/${row.need}` : '';
+  const hint = row.current && row.hint ? ` (${row.hint})` : '';
+  return `${row.label}${n}${hint}`;
+}
+
+export function trackedId(state) {
+  if (!state) return null;
+  const states = state.states || {};
+  let id = state.pinned;
+  if (!id || (states[id] !== 'active' && states[id] !== 'ready_to_turn_in')) {
+    id = Object.keys(states).find((k) => states[k] === 'active' || states[k] === 'ready_to_turn_in') || null;
+  }
+  return id || null;
+}
+
+/**
+ * Remember which steps are already done. With sound false, only seed the set (no chime).
+ * A batch that makes the hand-in step current plays one ready flourish, not a ding per row.
+ */
+export function noteStepCues(seen, state, ctx, audio, sound) {
+  const next = seen instanceof Set ? seen : new Set();
+  const ids = Object.keys(state?.states || {});
+  if (!sound) {
+    for (const id of ids) for (const row of stepStatus(state, id, ctx)) if (row.done) next.add(id + ':' + row.id);
+    return { seen: next, dings: 0, ready: 0, nextLabel: '', pulsed: [] };
+  }
+  let dings = 0, ready = 0, nextLabel = '';
+  const pulsed = [];
+  for (const id of ids) {
+    const rows = stepStatus(state, id, ctx);
+    const fresh = [];
+    for (const row of rows) {
+      const key = id + ':' + row.id;
+      if (!row.done || next.has(key)) continue;
+      next.add(key);
+      if (row.kind !== 'turnin') fresh.push(row);
+    }
+    if (!fresh.length) continue;
+    const turn = rows.find((r) => r.kind === 'turnin');
+    const cur = rows.find((r) => r.current);
+    if (cur) nextLabel = stepText(cur);
+    if (turn?.current) {
+      ready += 1;
+      audio?.stepReady?.();
+      for (const row of fresh) pulsed.push(id + ':' + row.id);
+    } else {
+      for (const row of fresh) {
+        dings += 1;
+        audio?.stepDing?.();
+        pulsed.push(id + ':' + row.id);
+      }
+    }
+  }
+  return { seen: next, dings, ready, nextLabel, pulsed };
+}
 export const PERK_IDS = ['shell_compass', 'swim', 'shell', 'sunny', 'dew', 'camo', 'venom', 'crawl'];
 const PERK_SET = new Set(PERK_IDS);
 // human-readable perk names for the Missions tab (never the internal ids)
@@ -260,7 +552,7 @@ export function onEvent(state, type, payload = {}) {
   const active = (id) => state.states[id] === 'active';
   if (type === 'den' && active('ocean_first_den')) {
     const b = payload.band;
-    if (b === 0 || b === 1 || b === 'sea' || b === 'shore' || payload.nearReef) markReady(state, 'ocean_first_den', out);
+    if (b === 0 || b === 1 || b === 'sea' || b === 'shore' || payload.nearReef) { ensure(state, 'ocean_first_den').flags.den = true; markReady(state, 'ocean_first_den', out); }
   }
   if (type === 'craft' && payload.id === 'shield' && active('shore_shell_shield')) ensure(state, 'shore_shell_shield').flags.crafted = true;
   if (type === 'craft' && active('town_pollen_brew') && (payload.id === 'bait' || (typeof payload.id === 'string' && payload.id.startsWith('dyep')))) {
@@ -269,15 +561,15 @@ export function onEvent(state, type, payload = {}) {
   }
   if (type === 'craft' && active('outback_feast_craft') && (payload.id === 'feast' || payload.id === 'meal')) markReady(state, 'outback_feast_craft', out);
   if (type === 'craft' && active('waste_glow_alchemy') && (payload.id === 'glowmix' || payload.id === 'rainbow')) markReady(state, 'waste_glow_alchemy', out);
-  if (type === 'baby' && active('ocean_baby_tide')) markReady(state, 'ocean_baby_tide', out);
-  if (type === 'poi' && payload.id === 'light' && active('shore_lighthouse_view')) markReady(state, 'shore_lighthouse_view', out);
+  if (type === 'baby' && active('ocean_baby_tide')) { ensure(state, 'ocean_baby_tide').flags.baby = true; markReady(state, 'ocean_baby_tide', out); }
+  if (type === 'poi' && payload.id === 'light' && active('shore_lighthouse_view')) { ensure(state, 'shore_lighthouse_view').flags.light = true; markReady(state, 'shore_lighthouse_view', out); }
   if (type === 'house' && active('town_pet_flap')) {
     const p = ensure(state, 'town_pet_flap');
     const id = String(payload.id || '');
     if (id && !p.bits.includes(id)) { p.bits.push(id); p.n = p.bits.length; }
     if (p.n >= 2) markReady(state, 'town_pet_flap', out);
   }
-  if (type === 'maze' && active('town_hedge_dash') && (payload.wet ?? 0) >= 0.4) markReady(state, 'town_hedge_dash', out);
+  if (type === 'maze' && active('town_hedge_dash') && (payload.wet ?? 0) >= 0.4) { ensure(state, 'town_hedge_dash').flags.maze = true; markReady(state, 'town_hedge_dash', out); }
   if (type === 'pollen' && active('town_pollen_brew')) {
     const p = ensure(state, 'town_pollen_brew');
     const id = String(payload.id || '');
@@ -321,11 +613,12 @@ export function onEvent(state, type, payload = {}) {
     if (!p.bits.includes(key)) { p.bits.push(key); p.n = p.bits.length; }
     if (p.n >= 2) markReady(state, 'bush_predator_deter', out);
   }
-  if (type === 'rock' && active('outback_red_rock')) markReady(state, 'outback_red_rock', out);
+  if (type === 'rock' && active('outback_red_rock')) { ensure(state, 'outback_red_rock').flags.rock = true; markReady(state, 'outback_red_rock', out); }
   if (type === 'combat' && active('waste_apex_trial')) {
     const north = (typeof payload.band === 'number' ? payload.band : 0) >= 3 || payload.band === 'bush' || payload.band === 'outback' || payload.band === 'waste';
     const method = payload.method;
     if (north && (payload.tier ?? 0) >= 3 && APEX.has(payload.kind) && (method === 'venom' || method === 'dose' || method === 'camo')) {
+      ensure(state, 'waste_apex_trial').flags.apex = true;
       markReady(state, 'waste_apex_trial', out);
     }
   }

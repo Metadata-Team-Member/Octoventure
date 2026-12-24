@@ -171,8 +171,121 @@ function paintLandmarks(ctx, marks, to, clip) {
       const dx = x - clip.cx, dy = y - clip.cy, d = Math.hypot(dx, dy);
       if (d > clip.r) { x = clip.cx + dx / d * clip.r; y = clip.cy + dy / d * clip.r; }
     }
-    drawLandmark(ctx, x, y, m.kind, clip ? 5.5 : 8);
+    drawLandmark(ctx, x, y, m.kind, clip ? 9.5 : 8);
   }
+}
+
+function starPath(ctx, x, y, R, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const rad = i % 2 ? r : R;
+    const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/** Map pin: teardrop plus a star, dark and light strokes, so it is not colour alone. */
+export function paintTeardrop(ctx, x, y, s = 8, hollow = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (!hollow) {
+    ctx.fillStyle = 'rgba(26, 18, 8, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(1.4, s * 0.35, s * 0.55, s * 0.22, 0, 0, 6.28);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 1.15);
+  ctx.bezierCurveTo(s * 0.9, -s * 0.35, s * 0.72, s * 0.45, 0, s * 0.95);
+  ctx.bezierCurveTo(-s * 0.72, s * 0.45, -s * 0.9, -s * 0.35, 0, -s * 1.15);
+  ctx.closePath();
+  if (!hollow) {
+    ctx.fillStyle = '#f2c14e';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1a1208';
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#f2fbff';
+    ctx.stroke();
+    ctx.fillStyle = '#f2fbff';
+    starPath(ctx, 0, -s * 0.08, s * 0.28, s * 0.12);
+    ctx.fill();
+    ctx.strokeStyle = '#1a1208';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1a1208';
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#f2fbff';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function hollowDiamond(ctx, x, y, s) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.82, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.82, y); ctx.closePath();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#1a1208';
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#f2fbff';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function asSpot(d, spot) {
+  if (!spot || spot.x == null || spot.z == null) return null;
+  const seen = typeof d.seen === 'function' ? (x, z) => d.seen(x, z) : spot.seen;
+  return { x: spot.x, z: spot.z, metres: spot.metres, seen };
+}
+function spotSeen(spot) {
+  if (!spot) return false;
+  if (typeof spot.seen === 'function') return !!spot.seen(spot.x, spot.z);
+  return spot.seen !== false;
+}
+
+/** Interior pin only on explored ground. Off the rim, or still in the fog, a shape on the edge. */
+function paintMarker(ctx, spot, to, clip, shape) {
+  if (!spot || spot.x == null || spot.z == null) return;
+  const [x, y] = to(spot.x, spot.z);
+  const show = spotSeen(spot);
+  if (clip) {
+    const dx = x - clip.cx, dy = y - clip.cy, dist = Math.hypot(dx, dy);
+    const rim = clip.r;
+    if (!show || dist > rim) {
+      const ux = dist > 0.001 ? dx / dist : 0;
+      const uy = dist > 0.001 ? dy / dist : -1;
+      const px = clip.cx + ux * (rim - 6);
+      const py = clip.cy + uy * (rim - 6);
+      if (shape === 'diamond') hollowDiamond(ctx, px, py, 9);
+      else paintTeardrop(ctx, px, py, 11, true);
+      if (spot.metres != null && Number.isFinite(spot.metres)) {
+        const lx = clip.cx + ux * (rim - 28);
+        const ly = clip.cy + uy * (rim - 28);
+        ctx.save();
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1a1208';
+        ctx.fillStyle = '#f2fbff';
+        const label = Math.round(spot.metres) + ' m';
+        ctx.strokeText(label, lx, ly);
+        ctx.fillText(label, lx, ly);
+        ctx.restore();
+      }
+      return;
+    }
+  } else if (!show) return;
+  if (shape === 'diamond') hollowDiamond(ctx, x, y, clip ? 8 : 9);
+  else paintTeardrop(ctx, x, y, clip ? 8 : 11, false);
 }
 
 /**
@@ -195,10 +308,13 @@ export function drawMap(ctx, W, H, d) {
     const sc = Math.min(W / (maxX - minX), H / (maxZ - minZ));
     const ox = (W - (maxX - minX) * sc) / 2, oz = (H - (maxZ - minZ) * sc) / 2;
     const to = (x, z) => [ox + (x - minX) * sc, oz + (z - minZ) * sc];
+    const unproject = (px, py) => ({ x: minX + (px - ox) / (sc || 1), z: minZ + (py - oz) / (sc || 1) });
     paintLandmarks(ctx, marks, to, null);
+    paintMarker(ctx, asSpot(d, d.waypoint), to, null, 'drop');
+    paintMarker(ctx, asSpot(d, d.target), to, null, 'diamond');
     compass(ctx, W - 54, H - 64, 26);
     if (d.me) markHere(ctx, ...to(me.x, me.z));
-    return { labels: [] };
+    return { labels: [], project: to, unproject };
   }
   let minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
   for (const q of cells) { minX = Math.min(minX, q.x); minZ = Math.min(minZ, q.z); maxX = Math.max(maxX, q.x); maxZ = Math.max(maxZ, q.z); }
@@ -312,12 +428,15 @@ export function drawMap(ctx, W, H, d) {
   // ---- 6. you-are-here: a little octopus head in blue ink with a heading tick
   if (d.me) markHere(ctx, ...to(d.me.x, d.me.z));
   paintLandmarks(ctx, d.landmarks, to, null);
+  paintMarker(ctx, asSpot(d, d.waypoint), to, null, 'drop');
+  paintMarker(ctx, asSpot(d, d.target), to, null, 'diamond');
   compass(ctx, W - 56, H - 66, 30);
-  return { labels };
+  const unproject = (px, py) => ({ x: minX + (px - ox) / (sc || 1), z: minZ + (py - oz) / (sc || 1) });
+  return { labels, project: to, unproject };
 }
 
-/** world units from the octopus to the rim of the corner map (~25 m). */
-const MINI_R = 78;
+/** world units from the octopus to the rim. About 140 m across the disc. */
+const MINI_R = 65;
 
 /**
  * The same watercolour and fog as the satchel map, cropped to a circle around the octopus.
@@ -351,7 +470,7 @@ export function drawMini(ctx, W, H, d, scratch) {
         const col = WASH[b] || [200, 210, 180];
         const [px, py] = to(x, z), r = rBlot * (0.9 + hash(x, z) * 0.3);
         const g = wc.createRadialGradient(px, py, 0, px, py, r);
-        g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},0.55)`);
+        g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},0.78)`);
         g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
         wc.fillStyle = g; wc.fillRect(px - r, py - r, r * 2, r * 2);
       }
@@ -380,13 +499,33 @@ export function drawMini(ctx, W, H, d, scratch) {
   for (const n of d.npcs || []) {
     if (Math.abs(n.x - me.x) > reach || Math.abs(n.z - me.z) > reach) continue;
     const [x, y] = to(n.x, n.z);
-    ctx.fillStyle = '#1E6BFF'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#1E6BFF'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 1.2; ctx.stroke();
     if (n.mark) { ctx.fillStyle = '#1a120c'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(n.mark, x, y - 6); }
   }
   ctx.translate(W / 2, H / 2);
   ctx.rotate(Math.PI - (me.heading || 0));
-  ctx.fillStyle = '#3d8fe0'; ctx.strokeStyle = '#1d4f86'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(4.2, 5); ctx.lineTo(0, 2.2); ctx.lineTo(-4.2, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3d8fe0'; ctx.strokeStyle = '#1a1208'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(7.5, 9); ctx.lineTo(0, 4); ctx.lineTo(-7.5, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
-  paintLandmarks(ctx, d.landmarks, to, { cx: W / 2, cy: H / 2, r: Math.min(W, H) * 0.42 });
+  const rim = Math.min(W, H) * 0.46;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, Math.min(W, H) * 0.5 - 2.5, 0, Math.PI * 2);
+  ctx.strokeStyle = '#1a1208';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.font = 'bold 15px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#1a1208';
+  ctx.fillStyle = '#f2fbff';
+  ctx.strokeText('N', W / 2, 16);
+  ctx.fillText('N', W / 2, 16);
+  ctx.restore();
+  paintLandmarks(ctx, d.landmarks, to, { cx: W / 2, cy: H / 2, r: rim });
+  const clip = { cx: W / 2, cy: H / 2, r: rim };
+  paintMarker(ctx, asSpot(d, d.waypoint), to, clip, 'drop');
+  paintMarker(ctx, asSpot(d, d.target), to, clip, d.target?.shape || 'diamond');
 }

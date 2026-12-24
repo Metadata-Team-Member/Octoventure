@@ -249,13 +249,13 @@ function done(s, id) {
 }
 
 {
-  ok(SAVE_VERSION === 16, 'save version is 16');
+  ok(SAVE_VERSION === 17, 'save version is 16');
   const cur = readSaveText(JSON.stringify({ v: 0, seed: 7, pos: { x: 3, z: 4 }, hp: 70 }));
-  ok(cur && cur.v === 16 && cur.missions && cur.missions.met.length === 0 && cur.missions.pinned === null, 'a v0 save arrives at the current save with an empty missions block');
+  ok(cur && cur.v === 17 && cur.missions && cur.missions.met.length === 0 && cur.missions.pinned === null, 'a v0 save arrives at the current save with an empty missions block');
   const v10 = JSON.parse(JSON.stringify(cur));
   v10.v = 10; v10.fresh = false; v10.octo.x = 12.25; v10.octo.z = -8.5; delete v10.missions;
   const up = readSaveText(JSON.stringify(v10));
-  ok(up && up.v === 16 && up.fresh === false && up.octo.x === 12.25 && up.octo.z === -8.5 && up.missions.perks.length === 0 && up.missions.states && !Object.keys(up.missions.states).length, 'v10 keeps its position and gains empty missions');
+  ok(up && up.v === 17 && up.fresh === false && up.octo.x === 12.25 && up.octo.z === -8.5 && up.missions.perks.length === 0 && up.missions.states && !Object.keys(up.missions.states).length, 'v10 keeps its position and gains empty missions');
   ok(JSON.stringify(validateSave(up)) === JSON.stringify(up), 'a migrated v11 save is stable');
   const round = readSaveText(JSON.stringify(up));
   ok(JSON.stringify(round) === JSON.stringify(up), 'missions round-trip through text');

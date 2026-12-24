@@ -20,7 +20,7 @@ import { cleanPlotDecor } from './plotDecor.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -126,6 +126,8 @@ export const MIGRATIONS = {
   }),
   // v16 adds owned Home Plot cosmetics. Placed den pieces stay in `decor`.
   15: (o) => ({ ...o, v: 16, plotDecor: [] }),
+  // v17 adds one map waypoint (or none).
+  16: (o) => ({ ...o, v: 17, waypoint: null }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -166,6 +168,13 @@ function cleanGuide(raw) {
     if (landmarks.length >= 16) break;
   }
   return { landmarks, photos: Math.floor(num(raw && raw.photos, 0, 9999, 0)) };
+}
+function cleanWaypoint(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const half = CONFIG.worldSize / 2;
+  const x = raw.x, z = raw.z;
+  if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+  return { x: Math.min(half, Math.max(-half, x)), z: Math.min(half, Math.max(-half, z)) };
 }
 function cleanPearlGot(a) {
   const out = [];
@@ -276,6 +285,7 @@ export function validateSave(o) {
     abilities: cleanPowers(o.abilities),
     rangeBest: clampRangeBest(o.rangeBest),
     plotDecor: cleanPlotDecor(o.plotDecor),
+    waypoint: cleanWaypoint(o.waypoint),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -326,6 +336,7 @@ export function snapshot(game) {
     abilities: cleanPowers(game.powers),
     rangeBest: clampRangeBest(game.rangeBest),
     plotDecor: cleanPlotDecor(game.plotDecor),
+    waypoint: cleanWaypoint(game.waypoint),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -356,6 +367,8 @@ export function applySave(game, s) {
   game.powers = s.abilities;
   game.rangeBest = s.rangeBest;
   game.plotDecor = s.plotDecor;
+  game.waypoint = s.waypoint || null;
+  game._stepSeen = null;
   game.village?.syncPlotOwned?.(s.plotDecor);
   game.powerCool = { inkCannon: 0, bubbleCannon: 0, superBurst: 0 };
   game.rangeOn = false;

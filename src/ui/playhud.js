@@ -1,7 +1,7 @@
 // In-play tracker, vitals and quick slots. Shadow DOM so the page text stays
 // empty for the checks that refuse a written HUD, while the player still sees it.
 import { loreOf } from '../systems/items.js';
-import { missionById, progressLabel } from '../systems/missions.js';
+import { missionById, progressLabel, stepStatus, visibleSteps, stepText, stepWhere, trackedId } from '../systems/missions.js';
 import { cooldownOf } from '../systems/powers.js';
 
 const ABILITIES = [
@@ -44,12 +44,27 @@ export class PlayHud {
         color: #f2fbff;
         box-shadow: 0 6px 18px rgba(0,0,0,0.28);
       }
-      .tracker { position: absolute; top: 12px; left: 12px; width: min(280px, 42vw); border-radius: 14px; padding: 8px 10px 9px; }
+      .tracker { position: absolute; top: 12px; left: 12px; width: min(280px, 42vw); max-height: 186px; overflow: hidden; border-radius: 14px; padding: 8px 10px 9px; }
       .kicker { display: flex; align-items: center; gap: 6px; font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; }
       .diamond, .shell, .ring, .drop, .bolt { display: inline-block; flex: none; }
       .diamond { width: 9px; height: 9px; background: #f2c14e; border: 1.5px solid #1a1208; transform: rotate(45deg); }
       .main { margin: 4px 0 0; font: 700 14px/1.25 system-ui, sans-serif; }
       .sub, .tide { margin: 3px 0 0; font: 600 12px/1.3 system-ui, sans-serif; opacity: 0.95; }
+      .steps { display: grid; gap: 2px; margin-top: 4px; }
+      .step { display: flex; align-items: center; gap: 4px; min-width: 0; font: 600 11px/1.25 system-ui, sans-serif; }
+      .step em { font-style: normal; flex: none; width: 1.1em; text-align: center; }
+      .step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .step.done { opacity: 0.9; }
+      .step.next { opacity: 0.55; }
+      .step.now { font-weight: 800; }
+      .step.pulse { animation: stepulse 0.3s ease; }
+      .guide { pointer-events: auto; margin-left: auto; flex: none; border: 1px solid rgba(242,251,255,0.5); background: rgba(9,38,48,0.55); color: #f2fbff; border-radius: 8px; font: 700 10px/1 system-ui, sans-serif; padding: 3px 5px; cursor: pointer; }
+      .way { position: absolute; width: 64px; display: grid; justify-items: center; gap: 1px; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 1px 1px #1a1208); }
+      .way[hidden] { display: none !important; }
+      .way i { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 13px solid #f2fbff; }
+      .way b { font: 800 11px/1 system-ui, sans-serif; color: #f2fbff; text-shadow: 0 0 2px #1a1208, 0 1px 0 #1a1208; }
+      @keyframes stepulse { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+      @media (prefers-reduced-motion: reduce) { .step.pulse { animation: none; } }
       .vitals { position: absolute; left: 12px; bottom: 14px; width: 168px; border-radius: 14px; padding: 7px 8px 8px; display: grid; gap: 5px; }
       .lv { display: flex; align-items: center; gap: 6px; font: 700 12px/1 system-ui, sans-serif; }
       .hex { width: 22px; height: 22px; display: grid; place-items: center; background: #f2c14e; color: #1a1208; font: 800 11px/1 system-ui, sans-serif; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
@@ -68,7 +83,7 @@ export class PlayHud {
       .quick button.on { outline: 2px solid #f2c14e; }
       .quick kbd { font: 800 11px/1 system-ui, sans-serif; }
       .quick small { font: 700 10px/1.1 system-ui, sans-serif; max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .legend { position: absolute; right: 136px; bottom: 104px; border-radius: 12px; padding: 6px 8px; display: grid; gap: 3px; font: 700 11px/1.2 system-ui, sans-serif; }
+      .legend { position: absolute; right: 210px; bottom: 104px; border-radius: 12px; padding: 6px 8px; display: grid; gap: 3px; font: 700 11px/1.2 system-ui, sans-serif; }
       .legend[hidden] { display: none !important; }
       .legend span { display: flex; align-items: center; gap: 6px; }
       .shell { width: 11px; height: 9px; border: 1.5px solid #f2fbff; border-radius: 8px 8px 6px 6px; background: transparent; box-shadow: inset 0 -3px 0 #f3dcc9; }
@@ -83,7 +98,7 @@ export class PlayHud {
       @keyframes popring { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
       .gather { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); border-radius: 999px; padding: 5px 10px; font: 700 12px/1 system-ui, sans-serif; }
       .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden], .powers[hidden], .range-score[hidden] { display: none !important; }
-      .powers { position: absolute; top: 132px; left: 12px; display: flex; gap: 6px; }
+      .powers { position: absolute; top: 204px; left: 12px; display: flex; gap: 6px; }
       .pow { width: 46px; display: grid; justify-items: center; gap: 2px; padding: 4px 2px 3px; border-radius: 12px; background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94)); border: 1px solid rgba(242,251,255,0.38); }
       .pow[hidden] { display: none !important; }
       .cd { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#7fd8ff calc(var(--p, 0) * 1turn), rgba(242,251,255,0.18) 0); box-shadow: inset 0 0 0 2px rgba(9,38,48,0.65); }
@@ -98,23 +113,59 @@ export class PlayHud {
       .range-score b { font: 700 9px/1 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
       .range-score span { font: 800 13px/1 system-ui, sans-serif; }
       .buoy { width: 12px; height: 12px; border-radius: 50%; background: #e24b4b; border: 2px solid #f2fbff; box-shadow: 0 7px 0 -3px #5c4636; display: inline-block; flex: none; }
+      .fold { display: none; margin-left: auto; font-size: 11px; opacity: 0.85; }
+      :host(.mobile) .tracker, :host(.mobile) .vitals, :host(.mobile) .quick { background: linear-gradient(180deg, rgba(14,60,70,0.80), rgba(9,38,48,0.80)); }
+      :host(.mobile) .legend { display: none !important; }
+      :host(.mobile) .tracker { pointer-events: auto; cursor: pointer; }
+      :host(.mobile) .fold { display: inline; }
+      :host(.mobile) .tracker.collapsed .sub, :host(.mobile) .tracker.collapsed .steps, :host(.mobile) .tracker.collapsed .tide { display: none !important; }
       @media (max-width: 720px) {
-        .tracker { top: 96px; left: 8px; width: min(188px, 52vw); padding: 6px 8px; }
-        .vitals { left: 8px; bottom: 248px; width: 148px; padding: 5px 6px 6px; gap: 3px; }
+        .tracker { top: 62px; left: 8px; width: min(176px, 48vw); max-height: 108px; padding: 5px 7px; border-radius: 10px; pointer-events: auto; cursor: pointer; }
+        .fold { display: inline; }
+        .tracker.collapsed .sub, .tracker.collapsed .steps, .tracker.collapsed .tide { display: none !important; }
+        .tracker .sub, .tracker .tide { display: none; }
+        .main { font-size: 11.5px; margin-top: 2px; }
+        .steps { margin-top: 3px; gap: 2px; }
+        .step { font-size: 11px; line-height: 1.2; }
+        .vitals { left: 8px; bottom: 168px; width: 122px; padding: 4px 6px; gap: 2px; border-radius: 10px; }
+        .lv { font-size: 11px; gap: 4px; }
+        .hex { width: 18px; height: 18px; font-size: 10px; }
+        .bar span { font-size: 10.5px; }
+        .track { height: 6px; }
         .pearls { font-size: 11px; gap: 4px; }
-        .quick { left: 8px; right: auto; bottom: 168px; transform: none; gap: 4px; padding: 4px; }
-        .quick button { width: 44px; min-height: 40px; }
+        .quick { left: 8px; right: auto; bottom: 114px; transform: none; gap: 3px; padding: 3px; border-radius: 10px; }
+        .quick button { width: 44px; min-height: 44px; border-radius: 9px; padding: 2px; }
+        .quick kbd { font-size: 10px; }
+        .quick small { font-size: 9.5px; max-width: 40px; }
         .legend { display: none !important; }
-        .main { font-size: 12px; }
-        .toasts { top: 214px; width: min(240px, 86vw); }
-        .range-score { top: 158px; left: auto; right: 8px; }
-        .powers { top: 248px; left: 8px; }
+        .toasts { top: 176px; width: min(220px, 80vw); }
+        .range-score { top: 154px; left: auto; right: 8px; }
+        .powers { top: 176px; left: 8px; }
+      }
+      @media (max-height: 500px) {
+        :host(.mobile) .tracker { top: 8px; left: 8px; width: min(206px, 28vw); max-height: 96px; padding: 5px 7px; border-radius: 10px; }
+        :host(.mobile) .tracker .sub, :host(.mobile) .tracker .tide { display: none; }
+        :host(.mobile) .main { font-size: 11.5px; margin-top: 2px; }
+        :host(.mobile) .step { font-size: 11px; line-height: 1.2; }
+        :host(.mobile) .vitals { left: 8px; bottom: 102px; width: 122px; padding: 4px 6px; gap: 2px; border-radius: 10px; }
+        :host(.mobile) .lv { font-size: 11px; gap: 4px; }
+        :host(.mobile) .hex { width: 18px; height: 18px; font-size: 10px; }
+        :host(.mobile) .bar span { font-size: 10.5px; }
+        :host(.mobile) .track { height: 6px; }
+        :host(.mobile) .pearls { font-size: 11px; gap: 4px; }
+        :host(.mobile) .quick { left: 50%; right: auto; bottom: 8px; transform: translateX(-50%); gap: 3px; padding: 3px; border-radius: 10px; }
+        :host(.mobile) .quick button { width: 44px; min-height: 44px; border-radius: 9px; padding: 2px; }
+        :host(.mobile) .quick kbd { font-size: 10px; }
+        :host(.mobile) .quick small { font-size: 9.5px; max-width: 40px; }
+        :host(.mobile) .toasts { top: 8px; width: min(260px, 42vw); }
+        :host(.mobile) .powers { top: 110px; left: 8px; }
       }
     </style>
     <div class="tracker">
-      <div class="kicker"><i class="diamond"></i><span class="kick">Main</span></div>
+      <div class="kicker"><i class="diamond"></i><span class="kick">Main</span><span class="fold" aria-hidden="true">▾</span></div>
       <p class="main"></p>
       <p class="sub"></p>
+      <div class="steps"></div>
       <p class="tide"></p>
     </div>
     <div class="vitals">
@@ -143,12 +194,15 @@ export class PlayHud {
     <div class="toasts"></div>
     <div class="pops"></div>
     <div class="spark"></div>
+    <div class="way" hidden><i></i><b></b></div>
     <div class="gather" hidden></div>`;
     this.el = {
       tracker: root.querySelector('.tracker'),
       main: root.querySelector('.main'),
       sub: root.querySelector('.sub'),
       tide: root.querySelector('.tide'),
+      steps: root.querySelector('.steps'),
+      way: root.querySelector('.way'),
       kick: root.querySelector('.kick'),
       hex: root.querySelector('.hex'),
       moist: root.querySelector('.moist i'),
@@ -169,6 +223,15 @@ export class PlayHud {
       if (!b) return;
       this.game.useQuick?.(+b.dataset.i);
     });
+    root.addEventListener('click', (e) => {
+      const g = e.target.closest('[data-guide]');
+      if (g) { this.game.guideTo?.(g.dataset.guide); return; }
+      if (e.target.closest('.tracker') && (this.host.classList.contains('mobile') || window.innerWidth <= 720)) {
+        const col = this.el.tracker.classList.toggle('collapsed');
+        const f = this.el.tracker.querySelector('.fold');
+        if (f) f.textContent = col ? '▸' : '▾';
+      }
+    });
   }
 
   hidden() {
@@ -176,11 +239,17 @@ export class PlayHud {
     return !g || g.state !== 'playing' || g.paused || g.satchelOpen || g.photo?.on || g.hud?.el?.start?.hidden === false || !!g.seaBeat?.active;
   }
 
-  toast(text, kind = 'note') {
+  toast(text, kind = 'note', quiet = false) {
     if (!text) return;
     this.toasts.push({ text: String(text), kind });
     if (this.toasts.length > 8) this.toasts.shift();
-    if (!this.game?.reduced) this.game?.audio?.ding?.();
+    if (!quiet && !this.game?.reduced) this.game?.audio?.ding?.();
+  }
+
+  pulseSteps(keys) {
+    this._pulse = new Set(keys || []);
+    this._pulseAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    this._stepSig = '';
   }
 
   pop(text) {
@@ -194,6 +263,8 @@ export class PlayHud {
     const hide = this.hidden();
     this.host.hidden = hide;
     if (hide) return;
+    const isMob = document.body.classList.contains('is-mobile');
+    this.host.classList.toggle('mobile', isMob);
     const g = this.game;
     const o = g.octopus;
     const goal = g.objectiveView?.() || { main: 'Swim to Nana Pearl in Coralhaven', tide: '' };
@@ -201,6 +272,7 @@ export class PlayHud {
     this.el.main.textContent = goal.main || '';
     this.el.sub.textContent = goal.sub || '';
     this.el.sub.hidden = !goal.sub;
+    this.paintSteps(goal);
     this.el.tide.textContent = goal.tide || '';
     const lv = g.levels?.level || 1;
     this.el.hex.textContent = String(lv);
@@ -214,6 +286,7 @@ export class PlayHud {
     if (this._q !== html) { this._q = html; this.el.quick.innerHTML = html; }
     const mapOn = !!g.minimapOn && !g.minimap?.hidden?.();
     this.el.legend.hidden = !mapOn;
+    this.paintWay();
     const near = g.gatherPrompt?.();
     this.el.gather.hidden = !near;
     if (near) this.el.gather.textContent = near;
@@ -230,6 +303,50 @@ export class PlayHud {
     }
     this.pops = this.pops.filter((p) => (p.t -= dt) > 0);
     this.el.pops.innerHTML = this.pops.map((p) => `<div class="pop">${p.text}</div>`).join('');
+  }
+
+  paintSteps(goal) {
+    const box = this.el.steps;
+    if (!box) return;
+    const allRows = goal.steps || [];
+    const compact = this.host.classList.contains('mobile') || window.innerWidth <= 720 || window.innerHeight <= 500;
+    const curIdx = allRows.findIndex((r) => r.current);
+    const rows = !compact || allRows.length <= 2 ? allRows
+      : curIdx >= 0 ? allRows.slice(curIdx, curIdx + 2)
+      : allRows.slice(-2);
+    if (!rows.length) { box.innerHTML = ''; box.hidden = true; this._stepSig = ''; return; }
+    box.hidden = false;
+    const sig = (goal.missionId || '') + rows.map((r) => r.id + (r.done ? 'd' : '') + (r.current ? 'c' : '') + r.count).join('|');
+    const pulse = this._pulse;
+    const fresh = pulse && (typeof performance !== 'undefined' ? performance.now() : Date.now()) - (this._pulseAt || 0) < 320;
+    if (sig === this._stepSig) return;
+    this._stepSig = sig;
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' }[c]));
+    const g = this.game;
+    box.innerHTML = rows.map((r) => {
+      const cls = r.done ? 'done' : r.current ? 'now' : 'next';
+      const icon = r.current ? '▶' : r.done ? '☑' : '☐';
+      const key = (goal.missionId || '') + ':' + r.id;
+      const pop = fresh && pulse.has(key) && !g?.reduced ? ' pulse' : '';
+      const where = r.current ? stepWhere(r) : null;
+      const guide = where && g?.placeOf?.(where) ? `<button type="button" class="guide" data-guide="${esc(where)}">Guide me</button>` : '';
+      const pin = r.current && r.kind === 'turnin' ? '<i class="diamond"></i>' : '';
+      return `<div class="step ${cls}${pop}"><em>${icon}</em>${pin}<span>${esc(stepText(r))}</span>${guide}</div>`;
+    }).join('');
+  }
+
+  paintWay() {
+    const el = this.el.way;
+    const w = this.game?._wayScreen;
+    if (!el) return;
+    if (!w || !w.off) { el.hidden = true; return; }
+    el.hidden = false;
+    el.style.left = w.x + 'px';
+    el.style.top = w.y + 'px';
+    const mark = el.querySelector('i');
+    if (mark) mark.style.transform = `rotate(${w.ang}rad)`;
+    const label = el.querySelector('b');
+    if (label) label.textContent = Math.round(w.dist) + ' m';
   }
 
   syncPowers() {
@@ -282,14 +399,11 @@ export function objectiveView(game) {
   const fav = game.favourView?.();
   const tide = fav ? (fav.done ? 'Tide request done' : 'Tide request: ' + fav.line) : '';
   if (!met.includes('sea')) {
-    return { kicker: 'First swim', main: 'Swim to Nana Pearl in Coralhaven', sub: '', tide };
+    return { kicker: 'First swim', main: 'Swim to Nana Pearl in Coralhaven', sub: '', tide, steps: [] };
   }
-  const states = game.missions?.states || {};
-  let id = game.missions?.pinned;
-  if (!id || (states[id] !== 'active' && states[id] !== 'ready_to_turn_in')) {
-    id = Object.keys(states).find((k) => states[k] === 'active' || states[k] === 'ready_to_turn_in') || null;
-  }
+  const id = trackedId(game.missions);
   const m = id && missionById(id);
-  if (!m) return { kicker: 'Explore', main: 'Look around the coast', sub: '', tide };
-  return { kicker: 'Main', main: m.title, sub: progressLabel(game.missions, id), tide };
+  if (!m) return { kicker: 'Explore', main: 'Look around the coast', sub: '', tide, steps: [] };
+  const rows = stepStatus(game.missions, id, game.missionCtx?.() || { count: () => 0, made: game.inv?.made });
+  return { kicker: 'Main', main: m.title, sub: progressLabel(game.missions, id), tide, steps: visibleSteps(rows), missionId: id };
 }

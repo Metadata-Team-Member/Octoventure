@@ -22,28 +22,29 @@ button.big:focus-visible, button.link:focus-visible { outline: 3px solid #fff; o
 button.link { display: block; margin: 14px auto 0; background: none; border: 0; color: #9fe3da; text-decoration: underline; font-size: 14px; cursor: pointer; }
 
 #touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-#stick { position: absolute; left: 24px; bottom: 36px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.35); pointer-events: auto; display: flex; align-items: center; justify-content: center; }
-#knob { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,0.55); }
-#touch button { position: absolute; right: 24px; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); background: rgba(160,100,255,0.55); color: #fff; font-weight: 700; pointer-events: auto; }
-#btn-camo { bottom: 36px; }
-#btn-sprint { bottom: 134px; background: rgba(255,150,60,0.55); }
-#btn-talk { bottom: 232px; background: rgba(30,107,255,0.7); }
-#touch #btn-squeeze { bottom: 330px; width: 84px; height: 64px; border-radius: 32px; font-size: 12px; background: rgba(14,60,70,0.88); }
+#stick { position: absolute; left: 12px; bottom: 16px; width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,0.16); border: 2px solid rgba(255,255,255,0.34); pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+#knob { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.52); }
+#touch button { position: absolute; right: 10px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(242,251,255,0.5); background: rgba(160,100,255,0.52); color: #f2fbff; font: 700 11px/1 "Segoe UI", system-ui, sans-serif; pointer-events: auto; }
+#btn-camo { bottom: 16px; }
+#btn-sprint { bottom: 84px; background: rgba(255,150,60,0.52); }
+#btn-talk { bottom: 152px; background: rgba(30,107,255,0.62); }
+#touch #btn-squeeze { bottom: 220px; width: 64px; height: 46px; border-radius: 23px; font-size: 11px; background: rgba(14,60,70,0.80); }
 #touch #btn-ink, #touch #btn-bubble, #touch #btn-burst {
-  right: 18px; width: 64px; height: 56px; border-radius: 16px;
-  background: rgba(14,60,70,0.92); color: #f2fbff;
-  border: 2px solid rgba(242,251,255,0.55);
+  right: 10px; width: 48px; height: 44px; border-radius: 12px;
+  background: rgba(14,60,70,0.80); color: #f2fbff;
+  border: 1.5px solid rgba(242,251,255,0.52);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 1px; font: 700 10px/1 "Segoe UI", system-ui, sans-serif; padding: 2px;
+  gap: 1px; font: 700 9px/1 "Segoe UI", system-ui, sans-serif; padding: 2px;
 }
-#touch #btn-ink { bottom: 534px; }
-#touch #btn-bubble { bottom: 468px; }
-#touch #btn-burst { bottom: 402px; }
-.pow-ico { width: 16px; height: 16px; display: block; flex: none; }
+#touch #btn-ink { bottom: 374px; }
+#touch #btn-bubble { bottom: 324px; }
+#touch #btn-burst { bottom: 288px; }
+.pow-ico { width: 14px; height: 14px; display: block; flex: none; }
 .pow-ico.ink { border-radius: 50%; background: #14121f; border: 1.5px solid #f2fbff; box-shadow: inset 4px 0 0 #7fd8ff; }
 .pow-ico.bubble { border-radius: 50%; border: 1.5px solid #f2fbff; background: radial-gradient(circle at 35% 30%, #f2fbff 0 2px, #7fd8ff 3px, #1a6d78 72%); }
-.pow-ico.burst { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid #f2c14e; }
-#btn-photo { top: 16px; right: 16px; bottom: auto; width: 52px; height: 52px; font-size: 11px; letter-spacing: 0.04em; background: rgba(14,60,70,0.88); }
+.pow-ico.burst { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid #f2c14e; }
+#touch #btn-photo { top: 10px; right: 10px; bottom: auto; width: 44px; height: 44px; font-size: 10px; letter-spacing: 0.04em; background: rgba(14,60,70,0.80); }
+body.is-mobile #whisper, body.is-mobile #mission-pin { display: none !important; }
 @media (max-width: 720px) { .card { padding: 18px; } .card h1 { font-size: 24px; } }
 
 .sub-title { font-size: 22px; font-weight: 600; color: #7fd8ff; letter-spacing: 0.04em; }
@@ -239,10 +240,20 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mis-npc.locked { opacity: 0.55; }
 .mis-npc h3 { margin: 0 0 6px; font: 700 13px/1.2 "Segoe UI", system-ui, sans-serif; display: flex; gap: 8px; align-items: baseline; }
 .mis-npc h3 small { font-weight: 500; opacity: 0.75; }
-.mis-row { display: flex; gap: 8px; align-items: center; margin: 3px 0; font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif; }
-.mis-row b { flex: 1; }
+.mis-row { display: flex; gap: 8px; align-items: center; margin: 3px 0; font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.mis-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mis-row small { opacity: 0.8; }
-.mis-pin { border: 0; border-radius: 8px; padding: 2px 8px; background: rgba(255,255,255,0.16); color: inherit; cursor: pointer; }
+.mis-pin, .mis-guide { border: 1px solid rgba(242,251,255,0.45); border-radius: 8px; padding: 2px 8px; background: rgba(14,60,70,0.55); color: #f2fbff; cursor: pointer; font: 700 11px/1.2 system-ui, sans-serif; }
+.mis-steps { display: grid; gap: 3px; margin: 2px 0 6px 4px; }
+.mis-step { display: flex; gap: 6px; align-items: center; color: #f2fbff; font: 600 12px/1.3 system-ui, sans-serif; min-width: 0; }
+.mis-step.next { opacity: 0.62; }
+.mis-step em { font-style: normal; flex: none; width: 1.2em; text-align: center; }
+.mis-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sat-map-wrap { position: relative; margin: 0 10px; }
+.sat-map-wrap .sat-map { width: 100%; height: min(52vh, 420px); margin: 0; }
+.sat-map-cursor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; background: none; }
+.map-hint { margin: 6px 14px 0; color: #f2fbff; font: 600 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+.map-clear { margin: 6px 14px 8px; border: 1px solid rgba(242,251,255,0.5); border-radius: 10px; padding: 5px 10px; background: rgba(14,60,70,0.92); color: #f2fbff; font: 700 12px/1 system-ui, sans-serif; cursor: pointer; }
 .mis-badge, .dlg-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; white-space: nowrap; }
 .mis-badge, .dlg-status { padding: 1px 7px 1px 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.38); background: rgba(255,255,255,0.10); color: #f4fbff; }
 .shape-diamond::before, .shape-square::before, .shape-dot::before { content: ''; display: inline-block; width: 9px; height: 9px; background: #ffe08a; box-shadow: 0 0 0 1px rgba(0,0,0,0.35); }
@@ -382,12 +393,12 @@ button.chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* corner map: above the tide dial, and above the touch buttons on a phone, so the two never share a pixel */
 #minimap {
-  position: fixed; right: 16px; bottom: 92px; width: 108px; height: 108px; z-index: 4;
+  position: fixed; right: 16px; bottom: 92px; width: 170px; height: 170px; z-index: 4;
   border-radius: 50%; pointer-events: none; background: #cfd9b6;
-  border: 2px solid rgba(201, 164, 132, 0.95);
+  border: 2px solid rgba(26, 18, 8, 0.85);
   box-shadow: 0 2px 8px rgba(0, 20, 30, 0.35);
 }
-body.is-mobile #minimap { width: 84px; height: 84px; bottom: 230px; right: 16px; }
+body.is-mobile #minimap { width: 120px; height: 120px; bottom: 230px; right: 16px; }
 
 .sat-empty { margin: 8px 14px 0; color: #f2fbff; font: 600 13px/1.35 "Segoe UI", system-ui, sans-serif; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 6px 14px 10px; color: #f2fbff; font: 700 12px/1.2 "Segoe UI", system-ui, sans-serif; }
@@ -398,12 +409,13 @@ body.is-mobile #minimap { width: 84px; height: 84px; bottom: 230px; right: 16px;
 .mk-pearl { border: 2px solid #f2fbff; border-radius: 50%; box-shadow: inset 0 0 0 3px #3d8fe0; }
 
 @media (max-width: 720px) {
-  .tide-clock { right: auto; left: 12px; bottom: auto; top: 12px; }
-  #whisper { display: none !important; }
-  #minimap, body.is-mobile #minimap { width: 72px; height: 72px; right: 16px; bottom: auto; top: 78px; }
-  #touch #btn-bag, #touch #btn-menu { left: 156px; right: auto; width: 58px; height: 52px; border-radius: 14px; font-size: 11px; background: rgba(14,60,70,0.9); }
-  #touch #btn-bag { bottom: 36px; }
-  #touch #btn-menu { bottom: 96px; }
+  .tide-clock { right: auto; left: 8px; bottom: auto; top: 8px; transform: scale(0.8); transform-origin: top left; }
+  #whisper, #mission-pin { display: none !important; }
+  #minimap, body.is-mobile #minimap { width: 88px; height: 88px; right: 10px; bottom: auto; top: 60px; }
+  #talk-hint { left: 10px; right: 80px; bottom: 274px; transform: none; width: fit-content; max-width: calc(100vw - 90px); margin: 0 auto; font-size: 11px; padding: 5px 10px; background: linear-gradient(180deg, rgba(14,60,70,0.84), rgba(9,38,48,0.84)); }
+  #touch #btn-bag, #touch #btn-menu { left: 112px; right: auto; width: 48px; height: 44px; border-radius: 12px; font-size: 10px; background: rgba(14,60,70,0.80); }
+  #touch #btn-bag { bottom: 16px; }
+  #touch #btn-menu { bottom: 66px; }
   .sat-head { gap: 5px; padding: 8px 8px 6px; }
   .sat-portrait { width: 36px; height: 36px; flex-shrink: 0; }
   .sat-portrait .por-svg { width: 36px; height: 36px; }
@@ -414,4 +426,24 @@ body.is-mobile #minimap { width: 84px; height: 84px; bottom: 230px; right: 16px;
   .sat-tab span { font-size: 8px; }
   .sat-close { display: grid; place-items: center; position: static; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(242,251,255,0.55); background: rgba(9,38,48,0.92); color: #f2fbff; font: 700 20px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
   .sat-page-bag:not([hidden]) { display: flex; flex-direction: column; overflow: auto; }
+}
+
+@media (max-height: 500px) {
+  #stick { left: 10px; bottom: 10px; width: 84px; height: 84px; }
+  #knob { width: 36px; height: 36px; }
+  #touch button { width: 54px; height: 54px; font-size: 10.5px; }
+  #touch #btn-camo { right: 10px; bottom: 10px; }
+  #touch #btn-sprint { right: 70px; bottom: 10px; }
+  #touch #btn-talk { right: 10px; bottom: 70px; }
+  #touch #btn-squeeze { right: 70px; bottom: 70px; width: 58px; height: 48px; border-radius: 24px; font-size: 10px; }
+  #touch #btn-ink, #touch #btn-bubble, #touch #btn-burst { bottom: 10px; width: 46px; height: 44px; }
+  #touch #btn-burst { right: 134px; }
+  #touch #btn-bubble { right: 186px; }
+  #touch #btn-ink { right: 238px; }
+  #touch #btn-bag, #touch #btn-menu { left: 102px; right: auto; bottom: 10px; width: 48px; height: 44px; border-radius: 12px; font-size: 10px; background: rgba(14,60,70,0.80); }
+  #touch #btn-menu { left: 156px; bottom: 10px; }
+  #touch #btn-photo { top: 8px; right: 8px; width: 44px; height: 44px; }
+  body.is-mobile #minimap { width: 88px; height: 88px; top: 8px; right: 58px; bottom: auto; }
+  body.is-mobile .tide-clock { top: 8px; right: 152px; bottom: auto; left: auto; transform: scale(0.76); transform-origin: top right; }
+  body.is-mobile #talk-hint { left: 50%; right: auto; bottom: 64px; transform: translateX(-50%); font-size: 11px; padding: 5px 10px; background: linear-gradient(180deg, rgba(14,60,70,0.84), rgba(9,38,48,0.84)); }
 }
