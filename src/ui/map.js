@@ -262,21 +262,23 @@ function paintMarker(ctx, spot, to, clip, shape) {
     if (!show || dist > rim) {
       const ux = dist > 0.001 ? dx / dist : 0;
       const uy = dist > 0.001 ? dy / dist : -1;
-      const px = clip.cx + ux * (rim - 2);
-      const py = clip.cy + uy * (rim - 2);
+      const px = clip.cx + ux * (rim - 6);
+      const py = clip.cy + uy * (rim - 6);
       if (shape === 'diamond') hollowDiamond(ctx, px, py, 9);
       else paintTeardrop(ctx, px, py, 11, true);
       if (spot.metres != null && Number.isFinite(spot.metres)) {
+        const lx = clip.cx + ux * (rim - 28);
+        const ly = clip.cy + uy * (rim - 28);
         ctx.save();
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
+        ctx.textBaseline = 'middle';
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#1a1208';
         ctx.fillStyle = '#f2fbff';
         const label = Math.round(spot.metres) + ' m';
-        ctx.strokeText(label, px, py + 16);
-        ctx.fillText(label, px, py + 16);
+        ctx.strokeText(label, lx, ly);
+        ctx.fillText(label, lx, ly);
         ctx.restore();
       }
       return;

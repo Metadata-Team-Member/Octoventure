@@ -44,7 +44,7 @@ export class PlayHud {
         color: #f2fbff;
         box-shadow: 0 6px 18px rgba(0,0,0,0.28);
       }
-      .tracker { position: absolute; top: 12px; left: 12px; width: min(280px, 42vw); max-height: 168px; overflow: hidden; border-radius: 14px; padding: 8px 10px 9px; }
+      .tracker { position: absolute; top: 12px; left: 12px; width: min(280px, 42vw); max-height: 186px; overflow: hidden; border-radius: 14px; padding: 8px 10px 9px; }
       .kicker { display: flex; align-items: center; gap: 6px; font: 700 10px/1 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; }
       .diamond, .shell, .ring, .drop, .bolt { display: inline-block; flex: none; }
       .diamond { width: 9px; height: 9px; background: #f2c14e; border: 1.5px solid #1a1208; transform: rotate(45deg); }
@@ -59,7 +59,7 @@ export class PlayHud {
       .step.now { font-weight: 800; }
       .step.pulse { animation: stepulse 0.3s ease; }
       .guide { pointer-events: auto; margin-left: auto; flex: none; border: 1px solid rgba(242,251,255,0.5); background: rgba(9,38,48,0.55); color: #f2fbff; border-radius: 8px; font: 700 10px/1 system-ui, sans-serif; padding: 3px 5px; cursor: pointer; }
-      .way { position: absolute; width: 64px; display: grid; justify-items: center; gap: 1px; pointer-events: none; filter: drop-shadow(0 1px 1px #1a1208); }
+      .way { position: absolute; width: 64px; display: grid; justify-items: center; gap: 1px; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 1px 1px #1a1208); }
       .way[hidden] { display: none !important; }
       .way i { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 13px solid #f2fbff; }
       .way b { font: 800 11px/1 system-ui, sans-serif; color: #f2fbff; text-shadow: 0 0 2px #1a1208, 0 1px 0 #1a1208; }
@@ -98,7 +98,7 @@ export class PlayHud {
       @keyframes popring { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
       .gather { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); border-radius: 999px; padding: 5px 10px; font: 700 12px/1 system-ui, sans-serif; }
       .gather[hidden], .tracker[hidden], .vitals[hidden], .quick[hidden], .powers[hidden], .range-score[hidden] { display: none !important; }
-      .powers { position: absolute; top: 188px; left: 12px; display: flex; gap: 6px; }
+      .powers { position: absolute; top: 204px; left: 12px; display: flex; gap: 6px; }
       .pow { width: 46px; display: grid; justify-items: center; gap: 2px; padding: 4px 2px 3px; border-radius: 12px; background: linear-gradient(180deg, rgba(14,60,70,0.94), rgba(9,38,48,0.94)); border: 1px solid rgba(242,251,255,0.38); }
       .pow[hidden] { display: none !important; }
       .cd { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#7fd8ff calc(var(--p, 0) * 1turn), rgba(242,251,255,0.18) 0); box-shadow: inset 0 0 0 2px rgba(9,38,48,0.65); }
@@ -113,21 +113,56 @@ export class PlayHud {
       .range-score b { font: 700 9px/1 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
       .range-score span { font: 800 13px/1 system-ui, sans-serif; }
       .buoy { width: 12px; height: 12px; border-radius: 50%; background: #e24b4b; border: 2px solid #f2fbff; box-shadow: 0 7px 0 -3px #5c4636; display: inline-block; flex: none; }
+      .fold { display: none; margin-left: auto; font-size: 11px; opacity: 0.85; }
+      :host(.mobile) .tracker, :host(.mobile) .vitals, :host(.mobile) .quick { background: linear-gradient(180deg, rgba(14,60,70,0.80), rgba(9,38,48,0.80)); }
+      :host(.mobile) .legend { display: none !important; }
+      :host(.mobile) .tracker { pointer-events: auto; cursor: pointer; }
+      :host(.mobile) .fold { display: inline; }
+      :host(.mobile) .tracker.collapsed .sub, :host(.mobile) .tracker.collapsed .steps, :host(.mobile) .tracker.collapsed .tide { display: none !important; }
       @media (max-width: 720px) {
-        .tracker { top: 96px; left: 8px; width: min(188px, 46vw); max-height: 148px; padding: 6px 8px; }
-        .vitals { left: 8px; bottom: 248px; width: 148px; padding: 5px 6px 6px; gap: 3px; }
+        .tracker { top: 62px; left: 8px; width: min(176px, 48vw); max-height: 108px; padding: 5px 7px; border-radius: 10px; pointer-events: auto; cursor: pointer; }
+        .fold { display: inline; }
+        .tracker.collapsed .sub, .tracker.collapsed .steps, .tracker.collapsed .tide { display: none !important; }
+        .tracker .sub, .tracker .tide { display: none; }
+        .main { font-size: 11.5px; margin-top: 2px; }
+        .steps { margin-top: 3px; gap: 2px; }
+        .step { font-size: 11px; line-height: 1.2; }
+        .vitals { left: 8px; bottom: 168px; width: 122px; padding: 4px 6px; gap: 2px; border-radius: 10px; }
+        .lv { font-size: 11px; gap: 4px; }
+        .hex { width: 18px; height: 18px; font-size: 10px; }
+        .bar span { font-size: 10.5px; }
+        .track { height: 6px; }
         .pearls { font-size: 11px; gap: 4px; }
-        .quick { left: 8px; right: auto; bottom: 168px; transform: none; gap: 4px; padding: 4px; }
-        .quick button { width: 44px; min-height: 40px; }
+        .quick { left: 8px; right: auto; bottom: 114px; transform: none; gap: 3px; padding: 3px; border-radius: 10px; }
+        .quick button { width: 44px; min-height: 44px; border-radius: 9px; padding: 2px; }
+        .quick kbd { font-size: 10px; }
+        .quick small { font-size: 9.5px; max-width: 40px; }
         .legend { display: none !important; }
-        .main { font-size: 12px; }
-        .toasts { top: 214px; width: min(240px, 86vw); }
-        .range-score { top: 158px; left: auto; right: 8px; }
-        .powers { top: 248px; left: 8px; }
+        .toasts { top: 176px; width: min(220px, 80vw); }
+        .range-score { top: 154px; left: auto; right: 8px; }
+        .powers { top: 176px; left: 8px; }
+      }
+      @media (max-height: 500px) {
+        :host(.mobile) .tracker { top: 8px; left: 8px; width: min(206px, 28vw); max-height: 96px; padding: 5px 7px; border-radius: 10px; }
+        :host(.mobile) .tracker .sub, :host(.mobile) .tracker .tide { display: none; }
+        :host(.mobile) .main { font-size: 11.5px; margin-top: 2px; }
+        :host(.mobile) .step { font-size: 11px; line-height: 1.2; }
+        :host(.mobile) .vitals { left: 8px; bottom: 102px; width: 122px; padding: 4px 6px; gap: 2px; border-radius: 10px; }
+        :host(.mobile) .lv { font-size: 11px; gap: 4px; }
+        :host(.mobile) .hex { width: 18px; height: 18px; font-size: 10px; }
+        :host(.mobile) .bar span { font-size: 10.5px; }
+        :host(.mobile) .track { height: 6px; }
+        :host(.mobile) .pearls { font-size: 11px; gap: 4px; }
+        :host(.mobile) .quick { left: 50%; right: auto; bottom: 8px; transform: translateX(-50%); gap: 3px; padding: 3px; border-radius: 10px; }
+        :host(.mobile) .quick button { width: 44px; min-height: 44px; border-radius: 9px; padding: 2px; }
+        :host(.mobile) .quick kbd { font-size: 10px; }
+        :host(.mobile) .quick small { font-size: 9.5px; max-width: 40px; }
+        :host(.mobile) .toasts { top: 8px; width: min(260px, 42vw); }
+        :host(.mobile) .powers { top: 110px; left: 8px; }
       }
     </style>
     <div class="tracker">
-      <div class="kicker"><i class="diamond"></i><span class="kick">Main</span></div>
+      <div class="kicker"><i class="diamond"></i><span class="kick">Main</span><span class="fold" aria-hidden="true">▾</span></div>
       <p class="main"></p>
       <p class="sub"></p>
       <div class="steps"></div>
@@ -190,8 +225,12 @@ export class PlayHud {
     });
     root.addEventListener('click', (e) => {
       const g = e.target.closest('[data-guide]');
-      if (!g) return;
-      this.game.guideTo?.(g.dataset.guide);
+      if (g) { this.game.guideTo?.(g.dataset.guide); return; }
+      if (e.target.closest('.tracker') && (this.host.classList.contains('mobile') || window.innerWidth <= 720)) {
+        const col = this.el.tracker.classList.toggle('collapsed');
+        const f = this.el.tracker.querySelector('.fold');
+        if (f) f.textContent = col ? '▸' : '▾';
+      }
     });
   }
 
@@ -224,6 +263,8 @@ export class PlayHud {
     const hide = this.hidden();
     this.host.hidden = hide;
     if (hide) return;
+    const isMob = document.body.classList.contains('is-mobile');
+    this.host.classList.toggle('mobile', isMob);
     const g = this.game;
     const o = g.octopus;
     const goal = g.objectiveView?.() || { main: 'Swim to Nana Pearl in Coralhaven', tide: '' };
@@ -267,7 +308,12 @@ export class PlayHud {
   paintSteps(goal) {
     const box = this.el.steps;
     if (!box) return;
-    const rows = goal.steps || [];
+    const allRows = goal.steps || [];
+    const compact = this.host.classList.contains('mobile') || window.innerWidth <= 720 || window.innerHeight <= 500;
+    const curIdx = allRows.findIndex((r) => r.current);
+    const rows = !compact || allRows.length <= 2 ? allRows
+      : curIdx >= 0 ? allRows.slice(curIdx, curIdx + 2)
+      : allRows.slice(-2);
     if (!rows.length) { box.innerHTML = ''; box.hidden = true; this._stepSig = ''; return; }
     box.hidden = false;
     const sig = (goal.missionId || '') + rows.map((r) => r.id + (r.done ? 'd' : '') + (r.current ? 'c' : '') + r.count).join('|');

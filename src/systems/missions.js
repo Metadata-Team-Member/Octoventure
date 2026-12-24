@@ -200,6 +200,12 @@ function eventBits(state, missionId, step) {
     case 'desert': count = flags.desert ? 1 : 0; break;
     case 'drain': count = flags.drain ? 1 : 0; break;
     case 'find': count = flags.find ? 1 : 0; break;
+    case 'den': count = flags.den ? 1 : 0; break;
+    case 'baby': count = flags.baby ? 1 : 0; break;
+    case 'light': count = flags.light ? 1 : 0; break;
+    case 'maze': count = flags.maze ? 1 : 0; break;
+    case 'rock': count = flags.rock ? 1 : 0; break;
+    case 'apex': count = flags.apex ? 1 : 0; break;
     case 'council': count = NPC_IDS.every((npc) => npcHasCompleted(state, npc)) ? 1 : 0; break;
     default: count = 0;
   }
@@ -546,7 +552,7 @@ export function onEvent(state, type, payload = {}) {
   const active = (id) => state.states[id] === 'active';
   if (type === 'den' && active('ocean_first_den')) {
     const b = payload.band;
-    if (b === 0 || b === 1 || b === 'sea' || b === 'shore' || payload.nearReef) markReady(state, 'ocean_first_den', out);
+    if (b === 0 || b === 1 || b === 'sea' || b === 'shore' || payload.nearReef) { ensure(state, 'ocean_first_den').flags.den = true; markReady(state, 'ocean_first_den', out); }
   }
   if (type === 'craft' && payload.id === 'shield' && active('shore_shell_shield')) ensure(state, 'shore_shell_shield').flags.crafted = true;
   if (type === 'craft' && active('town_pollen_brew') && (payload.id === 'bait' || (typeof payload.id === 'string' && payload.id.startsWith('dyep')))) {
@@ -555,15 +561,15 @@ export function onEvent(state, type, payload = {}) {
   }
   if (type === 'craft' && active('outback_feast_craft') && (payload.id === 'feast' || payload.id === 'meal')) markReady(state, 'outback_feast_craft', out);
   if (type === 'craft' && active('waste_glow_alchemy') && (payload.id === 'glowmix' || payload.id === 'rainbow')) markReady(state, 'waste_glow_alchemy', out);
-  if (type === 'baby' && active('ocean_baby_tide')) markReady(state, 'ocean_baby_tide', out);
-  if (type === 'poi' && payload.id === 'light' && active('shore_lighthouse_view')) markReady(state, 'shore_lighthouse_view', out);
+  if (type === 'baby' && active('ocean_baby_tide')) { ensure(state, 'ocean_baby_tide').flags.baby = true; markReady(state, 'ocean_baby_tide', out); }
+  if (type === 'poi' && payload.id === 'light' && active('shore_lighthouse_view')) { ensure(state, 'shore_lighthouse_view').flags.light = true; markReady(state, 'shore_lighthouse_view', out); }
   if (type === 'house' && active('town_pet_flap')) {
     const p = ensure(state, 'town_pet_flap');
     const id = String(payload.id || '');
     if (id && !p.bits.includes(id)) { p.bits.push(id); p.n = p.bits.length; }
     if (p.n >= 2) markReady(state, 'town_pet_flap', out);
   }
-  if (type === 'maze' && active('town_hedge_dash') && (payload.wet ?? 0) >= 0.4) markReady(state, 'town_hedge_dash', out);
+  if (type === 'maze' && active('town_hedge_dash') && (payload.wet ?? 0) >= 0.4) { ensure(state, 'town_hedge_dash').flags.maze = true; markReady(state, 'town_hedge_dash', out); }
   if (type === 'pollen' && active('town_pollen_brew')) {
     const p = ensure(state, 'town_pollen_brew');
     const id = String(payload.id || '');
@@ -607,11 +613,12 @@ export function onEvent(state, type, payload = {}) {
     if (!p.bits.includes(key)) { p.bits.push(key); p.n = p.bits.length; }
     if (p.n >= 2) markReady(state, 'bush_predator_deter', out);
   }
-  if (type === 'rock' && active('outback_red_rock')) markReady(state, 'outback_red_rock', out);
+  if (type === 'rock' && active('outback_red_rock')) { ensure(state, 'outback_red_rock').flags.rock = true; markReady(state, 'outback_red_rock', out); }
   if (type === 'combat' && active('waste_apex_trial')) {
     const north = (typeof payload.band === 'number' ? payload.band : 0) >= 3 || payload.band === 'bush' || payload.band === 'outback' || payload.band === 'waste';
     const method = payload.method;
     if (north && (payload.tier ?? 0) >= 3 && APEX.has(payload.kind) && (method === 'venom' || method === 'dose' || method === 'camo')) {
+      ensure(state, 'waste_apex_trial').flags.apex = true;
       markReady(state, 'waste_apex_trial', out);
     }
   }

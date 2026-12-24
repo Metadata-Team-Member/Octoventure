@@ -28,7 +28,21 @@ const currents = (rows) => rows.filter((r) => r.current).map((r) => r.id);
   onEvent(s, 'den', { band: 'shore' });
   rows = stepStatus(s, 'ocean_first_den', ctx({}, ['den']));
   ok(s.states.ocean_first_den === 'ready_to_turn_in' && row(rows, 'place').done && row(rows, 'back').current && row(rows, 'back').label === 'Return to Nana Pearl', 'placing the Den makes the return to Nana Pearl current');
+  ok(s.progress.ocean_first_den?.flags?.den === true, 'placing the Den sets its own step flag');
   ok(currents(rows).length === 1, 'only one step is current');
+}
+{
+  const checkFlag = (id, ev, payload, flag) => {
+    const s = emptyMissions();
+    s.states[id] = 'active';
+    onEvent(s, ev, payload);
+    ok(s.progress[id]?.flags?.[flag] === true, `${id} records its own ${flag} step flag`);
+  };
+  checkFlag('ocean_baby_tide', 'baby', {}, 'baby');
+  checkFlag('shore_lighthouse_view', 'poi', { id: 'light' }, 'light');
+  checkFlag('town_hedge_dash', 'maze', { wet: 0.6 }, 'maze');
+  checkFlag('outback_red_rock', 'rock', {}, 'rock');
+  checkFlag('waste_apex_trial', 'combat', { band: 'waste', tier: 3, kind: 'fox', method: 'venom' }, 'apex');
 }
 
 ok(MISSIONS.every((m) => Array.isArray(m.steps) && m.steps.length >= 2), 'every tale has at least two steps');
