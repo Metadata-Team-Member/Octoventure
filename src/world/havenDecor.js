@@ -216,17 +216,20 @@ function seat(world, plan, x, z) {
   return { x, z, y: havenFloorAt(world, plan, x, z) };
 }
 
-/** Fixed spots on the Home Plot for bought cosmetics. Clear of the den centre and the bench. */
+/** Fixed spots on the Home Plot for bought cosmetics. Clear of the den centre and the bench.
+ *  They sit on the north-east to south-east rim: the near side for the usual chase camera (which looks south
+ *  as the player arrives from the plaza) and clear of the tall pink sea fan on the north rim.
+ *  `ry` turns a piece to follow the rim. */
 export function plotCosmeticSpots(plan) {
   const p = plan?.plot;
   if (!p) return {};
-  const atP = (dx, dz) => ({ x: +(p.x + dx).toFixed(2), z: +(p.z + dz).toFixed(2) });
+  const atP = (dx, dz, ry = 0) => ({ x: +(p.x + dx).toFixed(2), z: +(p.z + dz).toFixed(2), ry });
   return {
-    jellyLantern: atP(-0.85, 2.55),
-    coralGarden: atP(-1.7, 2.05),
-    kelpBunting: atP(0.2, 2.5),
-    pearlPath: atP(1.4, 2.35),
-    miniFountain: atP(-2.2, 1.55),
+    miniFountain: atP(2.75, -2.0),
+    jellyLantern: atP(1.05, 2.9),
+    pearlPath: atP(2.35, 2.35, 0.79),
+    coralGarden: atP(-2.45, 2.0),
+    kelpBunting: atP(3.1, 0.55, 1.4),
   };
 }
 
@@ -723,25 +726,30 @@ export function syncPlotDecor(village, owned) {
     mesh.setMatrixAt(index, dummy.matrix);
     mesh.instanceMatrix.needsUpdate = true;
   };
-  put(draw.fountains, 1, spots.miniFountain.x, spots.miniFountain.z, 0.2, have.has('miniFountain') ? 0.55 : 0.0001);
-  put(draw.pearl, 1, spots.miniFountain.x, spots.miniFountain.z, draw.hasFountainGlow ? 0.2 : 0, have.has('miniFountain') ? (draw.hasFountainGlow ? 0.55 : 0.45) : 0.0001, draw.hasFountainGlow ? 0 : 0.32);
+  put(draw.fountains, 1, spots.miniFountain.x, spots.miniFountain.z, 0.2, have.has('miniFountain') ? 0.8 : 0.0001);
+  put(draw.pearl, 1, spots.miniFountain.x, spots.miniFountain.z, draw.hasFountainGlow ? 0.2 : 0, have.has('miniFountain') ? (draw.hasFountainGlow ? 0.8 : 0.66) : 0.0001, draw.hasFountainGlow ? 0 : 0.55);
   const anem = draw.coralMeshes.AnemoneClump;
-  if (anem) put(anem, layout.coral.AnemoneClump.length + layout.gardens.length, spots.coralGarden.x, spots.coralGarden.z, 0.4, have.has('coralGarden') ? 1 : 0.0001);
-  put(draw.lanterns, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 0.85 : 0.0001);
-  put(draw.lglow, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? (draw.hasLanternGlow ? 0.85 : 1) : 0.0001, draw.hasLanternGlow ? 0 : 0.78);
+  if (anem) put(anem, layout.coral.AnemoneClump.length + layout.gardens.length, spots.coralGarden.x, spots.coralGarden.z, 0.4, have.has('coralGarden') ? 1.3 : 0.0001);
+  put(draw.lanterns, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? 1.1 : 0.0001);
+  put(draw.lglow, layout.lanterns.length, spots.jellyLantern.x, spots.jellyLantern.z, 0, have.has('jellyLantern') ? (draw.hasLanternGlow ? 1.1 : 1.3) : 0.0001, draw.hasLanternGlow ? 0 : 1.0);
+  // pearl path: five stones in a line that follows the rim (local +X turned by spots.pearlPath.ry)
+  const pr = spots.pearlPath.ry || 0, pc = Math.cos(pr), ps = Math.sin(pr);
   for (let k = 0; k < 5; k++) {
-    const on = have.has('pearlPath') ? 0.7 : 0.0001;
-    put(draw.stoneMesh, layout.stones.length + k, spots.pearlPath.x + (k - 2) * 0.55, spots.pearlPath.z, k * 0.2, on);
-    if (draw.stoneGlow) put(draw.stoneGlow, layout.stones.length + k, spots.pearlPath.x + (k - 2) * 0.55, spots.pearlPath.z, k * 0.2, on);
+    const on = have.has('pearlPath') ? 1.45 : 0.0001;
+    const d = (k - 2) * 0.8;
+    const sx = spots.pearlPath.x + d * pc, sz = spots.pearlPath.z - d * ps;
+    put(draw.stoneMesh, layout.stones.length + k, sx, sz, pr + k * 0.2, on);
+    if (draw.stoneGlow) put(draw.stoneGlow, layout.stones.length + k, sx, sz, pr + k * 0.2, on);
   }
   const buntGlb = !!coralhavenSlot('KelpBunting')?.base;
+  const bry = spots.kelpBunting.ry || 0;
   for (let k = 0; k < 5; k++) {
-    const on = have.has('kelpBunting') ? (buntGlb ? (k === 0 ? 0.55 : 0.0001) : 0.85) : 0.0001;
-    const x = buntGlb ? spots.kelpBunting.x : spots.kelpBunting.x - 1 + k * 0.5;
-    const z = spots.kelpBunting.z;
+    const on = have.has('kelpBunting') ? (buntGlb ? (k === 0 ? 0.8 : 0.0001) : 1.0) : 0.0001;
+    const d = buntGlb ? 0 : (k - 2) * 0.55;
+    const x = spots.kelpBunting.x + d * Math.cos(bry), z = spots.kelpBunting.z - d * Math.sin(bry);
     const y = havenFloorAt(world, plan, x, z) + (buntGlb ? 1.35 : 1.15 - Math.sin((k / 5) * Math.PI) * 0.15);
     dummy.position.set(x, y, z);
-    dummy.rotation.set(0, 0.2, 0);
+    dummy.rotation.set(0, buntGlb ? bry : 0.2, 0);
     dummy.scale.setScalar(on);
     dummy.updateMatrix();
     draw.flags.setMatrixAt(layout.flags.length + k, dummy.matrix);
