@@ -75,6 +75,8 @@ import { installRaresFromUrl } from './world/raresModel.js';
 import raresUrl from './assets/models/rares.glb?url';
 import { installShellsFromUrl } from './world/shellModel.js';
 import shellsUrl from './assets/models/shells.glb?url';
+import { installTreesFromUrl } from './world/treeModel.js';
+import treesUrl from './assets/models/trees.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -128,6 +130,7 @@ async function boot() {
   try { await installExtrasFromUrl(extrasUrl); } catch { /* extras keep code shapes */ }
   try { await installRaresFromUrl(raresUrl); } catch { /* rares keep code shapes */ }
   try { await installShellsFromUrl(shellsUrl); } catch { /* shells keep the code-built shapes */ }
+  try { await installTreesFromUrl(treesUrl); } catch { /* trees keep the code-built shapes */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];

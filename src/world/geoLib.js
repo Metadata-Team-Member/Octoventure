@@ -1,5 +1,6 @@
 import { blenderDriftwood } from './driftwoodModel.js';
 import { blenderFlowerPieces } from './flowerModel.js';
+import { blenderTree, TREE_KINDS } from './treeModel.js';
 // Every shared piece of geometry in one place, so the renderer (worldView / collect) and the placement audit use
 // exactly the same meshes.
 import * as THREE from 'three';
@@ -34,8 +35,9 @@ export const buildShellGeos = () => ({ c: scallop(0), t: turban(), k: cowrie() }
 export function buildGeoLib() {
   const propCache = {};
   return {
-    tree: treeGeometries(),
-    treeLod: treeGeometries(true),
+    // Blender trees when trees.glb loaded; otherwise the code-built trees
+    tree: blenderTrees(false) ?? treeGeometries(),
+    treeLod: blenderTrees(true) ?? treeGeometries(true),
     rock: rockGeometry(1), grass: grassGeometry(), reed: reedGeometry(),
     flower: flowerGeometry(),
     shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: puff(0.3, 0), wood: blenderDriftwood() ?? new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
@@ -45,4 +47,11 @@ export function buildGeoLib() {
     propGeo(kind) { return (propCache[kind] ??= PROP_GEO[kind]()); },
     propCache,
   };
+}
+
+/** the Blender tree set (near or far), or null if trees.glb did not load */
+function blenderTrees(lod) {
+  const out = {};
+  for (const k of TREE_KINDS) { const g = blenderTree(k, lod); if (!g) return null; out[k] = g; }
+  return out;
 }
