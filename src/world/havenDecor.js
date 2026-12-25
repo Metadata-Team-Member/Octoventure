@@ -440,6 +440,18 @@ export function planHavenDecor(world, plan) {
   return { fountain, stones, coral, shells, lanterns, gardens, flags, life, coralCount, zones };
 }
 
+/** Occasional slow backward loop for a manta, about once every 75 s per animal, lasting ~7 s.
+ *  Eased in and out so the pitch starts and ends level with no pop. */
+function mantaSomersault(t, ph) {
+  const period = 75;
+  const dur = 7.2;
+  const local = (t + ph * 11.3) % period;
+  if (local >= dur) return 0;
+  const u = local / dur;
+  const e = u * u * u * (u * (u * 6 - 15) + 10); // smootherstep
+  return -e * Math.PI * 2;
+}
+
 /** Pose of one ambient creature at time t. Writes into `out` so the frame loop allocates nothing. */
 export function lifePosition(item, t, out) {
   const o = out || { x: 0, y: 0, z: 0, ry: 0, rx: 0, s: 1 };
@@ -447,6 +459,7 @@ export function lifePosition(item, t, out) {
   const base = item.y || 0;
   o.s = item.s || 1;
   o.rx = 0;
+  o.rz = 0;
   if (item.kind === 'Clownfish') {
     const w = Math.sin(t * 1.7 + ph) * 0.55;
     o.x = item.x + Math.sin(item.rot || 0) * w;
@@ -483,20 +496,90 @@ export function lifePosition(item, t, out) {
     const r = item.r || 48;
     o.x = item.cx + Math.cos(ang) * r;
     o.z = item.cz + Math.sin(ang) * r * 0.8;
-    o.y = item.fy + 7.2;
+    o.y = item.fy + 7.2 + Math.sin(t * 0.45 + ph) * 0.10;
     o.ry = -ang;
+    // steady circle, so a steady gentle bank into the turn (local +X points away from the centre)
+    o.rz = 0.10 + Math.sin(t * 0.21 + ph) * 0.03;
   } else if (item.kind === 'MantaRay') {
     const ang = t * 0.07 + ph;
     const r = item.r || 36;
     o.x = item.cx + Math.cos(ang) * r;
     o.z = item.cz + Math.sin(ang) * r * 0.9;
-    o.y = item.fy + 5.6;
+    // gentle bob, rising a little on each downstroke
+    o.y = item.fy + 5.6 + Math.sin(t * 3.1 + ph * 2.3) * 0.10 + Math.sin(t * 0.33 + ph) * 0.18;
     o.ry = -ang;
-    o.rx = Math.sin(t * 1.6 + ph) * 0.22;
+    o.rx = Math.sin(t * 0.5 + ph) * 0.05;
+    o.rz = 0.16 + Math.sin(t * 0.27 + ph) * 0.05;
+    o.rx += mantaSomersault(t, ph);
   } else {
     o.x = item.x; o.y = base; o.z = item.z; o.ry = 0;
   }
   return o;
+}
+
+
+// ---------------------------------------------------------------------------
+// Whale shark and manta ray swimming (vertex shader, no extra draw calls).
+// Both are single static meshes drawn as InstancedMesh, so the swim is a smooth bend of the
+// vertices in the vertex shader, driven by one shared clock plus a per-instance phase.
+// Local axes (Blender -Y forward becomes +Z): +Z is the head, X is across, Y is up.
+//  - Whale shark: side-to-side (X) tail sweep. The bend starts behind the head and grows
+//    toward the tail, so the broad head barely moves. Pectoral fins make a small slow flap.
+//  - Manta ray: up-and-down (Y) wing beat that travels from the body out to the wing tips,
+//    with a short glide (smaller beats) every few strokes, plus a gentle cephalic-fin curl.
+const SWIM_KINDS = new Set(['WhaleShark', 'MantaRay']);
+
+const WHALE_SWIM_GLSL = `
+{
+  float wsS = clamp((4.42 - position.z) / 8.92, 0.0, 1.0);
+  float wsA = uSwim.x * 2.7 + aSwimPhase;
+  float wsTail = smoothstep(0.22, 1.0, wsS);
+  wsTail *= wsTail;
+  float wsLat = sin(wsA - wsS * 3.4) * wsTail * 0.62;
+  // slight whole-body sway, kept tiny so the head stays steady
+  wsLat += sin(wsA) * 0.025 * (1.0 - wsS);
+  transformed.x += wsLat * uSwim.y;
+  // pectoral fins: out past the body sides, just behind the head
+  float wsPec = smoothstep(1.25, 2.2, abs(position.x))
+    * smoothstep(-0.4, 0.6, position.z) * (1.0 - smoothstep(2.3, 3.0, position.z));
+  transformed.y += sin(wsA * 0.5 + 1.2) * wsPec * 0.10 * uSwim.y;
+}`;
+
+const MANTA_SWIM_GLSL = `
+{
+  float mrU = clamp(abs(position.x) / 2.85, 0.0, 1.0);
+  float mrA = uSwim.x * 3.1 + aSwimPhase;
+  // glide: every few beats the strokes ease off for a moment, then build again
+  float mrGlide = 0.66 + 0.34 * sin(uSwim.x * 0.62 + aSwimPhase * 1.7);
+  float mrWing = smoothstep(0.10, 1.0, mrU);
+  mrWing = mrWing * mrWing * (3.0 - 2.0 * mrWing) * 0.35 + mrWing * 0.65;
+  // wave travels from the body out to the tip, and the trailing edge lags a little
+  float mrLag = mrU * 2.3 + clamp((0.6 - position.z) / 2.6, 0.0, 1.0) * mrU * 0.7;
+  transformed.y += sin(mrA - mrLag) * mrWing * 0.50 * mrGlide * uSwim.y;
+  // cephalic fins: the two horns in front of the head, |x| about 0.3-0.5, z beyond the front edge
+  float mrCeph = smoothstep(1.22, 1.75, position.z)
+    * smoothstep(0.22, 0.32, abs(position.x)) * (1.0 - smoothstep(0.52, 0.66, abs(position.x)));
+  float mrCurl = sin(uSwim.x * 0.9 + aSwimPhase) * 0.5 + 0.5;
+  transformed.y -= mrCurl * mrCeph * 0.07 * uSwim.y;
+  transformed.z -= mrCurl * mrCeph * 0.05 * uSwim.y;
+}`;
+
+function swimMat(village, kind, uniform) {
+  const m = village.keepMat(toonMat({ vertexColors: true }));
+  const body = kind === 'WhaleShark' ? WHALE_SWIM_GLSL : MANTA_SWIM_GLSL;
+  addPatch(m, kind === 'WhaleShark' ? 'havenWhaleSwim' : 'havenMantaSwim', (sh) => {
+    sh.uniforms.uSwim = uniform;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uSwim;\nattribute float aSwimPhase;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + body);
+  });
+  return m;
+}
+
+function addSwimPhase(mesh, items) {
+  const arr = new Float32Array(Math.max(1, mesh.instanceMatrix.count));
+  items.forEach((it, i) => { arr[i] = (it.ph || 0) * 2.3; });
+  mesh.geometry.setAttribute('aSwimPhase', new THREE.InstancedBufferAttribute(arr, 1));
 }
 
 function geoFor(name) {
@@ -578,6 +661,10 @@ export function addHavenDecor(village, world, plan) {
   const dummy = village._dummy || (village._dummy = new THREE.Object3D());
   const swayU = { value: new THREE.Vector2() };
   village._swayU = swayU;
+  const swimU = { value: new THREE.Vector2(0, 1) };
+  village._swimU = swimU;
+  village._swimMobile = typeof matchMedia === 'function'
+    && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
   const solid = village.keepMat(toonMat({ vertexColors: true }));
   const sway = swayMat(village, swayU);
   const glowMat = village.keepMat(toonMat({
@@ -677,7 +764,9 @@ export function addHavenDecor(village, world, plan) {
     items.forEach((it, idx) => { it.slot = idx; });
     const lSlot = coralhavenSlot(kind);
     const hasGlb = !!lSlot?.base;
-    const mesh = makeInstances(village, geoFor(kind), solid, items.length);
+    const swim = SWIM_KINDS.has(kind);
+    const mesh = makeInstances(village, geoFor(kind), swim ? swimMat(village, kind, swimU) : solid, items.length);
+    if (swim) addSwimPhase(mesh, items);
     mesh.name = kind;
     mesh.receiveShadow = false;
     const tintHex = hasGlb ? 0xffffff : ({
@@ -762,6 +851,21 @@ export function syncHavenDecor(village, world, t, dt = 0) {
   const layout = village.havenLayout;
   if (!draw || !layout) return;
   if (village._swayU) village._swayU.value.set(t * 1.3, t * 0.9);
+  if (village._swimU) {
+    // Distance throttle: full swim near the city, easing to a still pose when the camera is far away.
+    // Phones start easing sooner. The clock itself always follows t, so nothing jumps when it fades back in.
+    const cam = village._cam;
+    let gain = 1;
+    if (cam && village.plan) {
+      const c = village.plan;
+      const d = Math.hypot(cam.position.x - c.x, cam.position.z - c.z);
+      const near = village._swimMobile ? 70 : 110;
+      const far = village._swimMobile ? 120 : 180;
+      const k = Math.min(1, Math.max(0, (d - near) / (far - near)));
+      gain = 1 - k * k * (3 - 2 * k);
+    }
+    village._swimU.value.set(t, gain);
+  }
   const dummy = village._dummy || (village._dummy = new THREE.Object3D());
   const pose = village._pose || (village._pose = { x: 0, y: 0, z: 0, ry: 0, rx: 0, s: 1 });
   const life = layout.life;
@@ -773,7 +877,7 @@ export function syncHavenDecor(village, world, t, dt = 0) {
     const idx = item.slot;
     if (idx == null || idx < 0) continue;
     dummy.position.set(pose.x, pose.y, pose.z);
-    dummy.rotation.set(pose.rx || 0, pose.ry || 0, 0);
+    dummy.rotation.set(pose.rx || 0, pose.ry || 0, pose.rz || 0);
     dummy.scale.setScalar(pose.s || 1);
     dummy.updateMatrix();
     bucket.mesh.setMatrixAt(idx, dummy.matrix);
