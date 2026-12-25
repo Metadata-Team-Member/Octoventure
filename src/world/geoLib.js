@@ -1,3 +1,4 @@
+import { blenderDriftwood } from './driftwoodModel.js';
 import { blenderFlowerPieces } from './flowerModel.js';
 // Every shared piece of geometry in one place, so the renderer (worldView / collect) and the placement audit use
 // exactly the same meshes.
@@ -37,7 +38,7 @@ export function buildGeoLib() {
     treeLod: treeGeometries(true),
     rock: rockGeometry(1), grass: grassGeometry(), reed: reedGeometry(),
     flower: flowerGeometry(),
-    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: puff(0.3, 0), wood: new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
+    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: puff(0.3, 0), wood: blenderDriftwood() ?? new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
     seagrass: seagrassGeometry(), coral: coralGeometry(),
     shellc: scallop(0), shellt: turban(), shellk: cowrie(),
     gather: buildGatherGeos(),
