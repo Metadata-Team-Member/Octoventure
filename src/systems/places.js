@@ -1,3 +1,6 @@
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { catTemplate } from '../world/catModel.js';
+import { dogTemplate } from '../world/dogModel.js';
 import { blenderInterior } from '../world/interiorModel.js';
 // =====================================================================
 //  Enterable houses, one hedge maze, and the small neighbourhood places.
@@ -802,6 +805,28 @@ export class Places {
 
   makePet(home) {
     const cat = home.pet === 'cat';
+    const tpl = cat ? catTemplate() : dogTemplate();
+    if (tpl?.scene) {
+      const g = new THREE.Group();
+      const model = SkeletonUtils.clone(tpl.scene);
+      const mat = this._vcMat();
+      model.traverse((o) => { if (o.isSkinnedMesh) { o.material = mat; o.frustumCulled = false; o.castShadow = false; } });
+      g.add(model);
+      const mixer = new THREE.AnimationMixer(model);
+      const actions = {};
+      for (const clip of tpl.clips || []) {
+        const a = mixer.clipAction(clip);
+        a.setLoop(THREE.LoopRepeat, Infinity);
+        actions[clip.name] = a;
+      }
+      const sc = cat ? 0.8 : 1;
+      g.scale.setScalar(sc);
+      const x = this.wx(1.55), z = this.wz(0.35);
+      g.position.set(x, 0.02, z);
+      this.roomRoot.add(g);
+      this.pet = { kind: home.pet, mesh: g, body: g, rig: { mixer, actions, current: null }, sc, x, z, state: 'nap', t: 0 };
+      return;
+    }
     const g = new THREE.Group();
     const furH = cat ? 0xd98a43 : 0xc4a06a;
     const darkH = cat ? 0x8a4e22 : 0x5c3a22;
@@ -1264,7 +1289,7 @@ export class Places {
     this.clampPet(p);
     p.mesh.position.set(p.x, 0.02, p.z);
     p.mesh.rotation.y = Math.atan2(dx, dz);
-    this.posePet(p, dist);
+    this.posePet(p, dist, dt);
   }
 
   clampPet(p) {
@@ -1277,7 +1302,22 @@ export class Places {
     }
   }
 
-  posePet(p, dist) {
+  posePet(p, dist, dt = 0.016) {
+    if (p.rig) {
+      const st = p.state, cat = p.kind === 'cat';
+      const want = st === 'pounce' ? 'run'
+        : st === 'creep' ? (cat ? 'stalk' : 'walk')
+        : (!cat && (st === 'notice' || st === 'groom')) ? 'sniff'
+        : 'idle';
+      const next = p.rig.actions[want] || p.rig.actions.idle;
+      if (next && p.rig.current !== want) {
+        if (!p.rig.current) next.reset().setEffectiveWeight(1).play();
+        else { next.reset().play(); p.rig.actions[p.rig.current]?.crossFadeTo(next, 0.2, false); }
+        p.rig.current = want;
+      }
+      if (next) next.timeScale = st === 'nap' ? 0.35 : st === 'creep' ? 0.8 : 1;
+      p.rig.mixer.update(dt);
+    }
     const t = p.t, st = p.state, cat = p.kind === 'cat';
     const lock = st === 'notice' || st === 'creep' || st === 'pounce';
     const breathe = 1 + Math.sin(t * 2.2) * (st === 'nap' ? 0.04 : 0.015);
