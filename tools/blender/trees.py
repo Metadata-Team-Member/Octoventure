@@ -7,8 +7,8 @@ Each tree is ONE mesh object with one material and vertex colours (COLOR_0), so 
 merges it into a single vertex-coloured geometry and draws it instanced. Sizes and origins
 (standing on y = 0) follow the earlier code-built trees in src/world/models.js.
 
-Blender +Z up (glTF export_yup=True -> Three.js +Y up). Shapes are described in Three.js
-coordinates (Y up) and converted on the way into Blender.
+Bark detail is painted directly into vertex colours (no textures/images), with species-
+specific WA/Australian bark patterns on the near models and simple 2-tone trunks on LODs.
 
 Usage:
   blender --background --python tools/blender/trees.py -- --out src/assets/models/trees.glb
@@ -33,6 +33,12 @@ def hex_rgb(h):
 def mix(a, b, t):
     t = max(0.0, min(1.0, t))
     return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def hnoise(a, b):
+    """Deterministic pseudo-noise in [0, 1] for organic bark patches."""
+    x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+    return x - math.floor(x)
 
 
 class Builder:
@@ -84,6 +90,12 @@ class Builder:
         bm.to_mesh(mesh)
         bm.free()
         mat = bpy.data.materials.new("Tree")
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        vc = nt.nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Col"
+        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
         mesh.materials.append(mat)
         return obj
 
@@ -105,7 +117,16 @@ def place(p, at_, r):
 
 
 def tube(b, p0, p1, r0, r1, sides, col, cap_top=False):
-    """Tapered tube from p0 to p1, no bottom cap (it sits in the ground or inside another part)."""
+    """Simple tapered tube (single segment, flat or 2-tone tuple col)."""
+    if isinstance(col, tuple) and len(col) == 2 and isinstance(col[0], tuple):
+        c0, c1 = col
+    else:
+        c0 = c1 = col
+    bark_tube(b, p0, p1, r0, r1, sides, 1, lambda t, j, s: mix(c0, c1, t), cap_top=cap_top)
+
+
+def bark_tube(b, p0, p1, r0, r1, sides, segs, col_fn, cap_top=False, rad_fn=None):
+    """Multi-ring tapered trunk with per-vertex bark colour and optional subtle relief."""
     ax = [p1[i] - p0[i] for i in range(3)]
     L = math.sqrt(sum(v * v for v in ax)) or 1.0
     ax = [v / L for v in ax]
@@ -113,20 +134,39 @@ def tube(b, p0, p1, r0, r1, sides, col, cap_top=False):
     u = [up[1] * ax[2] - up[2] * ax[1], up[2] * ax[0] - up[0] * ax[2], up[0] * ax[1] - up[1] * ax[0]]
     lu = math.sqrt(sum(v * v for v in u)); u = [v / lu for v in u]
     w = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]]
-    def ring(c, r):
-        return [tuple(c[k] + (u[k] * math.cos(TAU * j / sides) + w[k] * math.sin(TAU * j / sides)) * r for k in range(3)) for j in range(sides)]
-    A, B = ring(p0, r0), ring(p1, r1)
-    for j in range(sides):
-        k = (j + 1) % sides
-        b.face([A[j], B[j], B[k], A[k]], [col] * 4)
+
+    rings = []
+    cols = []
+    for i in range(segs + 1):
+        t = i / segs
+        c = tuple(p0[k] + (p1[k] - p0[k]) * t for k in range(3))
+        r_base = r0 + (r1 - r0) * t
+        ring = []
+        rcols = []
+        for j in range(sides):
+            ang = TAU * j / sides
+            rk = rad_fn(t, j, sides) if rad_fn else 1.0
+            r = r_base * rk
+            ring.append(tuple(c[k] + (u[k] * math.cos(ang) + w[k] * math.sin(ang)) * r for k in range(3)))
+            rcols.append(col_fn(t, j, sides))
+        rings.append(ring)
+        cols.append(rcols)
+
+    for i in range(segs):
+        A, B = rings[i], rings[i + 1]
+        CA, CB = cols[i], cols[i + 1]
+        for j in range(sides):
+            k = (j + 1) % sides
+            b.face([A[j], B[j], B[k], A[k]], [CA[j], CB[j], CB[k], CA[k]])
+
     if cap_top:
+        B = rings[-1]
+        CB = cols[-1]
         for j in range(1, sides - 1):
-            b.face([B[0], B[j], B[j + 1]], [col] * 3)
+            b.face([B[0], B[j], B[j + 1]], [CB[0], CB[j], CB[j + 1]])
 
 
 def blob(b, centre, scale_, base, tip, detail=0, r=(0, 0, 0), lumps=0.0, seed=0.0):
-    """Rounded canopy puff: icosahedron (detail 1 = 80 tris, 0 = 20) or octahedron (detail -1 = 8),
-    darker at the base and lighter at the top."""
     if detail < 0:
         V = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
         F = [(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]
@@ -168,13 +208,23 @@ def along(start, direction_rot, length):
     return tuple(start[i] + d[i] for i in range(3))
 
 
-BARK = hex_rgb(0x6B4A2C)
+# --- Species bark functions ---
+def furrowed_bark(ridge_hex, furrow_hex, seed=0.0):
+    c_r, c_f = hex_rgb(ridge_hex), hex_rgb(furrow_hex)
+    def fn(t, j, s):
+        # Vertical ridges & fissures with slight organic wobble
+        groove = 1.0 if (j % 2 == 0) else 0.15
+        n = hnoise(j * 1.7 + seed, round(t * 4) * 1.3 + seed)
+        return mix(c_f, c_r, groove * (0.72 + 0.28 * n) * (0.85 + 0.15 * t))
+    return fn
 
 
 def pine(b, lod):
     d = -1 if lod else 1
-    s = 5 if lod else 6
-    tube(b, (0, 0, 0), (0, 1.6, 0), 0.28, 0.16, s, BARK, True)
+    if lod:
+        tube(b, (0, 0, 0), (0, 1.6, 0), 0.28, 0.16, 5, (hex_rgb(0x4E3420), hex_rgb(0x745034)), True)
+    else:
+        bark_tube(b, (0, 0, 0), (0, 1.6, 0), 0.28, 0.16, 8, 4, furrowed_bark(0x785336, 0x49301C, 1.0), True)
     tiers = [(2.0, 1.45, 0.85, 0x2F6B3C, 0x3F8A4A, 0.0), (3.0, 1.15, 0.8, 0x347A43, 0x46944F, 0.6),
              (3.9, 0.82, 0.75, 0x3B8A4A, 0x52A45A, 1.2), (4.6, 0.45, 0.5, 0x449652, 0x5CB062, 0.0)]
     for i, (y, rx, ry, c0, c1, ryaw) in enumerate(tiers):
@@ -183,11 +233,16 @@ def pine(b, lod):
 
 def oak(b, lod):
     d = -1 if lod else 1
-    s = 5 if lod else 6
-    bark = hex_rgb(0x6A4A2C)
-    tube(b, (0, 0, 0), (0, 2.2, 0), 0.4, 0.24, s, bark, True)
-    tube(b, (0.05, 1.75, 0.02), along((0.05, 1.75, 0.02), (0, 0, -0.75), 1.2), 0.17, 0.1, 4 if lod else 5, bark, True)
-    tube(b, (-0.05, 1.8, -0.03), along((-0.05, 1.8, -0.03), (0.2, 0, 0.7), 1.1), 0.16, 0.1, 4 if lod else 5, bark, True)
+    if lod:
+        tube(b, (0, 0, 0), (0, 2.2, 0), 0.4, 0.24, 5, (hex_rgb(0x4B3725), hex_rgb(0x6E5238)), True)
+        tube(b, (0.05, 1.75, 0.02), along((0.05, 1.75, 0.02), (0, 0, -0.75), 1.2), 0.17, 0.1, 4, hex_rgb(0x6A4E34), True)
+        tube(b, (-0.05, 1.8, -0.03), along((-0.05, 1.8, -0.03), (0.2, 0, 0.7), 1.1), 0.16, 0.1, 4, hex_rgb(0x6A4E34), True)
+    else:
+        oak_fn = furrowed_bark(0x6F543B, 0x433122, 2.5)
+        bark_tube(b, (0, 0, 0), (0, 2.2, 0), 0.4, 0.24, 8, 5, oak_fn, True,
+                  rad_fn=lambda t, j, s: 1.0 + (0.09 if t < 0.05 else 0.0) + (0.025 if j % 2 == 0 else -0.025))
+        bark_tube(b, (0.05, 1.75, 0.02), along((0.05, 1.75, 0.02), (0, 0, -0.75), 1.2), 0.17, 0.1, 6, 2, oak_fn, True)
+        bark_tube(b, (-0.05, 1.8, -0.03), along((-0.05, 1.8, -0.03), (0.2, 0, 0.7), 1.1), 0.16, 0.1, 6, 2, oak_fn, True)
     for i, (c, sc, c0, c1) in enumerate([
         ((0, 3.0, 0), (1.45, 1.45, 1.45), 0x4A9038, 0x66B44E),
         ((1.0, 2.55, 0.35), (1.05, 1.05, 1.05), 0x52A040, 0x6CBC52),
@@ -201,10 +256,21 @@ def palm(b, lod):
     d = -1 if lod else 0
     s = 5 if lod else 6
     p = (0, 0, 0)
+    c_tan, c_pale, c_scar = hex_rgb(0x9E8259), hex_rgb(0xB49A70), hex_rgb(0x6B5438)
     for i in range(4):
         lean = (0, 0, -0.07 - i * 0.02)
         q = along(p, lean, 1.0)
-        tube(b, p, q, 0.25 - i * 0.02, 0.2 - i * 0.02, s, hex_rgb(0x9A7B4F if i % 2 else 0xA88A5C), i == 3)
+        if lod:
+            tube(b, p, q, 0.25 - i * 0.02, 0.2 - i * 0.02, s, hex_rgb(0x92744A if i % 2 else 0xAC9064), i == 3)
+        else:
+            # Ring leaf-scars: 2 rings per segment -> dark scar band at ring boundary, pale tan internode
+            def palm_col(t, j, ss, seg_i=i):
+                if t < 0.15 or t > 0.85:
+                    return mix(c_scar, c_tan, 0.25 * hnoise(j, seg_i))
+                return mix(c_tan, c_pale, 0.55 + 0.3 * hnoise(j + seg_i, t * 3))
+            def palm_rad(t, j, ss):
+                return 0.94 if (t < 0.12 or t > 0.88) else 1.03
+            bark_tube(b, p, q, 0.25 - i * 0.02, 0.2 - i * 0.02, s, 2, palm_col, i == 3, rad_fn=palm_rad)
         p = q
     cx, cy = 0.24, 3.75
     NF = 5 if lod else 7
@@ -239,12 +305,39 @@ def bush(b, lod):
 
 
 def gum(b, lod):
+    """WA ghost / salmon gum: dark rough stocking at base, smooth pale cream trunk with grey/tan peeling streaks."""
     d = -1 if lod else 1
-    s = 5 if lod else 6
-    pale = hex_rgb(0xDCD5C2); pale2 = hex_rgb(0xD2CAB6)
-    tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, s, pale, True)
-    tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.4), 0.2, 0.12, 4 if lod else 5, pale2, True)
-    tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.2), 0.16, 0.1, 4 if lod else 5, pale2, True)
+    c_stock = hex_rgb(0x5E5246)
+    c_cream = hex_rgb(0xE6DFD0)
+    c_grey  = hex_rgb(0x9C988E)
+    c_tan   = hex_rgb(0xC69D74)
+    if lod:
+        tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, 5, (c_stock, c_cream), True)
+        tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.4), 0.2, 0.12, 4, c_cream, True)
+        tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.2), 0.16, 0.1, 4, c_cream, True)
+    else:
+        def gum_col(t, j, s):
+            if t < 0.18:
+                # Rough dark stocking at base with slight vertical ragged edge
+                return mix(c_stock, hex_rgb(0x746657), hnoise(j * 2.1, t * 7.0))
+            if t < 0.26:
+                return mix(c_stock, c_cream, (t - 0.18) / 0.08)
+            # Peeling grey and warm salmon-tan vertical patches on pale cream trunk
+            streak = hnoise(j * 1.35, math.floor(t * 3.5))
+            if streak > 0.72:
+                return mix(c_cream, c_tan, 0.78)
+            if streak < 0.28:
+                return mix(c_cream, c_grey, 0.72)
+            return mix(c_cream, hex_rgb(0xD8D0BE), streak)
+
+        def gum_branch(t, j, s):
+            n = hnoise(j * 1.9, round(t * 2))
+            return mix(c_cream, c_tan if n > 0.65 else c_grey, 0.35 if (n > 0.65 or n < 0.25) else 0.0)
+
+        bark_tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, 8, 7, gum_col, True,
+                  rad_fn=lambda t, j, s: 1.08 if t < 0.05 else 1.0)
+        bark_tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.4), 0.2, 0.12, 5, 2, gum_branch, True)
+        bark_tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.2), 0.16, 0.1, 5, 2, gum_branch, True)
     for i, (c, sc, c0, c1) in enumerate([
         ((1.4, 6.8, 0), (1.5, 0.775, 1.375), 0x5F8D70, 0x7CAB8A),
         ((-1.2, 6.7, 0.4), (1.56, 0.806, 1.43), 0x56836A, 0x74A283),
@@ -254,10 +347,27 @@ def gum(b, lod):
 
 
 def paperbark(b, lod):
+    """WA Melaleuca: cream trunk with layered papery bands and soft peeling edges."""
     d = -1 if lod else 1
-    s = 5 if lod else 6
-    tube(b, (0, 0, 0), (0, 3.0, 0), 0.44, 0.3, s, hex_rgb(0xEBE3CF), True)
-    tube(b, (0, 0.6, 0), (0, 1.2, 0), 0.455, 0.43, s, hex_rgb(0x7A6650))
+    c_cream = hex_rgb(0xEFE8D6)
+    c_buff  = hex_rgb(0xD7C8AC)
+    c_peel  = hex_rgb(0x9E886B)
+    c_dark  = hex_rgb(0x746049)
+    if lod:
+        tube(b, (0, 0, 0), (0, 3.0, 0), 0.44, 0.3, 5, (c_buff, c_cream), True)
+    else:
+        def pb_col(t, j, s):
+            # Layered horizontal papery sheets with soft peeling dark crevices
+            band = (t * 6.0 + 0.18 * math.sin(j * 1.4)) % 1.0
+            if band < 0.22:
+                return mix(c_dark, c_peel, hnoise(j, round(t * 7)))
+            if band < 0.55:
+                return mix(c_buff, c_cream, 0.45)
+            return mix(c_cream, c_buff, 0.2 * hnoise(j * 2, t * 5))
+        def pb_rad(t, j, s):
+            band = (t * 6.0 + 0.18 * math.sin(j * 1.4)) % 1.0
+            return 1.045 if band > 0.55 else 0.985
+        bark_tube(b, (0, 0, 0), (0, 3.0, 0), 0.44, 0.3, 8, 7, pb_col, True, rad_fn=pb_rad)
     for i, (c, sc, c0, c1) in enumerate([
         ((0, 3.7, 0), (1.92, 1.312, 1.92), 0x386F45, 0x4E8F5A),
         ((1.0, 3.2, 0.5), (1.1, 1.1, 1.1), 0x437F4F, 0x5A9C66),
@@ -266,8 +376,15 @@ def paperbark(b, lod):
 
 
 def mangrove(b, lod):
+    """Coastal mangrove: grey-brown weathered trunk with darker mud-stained prop roots."""
     d = -1 if lod else 1
-    tube(b, (0, 0.6, 0), (0, 2.0, 0), 0.2, 0.14, 4 if lod else 5, hex_rgb(0x4D3B26), True)
+    c_tr1, c_tr2 = hex_rgb(0x6D6357), hex_rgb(0x554B3F)
+    c_rt0, c_rt1 = hex_rgb(0x36291D), hex_rgb(0x524233)
+    if lod:
+        tube(b, (0, 0.6, 0), (0, 2.0, 0), 0.2, 0.14, 4, (c_tr2, c_tr1), True)
+    else:
+        bark_tube(b, (0, 0.6, 0), (0, 2.0, 0), 0.2, 0.14, 6, 4,
+                  lambda t, j, s: mix(c_tr2, c_tr1, 0.35 + 0.65 * hnoise(j * 1.6, round(t * 4))), True)
     rootL = math.hypot(0.9, 1.3); rootT = math.atan2(0.9, 1.3)
     n = 5 if lod else 6
     for i in range(n):
@@ -275,14 +392,21 @@ def mangrove(b, lod):
         base = (math.cos(a) * 0.9, 0.0, -math.sin(a) * 0.9)
         top = rot(rot((0, rootL, 0), 0, 0, rootT), 0, a, 0)
         tip = (top[0] + base[0], top[1], top[2] + base[2])
-        tube(b, base, tip, 0.05, 0.11, 3 if lod else 4, hex_rgb(0x56422B))
+        if lod:
+            tube(b, base, tip, 0.05, 0.11, 3, (c_rt0, c_rt1))
+        else:
+            bark_tube(b, base, tip, 0.05, 0.11, 4, 2, lambda t, j, s: mix(c_rt0, c_rt1, t))
     blob(b, (0, 2.5, 0), (1.44, 0.96, 1.44), hex_rgb(0x2B6437), hex_rgb(0x3F8248), d, lumps=0.05)
     blob(b, (0.7, 2.2, 0.3), (0.8, 0.8, 0.8), hex_rgb(0x367540), hex_rgb(0x4A8E52), d, (0, 1, 0), 0.05, 2)
 
 
 def willow(b, lod):
     d = -1 if lod else 1
-    tube(b, (0, 0, 0), (0, 2.2, 0), 0.42, 0.25, 5 if lod else 6, hex_rgb(0x5E4A30), True)
+    if lod:
+        tube(b, (0, 0, 0), (0, 2.2, 0), 0.42, 0.25, 5, (hex_rgb(0x413322), hex_rgb(0x635036)), True)
+    else:
+        bark_tube(b, (0, 0, 0), (0, 2.2, 0), 0.42, 0.25, 8, 5, furrowed_bark(0x655238, 0x3D3020, 4.1), True,
+                  rad_fn=lambda t, j, s: 1.0 + (0.08 if t < 0.05 else 0.0) + (0.025 if j % 2 == 0 else -0.025))
     blob(b, (0, 3.4, 0), (2.28, 1.52, 2.28), hex_rgb(0x7AA246), hex_rgb(0x9CC45E), d, lumps=0.04)
     NW = 6 if lod else 8
     for i in range(NW):
@@ -292,7 +416,16 @@ def willow(b, lod):
 
 
 def norfolk(b, lod):
-    tube(b, (0, 0, 0), (0, 18.4, 0), 0.35, 0.14, 5 if lod else 6, hex_rgb(0x5A4A38), True)
+    """Norfolk Island pine: grey-brown trunk with horizontal branch-whorl marks."""
+    c_mid, c_whorl, c_hi = hex_rgb(0x62584E), hex_rgb(0x3F3831), hex_rgb(0x766C60)
+    if lod:
+        tube(b, (0, 0, 0), (0, 18.4, 0), 0.35, 0.14, 5, (c_whorl, c_mid), True)
+    else:
+        def nf_col(t, j, s):
+            # Whorl marks every ~1.5m along the 18.4m trunk
+            ring_i = round(t * 9)
+            return mix(c_whorl, c_mid, 0.25) if (ring_i % 2 == 1) else mix(c_mid, c_hi, 0.35 + 0.35 * hnoise(j, ring_i))
+        bark_tube(b, (0, 0, 0), (0, 18.4, 0), 0.35, 0.14, 6, 9, nf_col, True)
     for i in range(9):
         y = 4 + i * 1.5; r = 2.0 - i * 0.16
         c0, c1 = (0x2A5F39, 0x3C7D4C) if i % 2 else (0x25553A, 0x356F45)
@@ -301,8 +434,22 @@ def norfolk(b, lod):
 
 
 def banksia(b, lod):
+    """WA banksia: rough, dark grey-brown tessellated (blocky) bark."""
     d = -1 if lod else 1
-    tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.06), 1.9), 0.26, 0.15, 5 if lod else 6, hex_rgb(0x6A5440), True)
+    c_dark, c_mid, c_grey = hex_rgb(0x372F29), hex_rgb(0x52453A), hex_rgb(0x665D54)
+    if lod:
+        tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.06), 1.9), 0.26, 0.15, 5, (c_dark, c_mid), True)
+    else:
+        def bk_col(t, j, s):
+            # Tessellated blocky bark: alternating grey-brown plates & dark charcoal fissures
+            ri = round(t * 5)
+            chk = (ri + j) % 2
+            n = hnoise(j * 2.3, ri * 3.1)
+            if chk == 0:
+                return mix(c_mid, c_grey, 0.35 + 0.45 * n)
+            return mix(c_dark, c_mid, 0.3 * n)
+        bark_tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.06), 1.9), 0.26, 0.15, 8, 5, bk_col, True,
+                  rad_fn=lambda t, j, s: 1.03 if ((round(t * 5) + j) % 2 == 0) else 0.97)
     blob(b, (0.05, 2.45, 0), (1.3225, 0.9775, 1.265), hex_rgb(0x55784A), hex_rgb(0x6F9460), d, lumps=0.06)
     blob(b, (0.75, 2.15, 0.35), (0.7, 0.7, 0.7), hex_rgb(0x5C8250), hex_rgb(0x76A066), d, (0, 1, 0), 0.05, 1)
     for i in range(3 if lod else 5):
@@ -313,11 +460,27 @@ def banksia(b, lod):
 
 
 def grasstree(b, lod):
+    """WA Balga grass tree: black fire-scorched fibrous trunk with diamond leaf-base texture."""
     d = -1 if lod else 1
-    tube(b, (0, 0, 0), (0, 1.3, 0), 0.34, 0.26, 5 if lod else 6, hex_rgb(0x2B2522), True)
+    c_char, c_soot, c_base, c_skirt = hex_rgb(0x161413), hex_rgb(0x282320), hex_rgb(0x47382A), hex_rgb(0x5E4A34)
+    if lod:
+        tube(b, (0, 0, 0), (0, 1.3, 0), 0.34, 0.26, 5, (c_char, c_base), True)
+    else:
+        def gt_col(t, j, s):
+            if t > 0.85:
+                return mix(c_base, c_skirt, hnoise(j, 9.0))
+            # Spiral diamond leaf-base fibrous texture on scorched black trunk
+            ri = round(t * 6)
+            pat = (ri + j) % 2
+            n = hnoise(j * 3.1, ri * 2.7)
+            if pat == 0:
+                return mix(c_char, c_soot, 0.4 + 0.4 * n)
+            return mix(c_soot, c_base, 0.25 + 0.55 * n)
+        bark_tube(b, (0, 0, 0), (0, 1.3, 0), 0.34, 0.26, 8, 6, gt_col, True,
+                  rad_fn=lambda t, j, s: 1.04 if ((round(t * 6) + j) % 2 == 1) else 0.97)
     blob(b, (0, 1.45, 0), (1.0, 0.55, 1.0), hex_rgb(0x5E7A34), hex_rgb(0x86A24A), d, lumps=0.08)
     blob(b, (0, 1.75, 0), (0.6, 0.6, 0.6), hex_rgb(0x6E8A3C), hex_rgb(0x92AC56), d, (0, 0.8, 0), 0.06, 1)
-    tube(b, (0, 1.8, 0), (0, 4.2, 0), 0.08, 0.05, 4, hex_rgb(0x6A5A3A))
+    tube(b, (0, 1.8, 0), (0, 4.2, 0), 0.08, 0.05, 4, (hex_rgb(0x5C4D30), hex_rgb(0x786642)))
     blob(b, (0, 4.0, 0), (0.1, 0.55, 0.1), hex_rgb(0xC8A050), hex_rgb(0xD8B466), -1)
 
 
@@ -331,14 +494,11 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    x = 0.0
     for lod in (False, True):
         for name, fn in KINDS.items():
             b = Builder()
             fn(b, lod)
             obj = b.to_object(("lod_" if lod else "") + name)
-            x += 0
-            x += 6.0
             tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
             print("PIECE", obj.name, "tris", tris)
     bpy.ops.export_scene.gltf(
