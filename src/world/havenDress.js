@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { toonMat } from './toon.js';
 import { merge, at, tint } from './models.js';
 import { coralhavenSlot } from './coralhavenModel.js';
+import { blenderHavenVillage } from './havenVillageModel.js';
 import { pearlGeometry } from './pearlModel.js';
 import { babyOctopusTemplate } from './babyOctopusModel.js';
 import { addRange, syncRange } from './rangeDress.js';
@@ -56,21 +57,21 @@ function wallMeshes(village, world, posts) {
     ];
     for (const s of shelves) {
       const [x, z] = face(0.15 * (s.y / 9));
-      blocks.push(at(tint(new THREE.BoxGeometry(s.w, s.h, s.d), s.col), x, ground + s.y, z, 0, yaw, 0));
+      const sh = blenderHavenVillage('reef_shelf'); blocks.push(at(tint(sh ? sh.scale(s.w, s.h, s.d) : new THREE.BoxGeometry(s.w, s.h, s.d), s.col), x, ground + s.y, z, 0, yaw, 0));
     }
     const plates = [2.6, 5.4, 8.0];
     for (let n = 0; n < plates.length; n++) {
       const [x, z] = face(1.7);
       const col = n === 0 ? 0xe07a78 : n === 1 ? 0xf2b37a : 0xc988b4;
-      coral.push(at(tint(new THREE.CylinderGeometry(2.15, 2.45, 0.32, 8), col), x, ground + plates[n], z, 1.15, yaw + n * 0.35, 0));
-      coral.push(at(tint(new THREE.SphereGeometry(1.15, 7, 5), n % 2 ? 0x3e9a78 : 0xd46a9a), x, ground + plates[n] + 1.15, z, 0, yaw, 0, 0.35, 1.55, 0.7));
+      coral.push(at(tint(blenderHavenVillage('reef_plate') ?? new THREE.CylinderGeometry(2.15, 2.45, 0.32, 8), col), x, ground + plates[n], z, 1.15, yaw + n * 0.35, 0));
+      const sp = blenderHavenVillage('reef_sponge'); coral.push(sp ? at(tint(sp, n % 2 ? 0x3e9a78 : 0xd46a9a), x, ground + plates[n] + 1.15, z, 0, yaw, 0) : at(tint(new THREE.SphereGeometry(1.15, 7, 5), n % 2 ? 0x3e9a78 : 0xd46a9a), x, ground + plates[n] + 1.15, z, 0, yaw, 0, 0.35, 1.55, 0.7));
     }
     for (let k = 0; k < 4; k++) {
       const side = (k - 1.5) * 2.4;
       const [x, z] = face(2.2);
       const ox = Math.cos(yaw) * side;
       const oz = Math.sin(yaw) * side;
-      kelp.push(at(tint(new THREE.BoxGeometry(0.28, 4.2 + (k % 2) * 1.1, 0.55), k % 2 ? 0x5c8045 : 0x85a35c), x + ox, ground + 2.3, z + oz, 0, yaw, 0.08));
+      const kb = blenderHavenVillage('reef_kelp_blade'); const kh = 4.2 + (k % 2) * 1.1; kelp.push(at(tint(kb ? kb.scale(1, kh, 1) : new THREE.BoxGeometry(0.28, kh, 0.55), k % 2 ? 0x5c8045 : 0x85a35c), x + ox, ground + 2.3, z + oz, 0, yaw, 0.08));
     }
   }
   const matB = village.keepMat(toonMat({ vertexColors: true }));

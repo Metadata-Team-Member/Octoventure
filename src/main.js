@@ -67,6 +67,8 @@ import { installPropsBeachFromUrl } from './world/propsBeachModel.js';
 import propsBeachUrl from './assets/models/props_beach.glb?url';
 import { installReefLifeFromUrl } from './world/reefLifeModel.js';
 import reefLifeUrl from './assets/models/reef_life.glb?url';
+import { installHavenVillageFromUrl } from './world/havenVillageModel.js';
+import havenVillageUrl from './assets/models/haven_village.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });

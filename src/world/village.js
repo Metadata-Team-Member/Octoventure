@@ -1,4 +1,5 @@
 import { blenderVillageShark } from './villageSharkModel.js';
+import { blenderHavenVillage } from './havenVillageModel.js';
 // Sunken coral and shell village. Procedural rounded toon meshes, no textures.
 import * as THREE from 'three';
 import { toonMat, outlineMat, outline } from './toon.js';
@@ -404,6 +405,16 @@ export class Village {
     shell.scale.set(0.7, 0.55, 0.7);
     shell.position.set(0.15, 0.95, 0.05);
     shell.rotation.set(0.4, 0.6, 0.2);
+    const kName = ['keeper_crab', 'keeper_fish', 'keeper_seahorse'][i % 3];
+    const kGeo = blenderHavenVillage(kName);
+    if (kGeo) {
+      const kMat = this.keepMat(toonMat({ vertexColors: true }));
+      g.add(mesh(this.keepGeo(kGeo), kMat), shell);
+      g.userData.baseY = 0;
+      g.userData.ph = i * 1.7;
+      this.keepers.push(g);
+      return g;
+    }
     const cols = [0xf0a06a, 0x6ec8e0, 0xe07a9a];
     const bodyMat = this.keepMat(toonMat({ color: cols[i % cols.length] }));
     const eyeMat = this.keepMat(toonMat({ color: 0xf7fbff }));
