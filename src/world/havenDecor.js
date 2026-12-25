@@ -527,7 +527,7 @@ export function lifePosition(item, t, out) {
 //    toward the tail, so the broad head barely moves. Pectoral fins make a small slow flap.
 //  - Manta ray: up-and-down (Y) wing beat that travels from the body out to the wing tips,
 //    with a short glide (smaller beats) every few strokes, plus a gentle cephalic-fin curl.
-const SWIM_KINDS = new Set(['WhaleShark', 'MantaRay']);
+const SWIM_KINDS = new Set(['WhaleShark', 'MantaRay', 'Clownfish', 'BlueTang', 'Pufferfish', 'Seahorse', 'MoonJelly', 'SeaTurtle']);
 
 const WHALE_SWIM_GLSL = `
 {
@@ -564,10 +564,80 @@ const MANTA_SWIM_GLSL = `
   transformed.z -= mrCurl * mrCeph * 0.05 * uSwim.y;
 }`;
 
+
+// Small reef fish: side-to-side tail swim. A body wave starts behind the head and grows toward the
+// tail, so the head stays steady and the tail sweeps. Seahorse sways gently along its upright body.
+const FISH_SWIM_GLSL = `
+{
+  float fsS = clamp((0.30 - position.z) / 0.64, 0.0, 1.0);
+  float fsA = uSwim.x * 7.2 + aSwimPhase;
+  float fsTail = smoothstep(0.18, 1.0, fsS);
+  fsTail = fsTail * fsTail * 0.75 + fsTail * 0.25;
+  float fsLat = sin(fsA - fsS * 3.2) * fsTail * 0.075;
+  fsLat += sin(fsA) * 0.006 * (1.0 - fsS);
+  transformed.x += fsLat * uSwim.y;
+}`;
+
+const SEAHORSE_SWIM_GLSL = `
+{
+  float shS = clamp((0.86 - position.y) / 0.86, 0.0, 1.0);
+  float shA = uSwim.x * 3.4 + aSwimPhase;
+  float shW = smoothstep(0.05, 1.0, shS);
+  transformed.x += sin(shA - shS * 2.4) * shW * 0.035 * uSwim.y;
+  transformed.z += sin(shA * 0.5 + 0.8) * shW * 0.012 * uSwim.y;
+}`;
+
+// Moon jelly: the bell contracts and relaxes (narrower and a little taller on the squeeze),
+// tentacles trail and sway more toward their tips, and the whole jelly bobs gently.
+const JELLY_SWIM_GLSL = `
+{
+  float mjA = uSwim.x * 2.3 + aSwimPhase;
+  float mjPulse = sin(mjA);
+  float mjBell = smoothstep(0.34, 0.62, position.y);
+  float mjSqueeze = mjPulse * 0.5 + 0.5;
+  transformed.x -= position.x * mjSqueeze * 0.16 * mjBell * uSwim.y;
+  transformed.z -= position.z * mjSqueeze * 0.16 * mjBell * uSwim.y;
+  transformed.y += mjSqueeze * 0.05 * mjBell * uSwim.y;
+  float mjTent = (1.0 - smoothstep(0.05, 0.42, position.y)) * (1.0 - mjBell);
+  float mjTip = 1.0 - clamp(position.y / 0.45, 0.0, 1.0);
+  transformed.x += sin(mjA - 1.1 - mjTip * 1.6) * mjTent * (0.03 + 0.07 * mjTip) * uSwim.y;
+  transformed.z += cos(mjA * 0.8 - mjTip * 1.3 + aSwimPhase) * mjTent * (0.02 + 0.05 * mjTip) * uSwim.y;
+  transformed.y += sin(mjA - 0.6) * 0.045 * uSwim.y;
+}`;
+
+// Sea turtle: slow front-flipper strokes that sweep down and back, small rear-flipper kicks,
+// a slight head sway, and a gentle glide where the strokes ease off.
+const TURTLE_SWIM_GLSL = `
+{
+  float tuA = uSwim.x * 1.7 + aSwimPhase;
+  float tuGlide = 0.72 + 0.28 * sin(uSwim.x * 0.45 + aSwimPhase);
+  float tuStroke = sin(tuA);
+  float tuFront = smoothstep(0.62, 1.15, abs(position.x)) * smoothstep(-0.15, 0.35, position.z);
+  float tuSpan = clamp((abs(position.x) - 0.62) / 0.83, 0.0, 1.0);
+  transformed.y += tuStroke * tuFront * tuSpan * 0.30 * tuGlide * uSwim.y;
+  transformed.z -= tuStroke * tuFront * tuSpan * 0.10 * tuGlide * uSwim.y;
+  float tuRear = smoothstep(0.55, 0.95, abs(position.x)) * (1.0 - smoothstep(-0.95, -0.55, position.z)) * (1.0 - smoothstep(-0.2, 0.1, position.z));
+  transformed.y += sin(tuA + 1.4) * tuRear * 0.08 * uSwim.y;
+  float tuHead = smoothstep(0.78, 1.05, position.z);
+  transformed.x += sin(tuA * 0.5 + 0.4) * tuHead * 0.035 * uSwim.y;
+  transformed.y += sin(tuA) * 0.018 * uSwim.y;
+}`;
+
+const LIFE_SWIM_GLSL = {
+  WhaleShark: WHALE_SWIM_GLSL,
+  MantaRay: MANTA_SWIM_GLSL,
+  Clownfish: FISH_SWIM_GLSL,
+  BlueTang: FISH_SWIM_GLSL,
+  Pufferfish: FISH_SWIM_GLSL,
+  Seahorse: SEAHORSE_SWIM_GLSL,
+  MoonJelly: JELLY_SWIM_GLSL,
+  SeaTurtle: TURTLE_SWIM_GLSL,
+};
+
 function swimMat(village, kind, uniform) {
   const m = village.keepMat(toonMat({ vertexColors: true }));
-  const body = kind === 'WhaleShark' ? WHALE_SWIM_GLSL : MANTA_SWIM_GLSL;
-  addPatch(m, kind === 'WhaleShark' ? 'havenWhaleSwim' : 'havenMantaSwim', (sh) => {
+  const body = LIFE_SWIM_GLSL[kind] || MANTA_SWIM_GLSL;
+  addPatch(m, 'havenSwim_' + kind, (sh) => {
     sh.uniforms.uSwim = uniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec2 uSwim;\nattribute float aSwimPhase;')
@@ -778,10 +848,24 @@ export function addHavenDecor(village, world, plan) {
     dress.add(mesh);
     let glowMesh = null;
     if (lSlot?.glow) {
-      glowMesh = makeInstances(village, lSlot.glow, vGlow, items.length);
+      // jelly bell glow is its own mesh; give it the same pulse so bell and glow stay together
+      let glowUse = vGlow;
+      if (swim && kind === 'MoonJelly') {
+        glowUse = village.keepMat(vGlow.clone());
+        glowUse._patches = [...(vGlow._patches || [])];
+        const body = JELLY_SWIM_GLSL;
+        addPatch(glowUse, 'havenSwim_MoonJellyGlow', (sh) => {
+          sh.uniforms.uSwim = swimU;
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform vec2 uSwim;\nattribute float aSwimPhase;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + body);
+        });
+      }
+      glowMesh = makeInstances(village, lSlot.glow, glowUse, items.length);
       glowMesh.name = `${kind}-glow`;
       glowMesh.receiveShadow = false;
       writeItems(glowMesh, items, dummy);
+      if (swim && kind === 'MoonJelly') addSwimPhase(glowMesh, items);
       dress.add(glowMesh);
     }
     lifeMeshes[kind] = { mesh, glowMesh, items };

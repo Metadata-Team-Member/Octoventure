@@ -57,7 +57,7 @@ export class Flowers {
     this.wingGeo = wing; this.bodyGeo = new THREE.CapsuleGeometry(0.4, 1.2, 2, 5); this.bodyGeo.rotateX(Math.PI / 2);
     for (let i = 0; i < FLOWER_FX.critterN; i++) this.critters.push(this._makeCritter());
     this.bees = [];
-    for (let i = 0; i < 2; i++) this.bees.push(this._makeBee());
+    for (let i = 0; i < 2; i++) { const bee = this._makeBee(); bee.bi = i; this.bees.push(bee); }
     const gp = new Float32Array(8 * 3); gp.fill(0); for (let i = 0; i < 8; i++) gp[i * 3 + 1] = -999;
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3));
     this.glintMat = new THREE.PointsMaterial({ color: 0xfff6c8, size: 2.4, sizeAttenuation: false, map: dotTexture(), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -281,23 +281,82 @@ export class Flowers {
         b.t += dt;
         const a = b.ph + b.t * 8;
         b.root.visible = true;
-        b.root.position.set(o.x + Math.cos(a) * 0.55, o.y + 0.35, o.z + Math.sin(a) * 0.55);
+        const br = 0.48 + (b.bi || 0) * 0.28;
+        b.root.position.set(o.x + Math.cos(a) * br, o.y + 0.32 + (b.bi || 0) * 0.16, o.z + Math.sin(a) * br);
         if (b.isGlb) { b.root.rotation.y = -a; b.mixer.update(dt * 1.6); }
         else { const k = Math.sin(b.t * 70) * 0.6; b.wl.rotation.z = k; b.wr.rotation.z = -k; }
         if (b.t > 2.6) { b.buzz = false; b.root.visible = false; }
         continue;
       }
       if (!b.flower) {
-        b.flower = near.length ? near[(b.ph * 10 | 0) % near.length] : null;
+        b.flower = this._beeFlower(b, near);
         b.t = 0;
+        b.hop = 2.2 + ((b.bi || 0) * 0.7);
       }
       b.t += dt;
       if (b.t > 6) { b.flower = null; b.root.visible = false; continue; }
       if (!b.flower) { b.root.visible = false; continue; }
+      // now and then move on to a different nearby flower head
+      b.hop = (b.hop ?? 3) - dt;
+      if (b.hop <= 0 && near.length > 1) {
+        const next = this._beeFlower(b, near, b.flower);
+        if (next) b.flower = next;
+        b.hop = 2.4 + ((b.ph + b.t) % 1.6);
+      }
       b.root.visible = true;
-      b.root.position.set(b.flower.x, (b.flower.y ?? o.y) + 0.5, b.flower.z);
+      const bi = b.bi || 0;
+      const spd = 1.15 + bi * 0.45 + (b.ph % 0.4);
+      const ang = b.ph * (1.7 + bi) + this.t * spd * (bi % 2 ? -1 : 1);
+      // short hover, then a brief landing on the flower head
+      const land = Math.sin(this.t * (0.55 + bi * 0.17) + b.ph * 2.0);
+      const settled = land > 0.72;
+      const rad = settled ? 0.04 : 0.16 + bi * 0.13 + 0.05 * Math.sin(this.t * 1.7 + b.ph);
+      const lift = settled ? 0.30 : 0.42 + bi * 0.10 + Math.sin(this.t * 2.3 + b.ph) * 0.04;
+      b.root.position.set(
+        b.flower.x + Math.cos(ang) * rad,
+        (b.flower.y ?? o.y) + lift,
+        b.flower.z + Math.sin(ang) * rad,
+      );
       if (b.isGlb) { b.root.rotation.y = this.t * 0.8 + b.ph; b.mixer.update(dt); }
       else { const k = Math.sin(this.t * 40 + b.ph) * 0.35; b.wl.rotation.z = k; b.wr.rotation.z = -k; }
+    }
+    this._beeSeparate();
+  }
+
+  _beeFlower(b, near, avoid) {
+    if (!near.length) return null;
+    const taken = new Set();
+    for (const o of this.bees) if (o !== b && o.flower && !o.buzz) taken.add(o.flower);
+    const start = ((b.ph * 10 | 0) + (b.bi || 0) * 3) % near.length;
+    let fallback = null;
+    for (let k = 0; k < near.length; k++) {
+      const f = near[(start + k) % near.length];
+      if (f === avoid) continue;
+      if (!fallback) fallback = f;
+      if (!taken.has(f)) return f;
+    }
+    return fallback || near[start];
+  }
+
+  _beeSeparate() {
+    const minD = 0.28;
+    for (let i = 0; i < this.bees.length; i++) {
+      const a = this.bees[i];
+      if (!a.root.visible) continue;
+      for (let j = i + 1; j < this.bees.length; j++) {
+        const c = this.bees[j];
+        if (!c.root.visible) continue;
+        let dx = c.root.position.x - a.root.position.x;
+        let dy = c.root.position.y - a.root.position.y;
+        let dz = c.root.position.z - a.root.position.z;
+        let d = Math.hypot(dx, dy, dz);
+        if (d >= minD) continue;
+        if (d < 1e-4) { dx = 1; dy = 0.2; dz = 0.3; d = Math.hypot(dx, dy, dz); }
+        const push = (minD - d) * 0.5;
+        dx /= d; dy /= d; dz /= d;
+        a.root.position.x -= dx * push; a.root.position.y -= dy * push * 0.4; a.root.position.z -= dz * push;
+        c.root.position.x += dx * push; c.root.position.y += dy * push * 0.4; c.root.position.z += dz * push;
+      }
     }
   }
 

@@ -487,6 +487,22 @@ def build_manta(mats):
     return D.finish(bm, obj)
 
 
+def turtle_eyes(bm, M):
+    """Cute cartoon eyes: big glossy dark eyes, a white sparkle and a soft brow line."""
+    dark, white, skin = M["ReefBlueDk"], M["Nacre"], M["KelpLight"]
+    for s in (-1, 1):
+        # soft eye patch so the eye reads clearly against the green head
+        blob(bm, (s * 0.15, -1.135, 0.425), (0.088, 0.062, 0.092), skin, seg=8, rings=5)
+        # big dark glossy eye
+        blob(bm, (s * 0.158, -1.165, 0.43), (0.072, 0.058, 0.080), dark, seg=8, rings=6)
+        # white highlight sparkle, upper front of the eye
+        blob(bm, (s * 0.176, -1.205, 0.462), (0.024, 0.018, 0.024), white, seg=6, rings=4)
+        # small second sparkle
+        blob(bm, (s * 0.140, -1.208, 0.405), (0.011, 0.009, 0.011), white, seg=5, rings=3)
+        # soft brow line above the eye
+        blob(bm, (s * 0.156, -1.15, 0.515), (0.062, 0.022, 0.014), dark, seg=6, rings=3, rot=(0, s * 0.25, 0))
+
+
 # ----------------------------------------------------------------------------- SeaTurtle
 def build_turtle(mats):
     obj, M = D.new_piece("SeaTurtle", mats)
@@ -510,7 +526,7 @@ def build_turtle(mats):
         v.co.y *= 1.3
     # head
     blob(bm, (0, -1.02, 0.36), (0.20, 0.27, 0.18), skin, seg=8, rings=5)
-    eye_pair(bm, M, 0.15, -1.12, 0.42, r=0.045)
+    turtle_eyes(bm, M)
     # front flippers, swept back
     for s in (-1, 1):
         fin(bm, [(s * 0.40, -0.55, 0.26), (s * 1.25, -0.95, 0.20), (s * 1.45, -0.80, 0.20),

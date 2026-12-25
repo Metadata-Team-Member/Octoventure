@@ -256,10 +256,15 @@ def palm(b, lod):
     d = -1 if lod else 0
     s = 5 if lod else 6
     p = (0, 0, 0)
+    q0 = p
     c_tan, c_pale, c_scar = hex_rgb(0x9E8259), hex_rgb(0xB49A70), hex_rgb(0x6B5438)
     for i in range(4):
         lean = (0, 0, -0.07 - i * 0.02)
         q = along(p, lean, 1.0)
+        # Overlap neighbouring trunk segments so the leaf-scar joints never show a gap.
+        if i > 0:
+            back = along((0, 0, 0), (0, 0, -0.07 - (i - 1) * 0.02), 0.22)
+            p = (p[0] - back[0], p[1] - back[1], p[2] - back[2])
         if lod:
             tube(b, p, q, 0.25 - i * 0.02, 0.2 - i * 0.02, s, hex_rgb(0x92744A if i % 2 else 0xAC9064), i == 3)
         else:
@@ -271,6 +276,11 @@ def palm(b, lod):
             def palm_rad(t, j, ss):
                 return 0.94 if (t < 0.12 or t > 0.88) else 1.03
             bark_tube(b, p, q, 0.25 - i * 0.02, 0.2 - i * 0.02, s, 2, palm_col, i == 3, rad_fn=palm_rad)
+        if i > 0:
+            # leaf-scar collar across the joint, wider than the trunk, so the segments read as one trunk
+            jr = 0.25 - (i - 1) * 0.02
+            blob(b, q0, (jr * 1.02, 0.09, jr * 1.02), c_scar, c_tan, -1)
+        q0 = q
         p = q
     cx, cy = 0.24, 3.75
     NF = 5 if lod else 7
@@ -288,6 +298,25 @@ def palm(b, lod):
         if not lod:
             kp = rot((1.33, 0.36, 0), 0, a, 0)
             blob(b, (kp[0] + cx, kp[1] + cy, kp[2]), (0.14, 0.1, 0.14), col, col, -1)
+            # Frond midrib: runs from inside the crown through the inner lobe and the bend knot
+            # out into the drooping outer lobe, so no part of the frond floats free.
+            rib = hex_rgb(0x3A8F45)
+            outer = rot((1.87, 0.1, 0.0), 0, 0, -0.45)   # centre of the drooping outer lobe
+            pts = [(0.0, 0.02, 0.0), (0.75, 0.15, 0.0), (1.33, 0.36, 0.0), outer]
+            wp = []
+            for k, lp0 in enumerate(pts):
+                lp = rot(lp0, 0, a, 0)
+                wp.append((lp[0] + cx, lp[1] + cy, lp[2]))
+            for k in range(3):
+                r0 = (0.075, 0.05, 0.04)[k]
+                r1 = (0.05, 0.04, 0.025)[k]
+                tube(b, wp[k], wp[k + 1], r0, r1, 4, rib)
+        else:
+            # Far palms: one lobe per frond; a short midrib ties it into the crown.
+            rib = hex_rgb(0x3A8F45)
+            l0 = rot((0.0, 0.02, 0.0), 0, a, 0)
+            l1 = rot(rot((1.2, 0.12, 0.0), 0, 0, 0.12), 0, a, 0)
+            tube(b, (l0[0] + cx, l0[1] + cy, l0[2]), (l1[0] + cx, l1[1] + cy, l1[2]), 0.07, 0.035, 4, rib)
     if not lod:
         for (ox, oy, oz, c) in [(0.15, -0.15, 0.1, 0x6A4A26), (-0.1, -0.18, 0.14, 0x5A3B1E), (0, -0.17, -0.16, 0x6A4A26)]:
             blob(b, (cx + ox, cy + oy, oz), (0.17, 0.17, 0.17), hex_rgb(c), hex_rgb(c), -1)
@@ -313,8 +342,9 @@ def gum(b, lod):
     c_tan   = hex_rgb(0xC69D74)
     if lod:
         tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, 5, (c_stock, c_cream), True)
-        tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.4), 0.2, 0.12, 4, c_cream, True)
-        tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.2), 0.16, 0.1, 4, c_cream, True)
+        # Far gum: branches reach well into the canopy clumps (the octahedron clumps sit higher than the round near ones).
+        tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.9), 0.2, 0.1, 4, c_cream, True)
+        tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.7), 0.16, 0.09, 4, c_cream, True)
     else:
         def gum_col(t, j, s):
             if t < 0.18:
@@ -341,7 +371,7 @@ def gum(b, lod):
     for i, (c, sc, c0, c1) in enumerate([
         ((1.4, 6.8, 0), (1.5, 0.775, 1.375), 0x5F8D70, 0x7CAB8A),
         ((-1.2, 6.7, 0.4), (1.56, 0.806, 1.43), 0x56836A, 0x74A283),
-        ((0.1, 7.7, -0.3), (1.21, 0.682, 1.1), 0x679A7A, 0x84B592),
+        ((0.1, 7.7 - (0.3 if lod else 0.0), -0.3), (1.21, 0.682, 1.1), 0x679A7A, 0x84B592),
         ((0.55, 5.9, 0.55), (0.88, 0.496, 0.8), 0x5E8E70, 0x7AA886)]):
         blob(b, c, sc, hex_rgb(c0), hex_rgb(c1), d, (0, i * 0.7, 0), 0.07, i * 2.1)
 
@@ -409,10 +439,12 @@ def willow(b, lod):
                   rad_fn=lambda t, j, s: 1.0 + (0.08 if t < 0.05 else 0.0) + (0.025 if j % 2 == 0 else -0.025))
     blob(b, (0, 3.4, 0), (2.28, 1.52, 2.28), hex_rgb(0x7AA246), hex_rgb(0x9CC45E), d, lumps=0.04)
     NW = 6 if lod else 8
+    # Far willow curtains are octahedra, whose flat faces sit inside the round near shape: tuck them in so they meet the crown.
+    wr = 1.72 if lod else 1.9
     for i in range(NW):
         a = (i / NW) * TAU
         c0, c1 = (0x76A046, 0x8EB85A) if i % 2 else (0x8BB454, 0xA2C86A)
-        blob(b, (math.cos(a) * 1.9, 2.5, math.sin(a) * 1.9), (0.42, 1.45, 0.42), hex_rgb(c0), hex_rgb(c1), -1, (0, -a, 0))
+        blob(b, (math.cos(a) * wr, 2.5, math.sin(a) * wr), (0.42, 1.45, 0.42), hex_rgb(c0), hex_rgb(c1), -1, (0, -a, 0))
 
 
 def norfolk(b, lod):
@@ -480,8 +512,6 @@ def grasstree(b, lod):
                   rad_fn=lambda t, j, s: 1.04 if ((round(t * 6) + j) % 2 == 1) else 0.97)
     blob(b, (0, 1.45, 0), (1.0, 0.55, 1.0), hex_rgb(0x5E7A34), hex_rgb(0x86A24A), d, lumps=0.08)
     blob(b, (0, 1.75, 0), (0.6, 0.6, 0.6), hex_rgb(0x6E8A3C), hex_rgb(0x92AC56), d, (0, 0.8, 0), 0.06, 1)
-    tube(b, (0, 1.8, 0), (0, 4.2, 0), 0.08, 0.05, 4, (hex_rgb(0x5C4D30), hex_rgb(0x786642)))
-    blob(b, (0, 4.0, 0), (0.1, 0.55, 0.1), hex_rgb(0xC8A050), hex_rgb(0xD8B466), -1)
 
 
 KINDS = {"pine": pine, "oak": oak, "palm": palm, "bush": bush, "gum": gum, "paperbark": paperbark,

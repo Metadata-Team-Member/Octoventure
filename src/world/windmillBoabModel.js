@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addPatch } from './toon.js';
 
 export const BOAB_TINT = {
   BoabBarkMain:   0xC88342,
@@ -122,13 +123,50 @@ export function windmillBoabTemplate() {
   return _tpl;
 }
 
+
+// Gentle breeze on the small upper branch and its leaves. Weight is 0 where the branch joins the
+// trunk and grows toward the tip, and only on the +X upper side, so the trunk, hub bough and roots stay still.
+export const boabSwayU = { value: 0 };
+
+function addBranchSway(geo) {
+  const pos = geo.attributes.position;
+  const w = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    if (y < 7.4 || x < 0.9) { w[i] = 0; continue; }
+    const t = Math.min(1, Math.max(0, (x - 0.9) / 5.2));
+    w[i] = t * t * (3 - 2 * t);
+  }
+  geo.setAttribute('aBoabSway', new THREE.BufferAttribute(w, 1));
+}
+
+function branchSwayMat(mat) {
+  const m = mat.clone();
+  m._patches = [...(mat._patches || [])];
+  addPatch(m, 'boabBranchSway', (sh) => {
+    sh.uniforms.uBoabSway = boabSwayU;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uBoabSway;\nattribute float aBoabSway;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float bw = aBoabSway;
+          float bt = uBoabSway;
+          transformed.y += sin(bt * 1.35 + position.x * 0.55) * bw * 0.10;
+          transformed.z += sin(bt * 0.95 + position.x * 0.4 + 1.3) * bw * 0.07;
+          transformed.x += sin(bt * 1.1 + 0.6) * bw * 0.025;
+        }`);
+  });
+  return m;
+}
+
 /** Build the Outback Windmill Boab scene group + spinning rotor mesh. */
 export function createWindmillBoabMesh(mat, shadows = false) {
   if (!_tpl) return null;
   const group = new THREE.Group();
   group.name = 'WindmillBoab';
 
-  const trunk = new THREE.Mesh(_tpl.trunkGeo, mat);
+  if (!_tpl.trunkGeo.attributes.aBoabSway) addBranchSway(_tpl.trunkGeo);
+  const trunk = new THREE.Mesh(_tpl.trunkGeo, branchSwayMat(mat));
   trunk.name = 'BoabTrunk';
   trunk.castShadow = shadows;
   trunk.receiveShadow = shadows;

@@ -205,7 +205,14 @@ export class Game {
     this.dev = new DevTools(this);
     this.photo = new PhotoMode(this);
     this.onFirstDen = () => { if (this.markFirst('den')) this.feelPop(); };
-    this.hud.el.pause.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#keys')) return; this.input.requestLock(); });   // the controls list is for reading, not clicking
+    this.hud.el.pause.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('#keys')) return;   // the controls list is for reading, not clicking
+      // Phones and tablets have no pointer lock, so requestLock() does nothing and the pause menu stayed open.
+      // Resume straight away when the pointer cannot be locked; desktop still resumes when the lock returns.
+      const i = this.input;
+      if (this.paused && this.state === 'playing' && (!i.lockSupported || i.lockFailed)) { this.setPaused(false); return; }
+      i.requestLock();
+    });   // the controls list is for reading, not clicking
     this.input.onKey = (e) => {
       if (this.dev?.key(e)) return;                 // dev tools: Enter opens the command box; while flying they take every key
       if (e.code === 'KeyN' && !e.repeat && this.state !== 'menu') this.cycleSound();

@@ -362,7 +362,7 @@ def build_secondary_branch(mats):
         (1.65, 0.72, -0.95, 0.35, 0.28, 3),
     ]
     for idx, (L, W, yaw, pitch, roll, nseed) in enumerate(leaf_specs):
-        l_obj = build_notched_leaf_mesh(f"BranchLeaf_{idx}", L, W, mats, notch_seed=nseed, add_patch=False)
+        l_obj = build_notched_leaf_mesh(f"BranchLeaf_{idx}", L, W, mats, notch_seed=nseed, add_patch=False, base=-0.12)
         l_obj.location = tip + Vector((0.0, 0.0, -0.05))
         l_obj.rotation_euler = Euler((pitch, roll, yaw), "XYZ")
         objs.append(l_obj)
@@ -494,6 +494,9 @@ def build_scrub_tufts(mats):
     return obj
 
 
+LEAF_BASE = 0.42   # rotor blades start clear of the hub; branch leaves override this to 0 so they join the branch
+
+
 def leaf_half_width(u: float, side: int, notch_seed: int) -> float:
     """Lush organic eucalyptus leaf paddle silhouette with wind-torn notches."""
     # Broad, graceful paddle shape (matching the Kirby reference's lush full leaf sails)
@@ -516,7 +519,7 @@ def leaf_half_width(u: float, side: int, notch_seed: int) -> float:
     return max(0.035, base)
 
 
-def build_notched_leaf_mesh(name: str, length: float, max_width: float, mats, notch_seed: int = 0, add_patch: bool = True):
+def build_notched_leaf_mesh(name: str, length: float, max_width: float, mats, notch_seed: int = 0, add_patch: bool = True, base: float = None):
     """Build a thick, softly cupped, notched eucalyptus leaf blade extending along +X.
 
     Local axes:
@@ -533,7 +536,7 @@ def build_notched_leaf_mesh(name: str, length: float, max_width: float, mats, no
 
     for iu in range(u_steps + 1):
         u = iu / u_steps
-        x = 0.42 + u * length
+        x = (LEAF_BASE if base is None else base) + u * length
         wl = leaf_half_width(u, -1, notch_seed) * (max_width * 0.5)
         wr = leaf_half_width(u, 1, notch_seed) * (max_width * 0.5)
         arch_y = -0.40 * math.sin(u * math.pi) + 0.16 * (u ** 2)

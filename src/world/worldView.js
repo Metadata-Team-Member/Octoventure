@@ -21,7 +21,7 @@ import { buildGeoLib } from './geoLib.js';
 import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
 import { EDGE, HAVEN, SHORE_Z } from './bands.js';
-import { createWindmillBoabMesh } from './windmillBoabModel.js';
+import { createWindmillBoabMesh, boabSwayU } from './windmillBoabModel.js';
 
 export const FOG_COLOR = 0xcfe6f2;
 export const CHUNK = 100;
@@ -1392,6 +1392,7 @@ export class WorldView {
     if (this.boabRotor) {
       // Gentle desert breeze spin with subtle wind-gust speed modulation
       this.boabRotor.rotation.z -= dt * (0.58 + 0.14 * Math.sin(t * 0.45));
+      boabSwayU.value = t;
     }
     if (this.scene.fog) {
       this.landMat.emissive.copy(this.scene.fog.color).multiplyScalar(0.55);
