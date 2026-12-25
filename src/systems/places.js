@@ -1,3 +1,4 @@
+import { blenderInterior } from '../world/interiorModel.js';
 // =====================================================================
 //  Enterable houses, one hedge maze, and the small neighbourhood places.
 //  Interiors are built on the way in and thrown away on the way out. The outdoor
@@ -684,7 +685,21 @@ export class Places {
     this._rx = 0; this._rz = 0;
   }
 
+  _vcMat() { return this._intMat ??= toonMat({ vertexColors: true, roughness: 0.9 }); }
+  _glb(name, lx, ly, lz, sc = 1) {
+    const g = blenderInterior(name);
+    if (!g) return null;
+    const m = new THREE.Mesh(g, this._vcMat());
+    if (sc !== 1) m.scale.setScalar(sc);
+    m.position.set(this.wx(lx), ly, this.wz(lz));
+    return this.addMesh(m);
+  }
+
   couch() {
+    if (this._glb('couch', -0.9, 0, 0.65)) {
+      for (const [lx, lz] of [[-1.5, 0.15], [-0.3, 0.15], [-1.5, 1.15], [-0.3, 1.15]]) this.boxes.push({ x: this.wx(lx), z: this.wz(lz), r: 0.12, climb: false });
+      return;
+    }
     this.blob(-1.5, 0.16, 0.15, 0.12, 0x6b4a33, 0.12);
     this.blob(-0.3, 0.16, 0.15, 0.12, 0x6b4a33, 0.12);
     this.blob(-1.5, 0.16, 1.15, 0.12, 0x6b4a33, 0.12);
@@ -699,6 +714,10 @@ export class Places {
     this.addMesh(back);
   }
   table() {
+    if (this._glb('table', 0.4, 0, -0.4)) {
+      for (const [lx, lz] of [[0.05, -0.65], [0.75, -0.65], [0.05, -0.15], [0.75, -0.15]]) this.boxes.push({ x: this.wx(lx), z: this.wz(lz), hw: 0.04, hd: 0.04, climb: true, h: 0.72 });
+      return;
+    }
     const top = new THREE.Mesh(boxG(), this.mat(0xc4a574));
     top.scale.set(1.1, 0.08, 0.7);
     top.position.set(this.wx(0.4), 0.72, this.wz(-0.4));
@@ -708,6 +727,7 @@ export class Places {
     }
   }
   sink() {
+    if (this._glb('sink', 2.3, 0, 0.4)) { this.water(2.3, 0.4, 0.28, 'hose'); return; }
     this.solid(2.3, 0, 0.4, 0.7, 0.7, 0.5, 0xe8e4dc, false);
     this.water(2.3, 0.4, 0.28, 'hose');
     const tap = new THREE.Mesh(cyl(), this.mat(0xd9d9de));
@@ -716,10 +736,15 @@ export class Places {
     this.addMesh(tap);
   }
   bath() {
+    if (this._glb('bath', -2.15, 0, -1.5)) { this.water(-2.15, -1.5, 0.45, 'birdbath'); return; }
     this.solid(-2.15, 0, -1.5, 1.3, 0.42, 0.7, 0xf4f1ea, false);
     this.water(-2.15, -1.5, 0.45, 'birdbath');
   }
   tank() {
+    if (this._glb('tank', 2.15, 0.85, 1.55)) {
+      this.boxes.push({ x: this.wx(2.15), z: this.wz(1.55), hw: 0.35, hd: 0.175, climb: true, h: 0.9 });
+      return;
+    }
     this.solid(2.15, 0.85, 1.55, 0.7, 0.08, 0.35, 0xc4a574, { climb: true, h: 0.9 });
     const glass = new THREE.Mesh(boxG(), this.glow(0x9fd4ea, 0.45));
     glass.scale.set(0.55, 0.36, 0.22);
@@ -731,10 +756,12 @@ export class Places {
     this.solid(-2.2, 0.95, 1.7, 0.9, 0.08, 0.28, 0xc4a574, { climb: true, h: 1.0 });
   }
   bowl() {
+    if (this._glb('bowl', 1.7, 0.04, -1.7)) { this.water(1.7, -1.7, 0.22, 'bowl'); return; }
     this.blob(1.7, 0.08, -1.7, 0.16, 0xe24b4b, 0);
     this.water(1.7, -1.7, 0.22, 'bowl');
   }
   bed() {
+    if (this._glb('bed', -0.7, 0, 0.55)) return;
     const m = new THREE.Mesh(boxG(), this.mat(0xf4efe6));
     m.scale.set(1.5, 0.22, 0.9);
     m.position.set(this.wx(-0.7), 0.28, this.wz(0.55));
@@ -742,6 +769,10 @@ export class Places {
     this.solid(-0.7, 0, 0.55, 1.35, 0.16, 0.75, 0xc4a574, false);
   }
   plant() {
+    if (this._glb('plant', -2.2, 0, -1.6)) {
+      this.boxes.push({ x: this.wx(-2.2), z: this.wz(-1.6), r: 0.14, climb: false });
+      return;
+    }
     this.blob(-2.2, 0.28, -1.6, 0.16, 0x6aaa48, 0.14);
     const pot = new THREE.Mesh(cyl(), this.mat(0xc4552c));
     pot.scale.set(0.16, 0.16, 0.16);
@@ -751,18 +782,21 @@ export class Places {
 
   finds(home) {
     const J = this.game.journal;
-    const put = (id, how, lx, lz, hex, s) => {
+    const put = (id, how, lx, lz, hex, s, key) => {
       if (J?.has(id)) return;
-      const m = new THREE.Mesh(ball(), this.mat(hex));
-      m.scale.setScalar(s);
-      m.position.set(this.wx(lx), 0.1, this.wz(lz));
-      this.addMesh(m);
+      let m = this._glb(key, lx, 0.08, lz, s);
+      if (!m) {
+        m = new THREE.Mesh(ball(), this.mat(hex));
+        m.scale.setScalar(s);
+        m.position.set(this.wx(lx), 0.1, this.wz(lz));
+        this.addMesh(m);
+      }
       this.pickups.push({ id, how, x: this.wx(lx), z: this.wz(lz), r: 0.36, mesh: m });
     };
-    put('find-button', 'place:button', -1.8, 1.35, 0xf2f2f2, 0.06);
-    put('find-marble', 'place:marble', 0.2, 0.9, 0x6aa6ff, 0.05);
-    put('find-glass', 'place:glass', -2.05, 1.42, 0x9fd4c8, 0.07);
-    put('find-photo', 'place:photo', -1.55, 1.42, 0xf3dcc9, 0.1);
+    put('find-button', 'place:button', -1.8, 1.35, 0xf2f2f2, 0.06, 'button');
+    put('find-marble', 'place:marble', 0.2, 0.9, 0x6aa6ff, 0.05, 'marble');
+    put('find-glass', 'place:glass', -2.05, 1.42, 0x9fd4c8, 0.07, 'glass');
+    put('find-photo', 'place:photo', -1.55, 1.42, 0xf3dcc9, 0.1, 'photo');
     void home;
   }
 
