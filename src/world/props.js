@@ -1,3 +1,4 @@
+import { blenderHouse } from './houseModel.js';
 // Low-poly geometry for every prop kind placed by areas.js (all from primitives).
 import * as THREE from 'three';
 import { tint, merge, at, rbox, puff } from './models.js';
@@ -75,9 +76,9 @@ function car() {
 export const CAR_SCALE = 1.25;
 export const PROP_GEO = {
   // Australian brick houses: orange-red, cream and red-brown brick under terracotta / red tile roofs
-  house0: () => house(9, 8, 4.6, 0xd59a78, 0xb4533a),
-  house1: () => house(11, 9, 5.2, 0xe2c09a, 0xa8432f),
-  house2: () => house(8, 7.5, 4.2, 0xc4866a, 0xc56a42),
+  house0: () => blenderHouse('house0') ?? house(9, 8, 4.6, 0xd59a78, 0xb4533a),
+  house1: () => blenderHouse('house1') ?? house(11, 9, 5.2, 0xe2c09a, 0xa8432f),
+  house2: () => blenderHouse('house2') ?? house(8, 7.5, 4.2, 0xc4866a, 0xc56a42),
   shop: () => merge([
     box(11, 7, 9, 0xd9c7a6, 0, 1.5, 0), box(11.4, 0.5, 9.4, 0x7a7a80, 0, 5.2, 0),
     box(8, 0.35, 1.8, 0xd04a4a, 0, 3.4, 4.9), box(2.2, 2.6, 0.15, 0x9fd3ee, -2.4, 1.5, 4.55), box(2.2, 2.6, 0.15, 0x9fd3ee, 2.4, 1.5, 4.55),
