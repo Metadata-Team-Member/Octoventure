@@ -1,3 +1,4 @@
+import { blenderCar } from './carModel.js';
 import { blenderHouse } from './houseModel.js';
 // Low-poly geometry for every prop kind placed by areas.js (all from primitives).
 import * as THREE from 'three';
@@ -130,7 +131,7 @@ export const PROP_GEO = {
   watertower: () => merge([...[[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].map(([x, z]) => cyl(0.15, 0.15, 12, 0x8b929a, x, 6, z, 0, 0, 0, 5)), cyl(3.4, 3.4, 4.2, 0xcdd3d8, 0, 14, 0, 0, 0, 0, 12), cone(3.5, 1.6, 0x8b929a, 0, 16.9, 0, 12)]),
   cairn: () => merge([ball(0.6, 0x8a8984, 0, 0.35, 0, 1.2, 0.7, 1.2), ball(0.42, 0x908f89, 0.05, 0.9, 0, 1, 0.7, 1), ball(0.28, 0x95948e, 0, 1.3, 0.03)]),
   lamp: () => merge([cyl(0.08, 0.1, 5, 0x4d5258, 0, 2.5, 0, 0, 0, 0, 6), box(0.6, 0.16, 0.34, 0x4d5258, 0.2, 5.0, 0), box(0.42, 0.06, 0.22, 0xfff0c0, 0.2, 4.9, 0)]),
-  parkedcar: car,
+  parkedcar: () => blenderCar() ?? car(),
   // ---- banded world ---------------------------------------------------------------------------------
   // the big shell in the shallows where every game begins (the future Octo house)
   octoshell: () => { const g = bigShell(); g.scale(2.6, 2.6, 2.6); return g; },

@@ -51,6 +51,8 @@ import { installGatherFromUrl } from './world/gatherModel.js';
 import gatherUrl from './assets/models/gather.glb?url';
 import { installHousesFromUrl } from './world/houseModel.js';
 import housesUrl from './assets/models/houses.glb?url';
+import { installCarFromUrl } from './world/carModel.js';
+import carUrl from './assets/models/car.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -92,6 +94,7 @@ async function boot() {
   try { await installDriftwoodFromUrl(driftwoodUrl); } catch { /* driftwood keeps code shape */ }
   try { await installGatherFromUrl(gatherUrl); } catch { /* gatherables keep code shapes */ }
   try { await installHousesFromUrl(housesUrl); } catch { /* houses keep code shapes */ }
+  try { await installCarFromUrl(carUrl); } catch { /* cars keep code shape */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
