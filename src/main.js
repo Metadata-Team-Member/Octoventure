@@ -71,6 +71,8 @@ import { installHavenVillageFromUrl } from './world/havenVillageModel.js';
 import havenVillageUrl from './assets/models/haven_village.glb?url';
 import { installExtrasFromUrl } from './world/extrasModel.js';
 import extrasUrl from './assets/models/extras_world.glb?url';
+import { installRaresFromUrl } from './world/raresModel.js';
+import raresUrl from './assets/models/rares.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -116,6 +118,13 @@ async function boot() {
   try { await installVillageSharkFromUrl(villageSharkUrl); } catch { /* village shark keeps code shape */ }
   try { await installInteriorsFromUrl(interiorsUrl); } catch { /* interiors keep code shapes */ }
   try { await installHumanFromUrl(humanUrl); } catch { /* humans keep code shape */ }
+  try { await installPropsFarmFromUrl(propsFarmUrl); } catch { /* farm props keep code shapes */ }
+  try { await installPropsStreetFromUrl(propsStreetUrl); } catch { /* street props keep code shapes */ }
+  try { await installPropsBeachFromUrl(propsBeachUrl); } catch { /* beach props keep code shapes */ }
+  try { await installReefLifeFromUrl(reefLifeUrl); } catch { /* reef life keeps code shapes */ }
+  try { await installHavenVillageFromUrl(havenVillageUrl); } catch { /* haven dressing keeps code shapes */ }
+  try { await installExtrasFromUrl(extrasUrl); } catch { /* extras keep code shapes */ }
+  try { await installRaresFromUrl(raresUrl); } catch { /* rares keep code shapes */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];

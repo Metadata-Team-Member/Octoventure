@@ -2,6 +2,7 @@
 // gather stream). Most of the time a tile has none. Each kind is a journal silhouette
 // until it is met, then a collection portrait and a badge. No prompts in the world.
 import * as THREE from 'three';
+import { blenderRare } from '../world/raresModel.js';
 import { toonMat, outlineMat, outline } from '../world/toon.js';
 import { scallop } from '../world/shells.js';
 
@@ -118,6 +119,7 @@ function mats() {
   MAT.stalk = toonMat({ color: 0xf4f0e4 });
   MAT.cap = toonMat({ color: 0xd45a68 });
   MAT.hole = toonMat({ color: 0x3a342c });
+  MAT.vc = toonMat({ vertexColors: true });
   MAT.glow = new THREE.MeshBasicMaterial({ color: 0xc8ffb0, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
   return MAT;
 }
@@ -168,44 +170,57 @@ export class RareFinds {
       mesh.position.y = 0;
       root.add(mesh);
     } else if (id === 'pearl') {
-      root.add(shellMesh(m.sand, 0.9, 0.5, 0.75));
-      const p = new THREE.Mesh(g.bead, m.pearl);
+      const sg = blenderRare('rare_shell'), pg = blenderRare('rare_pearl');
+      root.add(sg ? new THREE.Mesh(sg, m.vc) : shellMesh(m.sand, 0.9, 0.5, 0.75));
+      const p = new THREE.Mesh(pg ?? g.bead, m.pearl);
       p.position.set(0, 0.12, 0.04);
       p.userData.noOutline = true;
       root.add(p);
     } else if (id === 'glowfrog') {
-      const body = new THREE.Mesh(g.body, m.frog);
-      body.scale.set(1.15, 0.72, 1.35);
-      body.position.y = 0.08;
-      const e1 = new THREE.Mesh(g.eye, m.eye), e2 = e1.clone();
-      e1.position.set(0.04, 0.13, 0.08); e2.position.set(-0.04, 0.13, 0.08);
+      const fg = blenderRare('rare_frog');
       const glow = new THREE.Mesh(g.glow, m.glow);
       glow.position.y = 0.1;
       glow.userData.noOutline = true;
-      root.add(body, e1, e2, glow);
-      outline(root, this.oline);
-      sl.body = body; sl.glow = glow;
+      if (fg) {
+        const body = new THREE.Mesh(fg, m.vc);
+        root.add(body, glow);
+        outline(root, this.oline);
+        sl.body = body; sl.glow = glow;
+      } else {
+        const body = new THREE.Mesh(g.body, m.frog);
+        body.scale.set(1.15, 0.72, 1.35); body.position.y = 0.08;
+        const e1 = new THREE.Mesh(g.eye, m.eye), e2 = e1.clone();
+        e1.position.set(0.04, 0.13, 0.08); e2.position.set(-0.04, 0.13, 0.08);
+        root.add(body, e1, e2, glow);
+        outline(root, this.oline);
+        sl.body = body; sl.glow = glow;
+      }
     } else if (id === 'rainbloom') {
-      const stem = new THREE.Mesh(g.stem, m.leaf);
-      stem.position.y = 0.1;
-      const petals = new THREE.Mesh(g.cap, m.petal);
-      petals.scale.set(1.3, 0.45, 1.3);
+      const stg = blenderRare('rare_bloom_stem'), ptg = blenderRare('rare_bloom_petal'), bdg = blenderRare('rare_bloom_bud');
+      const stem = stg ? new THREE.Mesh(stg, m.vc) : new THREE.Mesh(g.stem, m.leaf);
+      if (!stg) stem.position.y = 0.1;
+      const petals = ptg ? new THREE.Mesh(ptg, m.vc) : new THREE.Mesh(g.cap, m.petal);
+      if (!ptg) petals.scale.set(1.3, 0.45, 1.3);
       petals.position.y = 0.2;
-      const bud = new THREE.Mesh(g.bud, m.petal);
+      const bud = bdg ? new THREE.Mesh(bdg, m.vc) : new THREE.Mesh(g.bud, m.petal);
       bud.position.y = 0.2;
       root.add(stem, petals, bud);
       sl.petals = petals; sl.bud = bud;
     } else if (id === 'moonrace') {
       sl.crabs = [];
       sl.holes = [];
+      const cg = blenderRare('rare_crab');
       for (let i = 0; i < 4; i++) {
         const c = new THREE.Group();
-        const body = new THREE.Mesh(g.body, m.crab);
-        body.scale.set(1.15, 0.45, 0.9);
-        body.position.y = 0.05;
-        const e1 = new THREE.Mesh(g.eye, m.eye), e2 = e1.clone();
-        e1.position.set(0.04, 0.09, 0.07); e2.position.set(-0.04, 0.09, 0.07);
-        c.add(body, e1, e2);
+        if (cg) {
+          c.add(new THREE.Mesh(cg, m.vc));
+        } else {
+          const body = new THREE.Mesh(g.body, m.crab);
+          body.scale.set(1.15, 0.45, 0.9); body.position.y = 0.05;
+          const e1 = new THREE.Mesh(g.eye, m.eye), e2 = e1.clone();
+          e1.position.set(0.04, 0.09, 0.07); e2.position.set(-0.04, 0.09, 0.07);
+          c.add(body, e1, e2);
+        }
         outline(c, this.oline);
         root.add(c);
         sl.crabs.push(c);
@@ -219,15 +234,18 @@ export class RareFinds {
       }
     } else {
       sl.bits = [];
+      const mg = blenderRare('rare_mushroom');
       for (let i = 0; i < 7; i++) {
         const bit = new THREE.Group();
-        const stalk = new THREE.Mesh(g.stem, m.stalk);
-        stalk.scale.set(0.7, 0.55, 0.7);
-        stalk.position.y = 0.05;
-        const cap = new THREE.Mesh(g.cap, m.cap);
-        cap.scale.set(0.85, 0.4, 0.85);
-        cap.position.y = 0.12;
-        bit.add(stalk, cap);
+        if (mg) {
+          bit.add(new THREE.Mesh(mg, m.vc));
+        } else {
+          const stalk = new THREE.Mesh(g.stem, m.stalk);
+          stalk.scale.set(0.7, 0.55, 0.7); stalk.position.y = 0.05;
+          const cap = new THREE.Mesh(g.cap, m.cap);
+          cap.scale.set(0.85, 0.4, 0.85); cap.position.y = 0.12;
+          bit.add(stalk, cap);
+        }
         root.add(bit);
         sl.bits.push(bit);
       }
