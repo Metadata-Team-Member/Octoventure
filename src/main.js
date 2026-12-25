@@ -57,6 +57,8 @@ import { installVillageSharkFromUrl } from './world/villageSharkModel.js';
 import villageSharkUrl from './assets/models/village_shark.glb?url';
 import { installInteriorsFromUrl } from './world/interiorModel.js';
 import interiorsUrl from './assets/models/interiors.glb?url';
+import { installHumanFromUrl } from './world/humanModel.js';
+import humanUrl from './assets/models/human.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -101,6 +103,7 @@ async function boot() {
   try { await installCarFromUrl(carUrl); } catch { /* cars keep code shape */ }
   try { await installVillageSharkFromUrl(villageSharkUrl); } catch { /* village shark keeps code shape */ }
   try { await installInteriorsFromUrl(interiorsUrl); } catch { /* interiors keep code shapes */ }
+  try { await installHumanFromUrl(humanUrl); } catch { /* humans keep code shape */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];

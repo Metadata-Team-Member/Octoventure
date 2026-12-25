@@ -25,6 +25,7 @@ import { magpieTemplate } from '../world/magpieModel.js';
 import { kookaburraTemplate } from '../world/kookaburraModel.js';
 import { eagleTemplate } from '../world/eagleModel.js';
 import { heronTemplate } from '../world/heronModel.js';
+import { humanTemplate } from '../world/humanModel.js';
 
 let RND = Math.random;
 const _up = new THREE.Vector3(0, 1, 0), _sv = new THREE.Vector3(), _sn = { x: 0, y: 1, z: 0 };
@@ -449,7 +450,16 @@ function buildGullModel(tpl, kind = 'gull') {
   const wingL = kind !== 'gull' ? model.getObjectByName('wing_L') : null;
   const wingR = kind !== 'gull' ? model.getObjectByName('wing_R') : null;
   const wings = (wingL && wingR) ? [wingL, wingR] : [];
-  return { g, legs: [], head, wings, rig: { mixer, actions, skinned, current: null, phase: Math.random() } };
+  let bucket = null;
+  if (kind === 'human' && tpl.bucketGeo) {
+    bucket = new THREE.Group();
+    bucket.add(new THREE.Mesh(tpl.bucketGeo, GULL_MAT));
+    bucket.visible = false;
+    const armR = model.getObjectByName('arm_R');
+    if (armR) { bucket.position.set(0, 1.38, 0.22); armR.add(bucket); }
+    else { bucket.position.set(0.68, 1.55, 0.28); g.add(bucket); }
+  }
+  return { g, legs: [], head, wings, bucket, rig: { mixer, actions, skinned, current: null, phase: Math.random(), acc: 0 } };
 }
 
 /** Pick the gull clip from what the bird is doing: folded idle / walking on the shore, wingbeats in the air, swept wings on a dive. */
@@ -537,6 +547,7 @@ function rigTemplateFor(kind) {
   if (kind === 'kookaburra') return kookaburraTemplate();
   if (kind === 'eagle') return eagleTemplate();
   if (kind === 'heron') return heronTemplate();
+  if (kind === 'human') return humanTemplate();
   return null;
 }
 
@@ -550,7 +561,16 @@ function rigClipFor(p) {
   if (p.kind === 'kookaburra') return kookaburraClipFor(p);
   if (p.kind === 'eagle') return eagleClipFor(p);
   if (p.kind === 'heron') return heronClipFor(p);
+  if (p.kind === 'human') return humanClipFor(p);
   return gullClipFor(p);
+}
+
+function humanClipFor(p) {
+  if (p.dead) return 'idle';
+  if (p.state === 'flee' || p.state === 'blind' || p.state === 'confused') return 'scare';
+  if (p.state === 'attack') return 'attack';
+  if ((p.wade || 0) > 0.22 && p.speed > 0.2) return 'wade';
+  return p.speed > 0.35 ? 'walk' : 'idle';
 }
 
 function animateRig(p, dt) {
@@ -570,6 +590,13 @@ function animateRig(p, dt) {
   }
   if (next && (want === 'walk' || want === 'run')) next.timeScale = 0.75 + 0.55 * Math.min(1.3, p.speed / (want === 'run' ? 8.5 : 2.4));
   else if (next) next.timeScale = 1;
+  // distance throttle for the human mixer so distant beachgoers cost almost nothing
+  if (p.kind === 'human' && p._dist > 55) {
+    if (p._dist > 115) return;
+    rig.acc = (rig.acc || 0) + dt;
+    if (rig.acc < 0.08) return;
+    dt = rig.acc; rig.acc = 0;
+  }
   rig.mixer.update(p.dead ? 0 : dt);
 }
 
@@ -871,7 +898,7 @@ export class Predator {
   update(dt, player, world) {
     const s = this.spec;
     const dx = player.x - this.x, dz = player.z - this.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = Math.hypot(dx, dz); this._dist = dist;
     this.cool = Math.max(0, this.cool - dt); this.ignore = Math.max(0, this.ignore - dt);
     this.phase += dt * (1 + this.speed * 0.9);
     this.toPlayer = Math.atan2(dx, dz);
