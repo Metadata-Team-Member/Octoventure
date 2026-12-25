@@ -1,3 +1,4 @@
+import { blenderVillageShark } from './villageSharkModel.js';
 // Sunken coral and shell village. Procedural rounded toon meshes, no textures.
 import * as THREE from 'three';
 import { toonMat, outlineMat, outline } from './toon.js';
@@ -34,6 +35,7 @@ function mesh(geo, mat) {
 }
 
 function sharkGeo() {
+  const b = blenderVillageShark(); if (b) return b;
   const parts = [];
   const cols = [0x7ea4bc, 0x8eb4c8, 0x6d93ad, 0x9ec0d2];
   for (let i = 0; i < 9; i++) {
