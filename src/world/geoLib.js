@@ -39,16 +39,10 @@ export function buildGeoLib() {
     // Blender trees when trees.glb loaded; otherwise the code-built trees
     tree: blenderTrees(false) ?? treeGeometries(),
     treeLod: blenderTrees(true) ?? treeGeometries(true),
-    rock: rockGeometry(1), grass: grassGeometry(), reed: reedGeometry(),
-    flower: flowerGeometry(),
-    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: puff(0.3, 0), wood: blenderDriftwood() ?? new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
-    seagrass: seagrassGeometry(), coral: coralGeometry(),
-    tree: treeGeometries(),
-    treeLod: treeGeometries(true),
     // Blender rock and plants when flora.glb loaded; otherwise the code-built shapes
     rock: blenderFlora('rock') ?? rockGeometry(1), grass: blenderFlora('grass') ?? grassGeometry(), reed: blenderFlora('reed') ?? reedGeometry(),
     flower: flowerGeometry(),
-    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: blenderFlora('weed') ?? puff(0.3, 0), wood: new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
+    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: blenderFlora('weed') ?? puff(0.3, 0), wood: blenderDriftwood() ?? new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
     seagrass: blenderFlora('seagrass') ?? seagrassGeometry(), coral: blenderFlora('coral') ?? coralGeometry(),
     shellc: scallop(0), shellt: turban(), shellk: cowrie(),
     gather: buildGatherGeos(),
