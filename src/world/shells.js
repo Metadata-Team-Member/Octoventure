@@ -6,6 +6,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { tint, merge, at } from './models.js';
+import { blenderShell } from './shellModel.js';
 
 const C = (h) => new THREE.Color(h);
 const mix = (a, b, t) => a.clone().lerp(b, Math.min(1, Math.max(0, t)));
@@ -36,7 +37,7 @@ function finish(pos, col, idx) {
 const CREAM = C(0xf3e4d2), PINK = C(0xe7b2a2), SAND = C(0xe3cba6), BROWN = C(0x8d6648), DEEP = C(0xb9806a), PEARL = C(0xfaf1ea);
 
 /** scallop: a ribbed fan of ~9 ribs with growth lines, a thin rim and two little hinge ears. Spans about 0.55 x 0.3, 0.14 tall. */
-export function scallop(variant = 0) {
+function scallopCode(variant = 0) {
   const R = 0.3, H = 0.14, T = 0.02, half = 0.95, ribs = 9;
   const fan = (under) => (u, v) => {
     const s = u, phi = (v * 2 - 1) * half;
@@ -61,7 +62,7 @@ export function scallop(variant = 0) {
 }
 
 /** turban / conch: a tube that spirals up and shrinks (3 whorls), flared aperture, spiral colour bands and fine ridges. ~0.4 wide. */
-export function turban() {
+function turbanCode() {
   const turns = 3.2, nu = Math.round(turns * 10), nv = 10, q = 0.52;
   const geo = surface(nu, nv, (u, v) => {
     const th = u * turns * Math.PI * 2, g = Math.pow(q, th / (Math.PI * 2)), a = v * Math.PI * 2;
@@ -81,7 +82,7 @@ export function turban() {
 }
 
 /** cowrie: a glossy, humped oval with a toothed slit along the underside; sits tilted so the slit shows. ~0.4 long. */
-export function cowrie() {
+function cowrieCode() {
   const a = 0.21, b = 0.135, c = 0.15;
   const body = surface(10, 16, (u, v) => {
     const lat = u * Math.PI, lon = v * Math.PI * 2;
@@ -100,7 +101,7 @@ export function cowrie() {
 }
 
 /** the big hide-away shell (props.js 'shellhide'): a ribbed dome (about 2.2 x 0.8 x 2.6) with a dark mouth at the front (+z) */
-export function bigShell() {
+function bigShellCode() {
   const dome = surface(8, 40, (u, v) => {
     const psi = u * Math.PI / 2, phi = v * Math.PI * 2;
     const rib = Math.cos(phi * 10), rr = 1 + 0.05 * rib * Math.sin(psi * 2);
@@ -111,3 +112,10 @@ export function bigShell() {
   const mouth = at(tint(new THREE.SphereGeometry(1, 10, 6), 0x4a3535), 0, 0.3, 1.24, 0, 0, 0, 0.62, 0.42, 0.16);
   return merge([dome, mouth]);
 }
+
+// The Blender models (shellModel.js) replace the code-built shapes above when they have loaded; the code-built shapes
+// stay as the fallback. Callers get a fresh copy either way, so they may scale or rotate it.
+export function scallop(variant = 0) { return blenderShell(variant ? 'ScallopSand' : 'ScallopPink') ?? scallopCode(variant); }
+export function turban() { return blenderShell('Turban') ?? turbanCode(); }
+export function cowrie() { return blenderShell('Cowrie') ?? cowrieCode(); }
+export function bigShell() { return blenderShell('BigShell') ?? bigShellCode(); }
