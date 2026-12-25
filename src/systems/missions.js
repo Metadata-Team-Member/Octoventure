@@ -254,7 +254,9 @@ export function stepStatus(state, id, ctx) {
   }
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].kind !== 'have' || rows[i].done) continue;
-    if (rows.slice(i + 1).some((r) => r.done && r.kind !== 'turnin')) {
+    // Only a later craft or placement proves the pieces were gathered and then spent.
+    // A later `have` step (the half shell) being done says nothing about the pebbles.
+    if (rows.slice(i + 1).some((r) => r.done && r.kind !== 'turnin' && r.kind !== 'have')) {
       rows[i].done = true;
       rows[i].count = rows[i].need;
     }
