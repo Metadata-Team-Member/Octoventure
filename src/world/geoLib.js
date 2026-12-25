@@ -1,3 +1,4 @@
+import { blenderFlowerPieces } from './flowerModel.js';
 // Every shared piece of geometry in one place, so the renderer (worldView / collect) and the placement audit use
 // exactly the same meshes.
 import * as THREE from 'three';
@@ -11,6 +12,7 @@ import { buildGatherGeos } from './gatherModels.js';
  *  petals open, merged into one geometry; the live (touched) flower in systems/flowers.js animates the same pieces. */
 export const FLOWER = { headY: 0.4, petals: 6, petalLen: 0.15, centre: 0.045 };
 export function flowerPieces() {
+  const b = blenderFlowerPieces(); if (b) return b;
   const stem = at(tint(new THREE.CylinderGeometry(0.018, 0.026, 0.36, 4), 0x4f8a3a), 0, 0.18, 0);
   const centre = at(tint(puff(FLOWER.centre, 1), 0xfff0b0), 0, FLOWER.headY + 0.005, 0, 0, 0, 0, 1, 0.8, 1);
   const petal = at(tint(puff(1, 1), 0xffffff), FLOWER.petalLen / 2 + 0.01, 0, 0, 0, 0, 0, FLOWER.petalLen / 2, 0.016, 0.045);   // pivot at the head centre
