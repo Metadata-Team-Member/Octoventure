@@ -47,6 +47,8 @@ import { installFlowersFromUrl } from './world/flowerModel.js';
 import flowersUrl from './assets/models/flowers.glb?url';
 import { installDriftwoodFromUrl } from './world/driftwoodModel.js';
 import driftwoodUrl from './assets/models/driftwood.glb?url';
+import { installGatherFromUrl } from './world/gatherModel.js';
+import gatherUrl from './assets/models/gather.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -86,6 +88,7 @@ async function boot() {
   try { await installPearlFromUrl(pearlUrl); } catch { /* pearls keep a plain sphere */ }
   try { await installFlowersFromUrl(flowersUrl); } catch { /* flowers keep code shapes */ }
   try { await installDriftwoodFromUrl(driftwoodUrl); } catch { /* driftwood keeps code shape */ }
+  try { await installGatherFromUrl(gatherUrl); } catch { /* gatherables keep code shapes */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
