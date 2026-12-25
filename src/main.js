@@ -43,6 +43,8 @@ import { installCoralhavenFromUrl, installCoralhavenSlotsFromUrls } from './worl
 import coralhavenKitUrl from './assets/models/coralhaven_kit.glb?url';
 import { installPearlFromUrl } from './world/pearlModel.js';
 import pearlUrl from './assets/models/pearl.glb?url';
+import { installShellsFromUrl } from './world/shellModel.js';
+import shellsUrl from './assets/models/shells.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -80,6 +82,7 @@ async function boot() {
   try { await installWindmillBoabFromUrl(windmillBoabUrl); } catch { /* windmill boab skipped if glb missing */ }
   try { await installCoralhavenFromUrl(coralhavenKitUrl); } catch { /* Coralhaven keeps procedural fallback */ }
   try { await installPearlFromUrl(pearlUrl); } catch { /* pearls keep a plain sphere */ }
+  try { await installShellsFromUrl(shellsUrl); } catch { /* shells keep the code-built shapes */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
