@@ -1,6 +1,7 @@
 // A few harmless toys. The world answers back: a leaf raft, a bottle-cap sled, a kelp swing.
 import * as THREE from 'three';
 import { toonMat } from '../world/toon.js';
+import { blenderExtra } from '../world/extrasModel.js';
 
 export class Toys {
   constructor(game) {
@@ -32,18 +33,20 @@ export class Toys {
 
   place(kind, x, z) {
     const mesh = new THREE.Group();
+    const vcMat = this.vcMat ??= toonMat({ vertexColors: true });
     if (kind === 'raft') {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.04, 0.5), this.leaf);
-      leaf.position.y = 0.04;
-      mesh.add(leaf);
+      const g = blenderExtra('toy_raft');
+      if (g) mesh.add(new THREE.Mesh(g, vcMat));
+      else { const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.04, 0.5), this.leaf); leaf.position.y = 0.04; mesh.add(leaf); }
     } else if (kind === 'sled') {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.05, 8), this.cap);
-      cap.position.y = 0.04;
-      mesh.add(cap);
+      const g = blenderExtra('toy_sled');
+      if (g) mesh.add(new THREE.Mesh(g, vcMat));
+      else { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.05, 8), this.cap); cap.position.y = 0.04; mesh.add(cap); }
     } else {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), this.kelp);
-      post.position.y = 0.35;
-      const vine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), this.kelp);
+      const pg = blenderExtra('toy_swing_post'), vg = blenderExtra('toy_swing_vine');
+      const post = pg ? new THREE.Mesh(pg, vcMat) : new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), this.kelp);
+      if (!pg) post.position.y = 0.35;
+      const vine = vg ? new THREE.Mesh(vg, vcMat) : new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), this.kelp);
       vine.position.y = 0.28;
       vine.name = 'vine';
       mesh.add(post, vine);

@@ -1,6 +1,7 @@
 // A fresh swim's first minute: one glinting shell, one soft light, one fish, and a few
 // glints further out to sea. No words. A save that has already seen it does not play it again.
 import * as THREE from 'three';
+import { blenderExtra } from '../world/extrasModel.js';
 
 const GLINTS = 3;
 
@@ -12,7 +13,7 @@ export class OpeningBeat {
     this.shellPos = { x: 0, y: 0, z: 0 };
     const shellMat = new THREE.MeshBasicMaterial({ color: 0xf4e2b8, transparent: true });
     this.shellMat = shellMat;
-    this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), shellMat);
+    this.shell = new THREE.Mesh(blenderExtra('open_shell') ?? new THREE.SphereGeometry(0.11, 8, 6), shellMat);
     this.fade = -1;   // >= 0 while the props are fading out after the beat
     this.shell.visible = false;
     this.shell.frustumCulled = false;
@@ -22,8 +23,9 @@ export class OpeningBeat {
     this.lamp.frustumCulled = false;
     const fishMat = new THREE.MeshBasicMaterial({ color: 0x3aa0c8, transparent: true });
     this.fishMat = fishMat;
-    this.fish = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 5), fishMat);
-    this.fish.rotation.x = Math.PI / 2;
+    const fg = blenderExtra('open_fish');
+    this.fish = new THREE.Mesh(fg ?? new THREE.ConeGeometry(0.07, 0.26, 5), fishMat);
+    if (!fg) this.fish.rotation.x = Math.PI / 2;
     this.fish.visible = false;
     this.fish.frustumCulled = false;
     this.glints = [];

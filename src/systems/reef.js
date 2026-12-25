@@ -454,3 +454,49 @@ export class Reef {
       _dummy.scale.set(1, 1, 1);
       _dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    this.fishMesh.instanceMatrix.needsUpdate = true;
+    this.fishMesh.count = near || sea ? FISH : 0;
+    if (this.fishHull) this.fishHull.count = this.fishMesh.count;
+    _wag.value = this.t;
+
+    const ta = this.t * 0.15;
+    const tx = this.grotto.x + Math.cos(ta) * 10;
+    const tz = this.grotto.z + Math.sin(ta) * 6;
+    this.turtle.position.set(tx, w.heightAt(tx, tz) + 0.45, tz);
+    this.turtle.rotation.y = -ta + Math.PI / 2;
+
+    const wet = sea || !!o.waterKind;
+    this.caustic.visible = wet;
+    if (wet) {
+      this.caustic.position.set(o.x, (w.seaLevel || 0) + 0.15, o.z);
+      const pulse = 0.08 + 0.05 * Math.sin(this.t * 1.7);
+      this.caustic.material.opacity = o.swim > 0.4 ? pulse * 1.4 : pulse;
+      this.caustic.rotation.z = this.t * 0.15;
+    }
+
+    const inside = Math.hypot(o.x - this.grotto.x, o.z - this.grotto.z) < this.grotto.r;
+    const babies = game.progress?.babies > 0 || (game.progress?.rescued && game.progress.rescued.size > 0);
+    const showBabies = inside && babies && (o.swim > 0.2 || o.waterKind);
+    this.babies.count = showBabies ? BABIES : 0;
+    if (showBabies) {
+      for (let i = 0; i < BABIES; i++) {
+        const a = this.t * 0.4 + i * 1.25;
+        const bx = this.grotto.x + Math.cos(a) * 1.6;
+        const bz = this.grotto.z + Math.sin(a) * 1.6;
+        _dummy.position.set(bx, w.heightAt(bx, bz) + 0.25 + Math.sin(this.t * 3 + i) * 0.08, bz);
+        _dummy.rotation.set(0, -a, 0);
+        _dummy.scale.setScalar(0.7 + (i % 2) * 0.15);
+        _dummy.updateMatrix();
+        this.babies.setMatrixAt(i, _dummy.matrix);
+      }
+      this.babies.instanceMatrix.needsUpdate = true;
+      if (!this.seen && game.state === 'playing') {
+        this.seen = true;
+        game.levels?.did('grotto');
+        game.journal?.seeHow('grotto');
+        game.grottoMoment = { t: 0, dur: 6 };
+      }
+    }
+  }
+}

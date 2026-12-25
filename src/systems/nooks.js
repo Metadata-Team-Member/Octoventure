@@ -1,6 +1,7 @@
 // Quiet places to curl up. No marker, no words: stand still and the octopus rests.
 import * as THREE from 'three';
 import { toonMat } from '../world/toon.js';
+import { blenderExtra } from '../world/extrasModel.js';
 
 export const NOOK_IDS = ['sun', 'shell', 'jetty'];
 
@@ -66,37 +67,42 @@ export class Nooks {
   place(id, x, z) {
     const mesh = new THREE.Group();
     const dir = this.game.world?.dir || { x: 0, z: 1 };
+    const vcMat = this.vcMat ??= toonMat({ vertexColors: true });
     if (id === 'shell') {
-      // open upward cradle (southern hemisphere), bottom sitting on the sand
-      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.shell);
-      bowl.scale.y = 0.55;
-      bowl.position.y = 0.36 * 0.55;
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 6, 14), this.shell);
-      lip.rotation.x = Math.PI / 2;
-      lip.position.y = bowl.position.y;
-      mesh.add(bowl, lip);
-    } else if (id === 'jetty') {
-      // landward end is the dry nook; the deck runs a few metres seaward
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 3.2), this.wood);
-      deck.position.set(0, 0.28, 1.45);
-      mesh.add(deck);
-      for (let i = 0; i < 4; i++) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.72, 5), this.wood);
-        post.position.set(i % 2 ? 0.26 : -0.26, -0.02, 0.35 + i * 0.85);
-        mesh.add(post);
+      const g = blenderExtra('nook_shell');
+      if (g) mesh.add(new THREE.Mesh(g, vcMat));
+      else {
+        const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.shell);
+        bowl.scale.y = 0.55; bowl.position.y = 0.36 * 0.55;
+        const lip = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 6, 14), this.shell);
+        lip.rotation.x = Math.PI / 2; lip.position.y = bowl.position.y;
+        mesh.add(bowl, lip);
       }
-      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.6), this.wood);
-      railL.position.set(-0.32, 0.42, 1.5);
-      const railR = railL.clone();
-      railR.position.x = 0.32;
-      mesh.add(railL, railR);
+    } else if (id === 'jetty') {
+      const g = blenderExtra('nook_jetty');
+      if (g) mesh.add(new THREE.Mesh(g, vcMat));
+      else {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 3.2), this.wood);
+        deck.position.set(0, 0.28, 1.45); mesh.add(deck);
+        for (let i = 0; i < 4; i++) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.72, 5), this.wood);
+          post.position.set(i % 2 ? 0.26 : -0.26, -0.02, 0.35 + i * 0.85); mesh.add(post);
+        }
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.6), this.wood);
+        railL.position.set(-0.32, 0.42, 1.5); const railR = railL.clone(); railR.position.x = 0.32;
+        mesh.add(railL, railR);
+      }
       mesh.rotation.y = Math.atan2(dir.x, dir.z);
     } else {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.52), this.rock);
-      slab.position.y = 0.08;
-      const warm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.035, 0.44), this.warm);
-      warm.position.y = 0.175;
-      mesh.add(slab, warm);
+      const g = blenderExtra('nook_sun');
+      if (g) mesh.add(new THREE.Mesh(g, vcMat));
+      else {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.16, 0.52), this.rock);
+        slab.position.y = 0.08;
+        const warm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.035, 0.44), this.warm);
+        warm.position.y = 0.175;
+        mesh.add(slab, warm);
+      }
     }
     mesh.frustumCulled = false;
     this.root.add(mesh);

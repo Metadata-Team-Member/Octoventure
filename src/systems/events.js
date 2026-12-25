@@ -1,5 +1,6 @@
 // Gentle world events. Scheduling is pure; the view is a small pooled scene.
 import * as THREE from 'three';
+import { blenderExtra } from '../world/extrasModel.js';
 import { CONFIG } from '../config.js';
 import { BAND } from '../world/bands.js';
 
@@ -101,7 +102,7 @@ export class WorldEvents {
       this.root.add(m);
       this.streaks.push(m);
     }
-    const pebble = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6c8 }));
+    const pebble = new THREE.Mesh(blenderExtra('star_pebble') ?? new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6c8 }));
     pebble.visible = false;
     pebble.userData.kind = 'starpebble';
     this.star = pebble;

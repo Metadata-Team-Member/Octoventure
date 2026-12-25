@@ -2,6 +2,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { catTemplate } from '../world/catModel.js';
 import { dogTemplate } from '../world/dogModel.js';
 import { blenderInterior } from '../world/interiorModel.js';
+import { blenderExtra } from '../world/extrasModel.js';
 // =====================================================================
 //  Enterable houses, one hedge maze, and the small neighbourhood places.
 //  Interiors are built on the way in and thrown away on the way out. The outdoor
@@ -756,6 +757,14 @@ export class Places {
     this.blob(2.15, 1.12, 1.55, 0.06, 0xf08c72, 0);
   }
   shelf() {
+    const g = blenderExtra('shelf');
+    if (g) {
+      const m = new THREE.Mesh(g, this.vcMat());
+      m.position.set(this.wx(-2.2), 0.95, this.wz(1.7));
+      this.addMesh(m);
+      this.boxes.push({ x: this.wx(-2.2), z: this.wz(1.7), hw: 0.45, hd: 0.14, climb: true, h: 1.0 });
+      return;
+    }
     this.solid(-2.2, 0.95, 1.7, 0.9, 0.08, 0.28, 0xc4a574, { climb: true, h: 1.0 });
   }
   bowl() {

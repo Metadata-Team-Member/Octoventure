@@ -5,6 +5,7 @@
 //  the group so the real-scale test still sees group.scale === sz.
 // =====================================================================
 import * as THREE from 'three';
+import { blenderExtra } from '../world/extrasModel.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { toonMat, outlineMat } from '../world/toon.js';
 import { CONFIG, TERRAIN, diff } from '../config.js';
@@ -283,7 +284,8 @@ export class Octopus {
       const y = 0.22 + i * 0.16;
       const rad = 0.46 - i * 0.05;
       const tube = 0.04 + i * 0.012;
-      parts.push(at(tint(new THREE.TorusGeometry(rad, tube, 5, 12), i === want - 1 ? 0xf6fbff : 0xf3dcc9), 0, y, 0, Math.PI / 2, 0, 0));
+      const br = blenderExtra('octo_hat_ring');
+      parts.push(br ? at(tint(br, i === want - 1 ? 0xf6fbff : 0xf3dcc9), 0, y, 0, 0, 0, 0, rad, tube * 10, rad) : at(tint(new THREE.TorusGeometry(rad, tube, 5, 12), i === want - 1 ? 0xf6fbff : 0xf3dcc9), 0, y, 0, Math.PI / 2, 0, 0));
     }
     if (!this.bandMat) {
       this.bandMat = toonMat({ vertexColors: true });

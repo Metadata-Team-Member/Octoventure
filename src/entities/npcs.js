@@ -1,6 +1,7 @@
 // The six biome octopuses. Visual scale is 1 (real size). Mixers only run nearby.
 // Telepathic rings are a pool of six toruses — nothing is allocated per frame.
 import * as THREE from 'three';
+import { blenderExtra } from '../world/extrasModel.js';
 import { standHeightAt } from '../world/village.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { installNpcModelFromUrl, npcTemplate } from '../world/npcModel.js';
@@ -98,9 +99,10 @@ export class NpcManager {
     const y = standHeightAt(this.game.world, camp.x, camp.z);
     root.position.set(camp.x, y, camp.z);
     root.add(model);
-    const rugGeo = new THREE.RingGeometry(0.46, 0.68, 20);
+    const bRug = blenderExtra('npc_rug');
+    const rugGeo = bRug ?? new THREE.RingGeometry(0.46, 0.68, 20);
     const rug = new THREE.Mesh(rugGeo, new THREE.MeshBasicMaterial({ color: camp.accent || BLUE, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
-    rug.rotation.x = -Math.PI / 2;
+    if (!bRug) rug.rotation.x = -Math.PI / 2;
     rug.position.y = 0.02;
     root.add(rug);
     this._made.push(rugGeo, rug.material);

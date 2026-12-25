@@ -66,11 +66,11 @@ export class Decor {
     this.root = new THREE.Group();
     game.scene.add(this.root);
     this.mat = toonMat({ vertexColors: true, roughness: 0.7 });
-    this.bead = new THREE.SphereGeometry(1, 6, 5);
+    this.bead = blenderExtra('decor_bead') ?? new THREE.SphereGeometry(1, 6, 5);
     this.beadMat = toonMat({ color: 0xe7c98a });
-    this.post = new THREE.CylinderGeometry(0.045, 0.055, 0.36, 6);
-    this.disc = new THREE.CylinderGeometry(0.2, 0.2, 0.045, 8);
-    this.arm = new THREE.BoxGeometry(0.32, 0.03, 0.07);
+    this.post = blenderExtra('decor_post') ?? new THREE.CylinderGeometry(0.045, 0.055, 0.36, 6);
+    this.disc = blenderExtra('decor_disc') ?? new THREE.CylinderGeometry(0.2, 0.2, 0.045, 8);
+    this.arm = blenderExtra('decor_arm') ?? new THREE.BoxGeometry(0.32, 0.03, 0.07);
     this.wood = toonMat({ color: 0xc9894a });
     this.shellMat = toonMat({ color: 0xf3dcc9 });
     this.coralMat = toonMat({ color: 0xef6a78 });
