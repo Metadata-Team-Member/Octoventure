@@ -9,6 +9,7 @@
 //  small stuff (grass, flowers ...) is further culled by distance.
 // =====================================================================
 import * as THREE from 'three';
+import { blenderPropStreet } from './propsStreetModel.js';
 import { reefFishTemplate } from './reefFishModel.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonMat, addPatch } from './toon.js';

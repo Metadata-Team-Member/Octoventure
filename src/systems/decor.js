@@ -2,6 +2,7 @@
 // stand still beside a den to set it down, nip a piece to pick it up, camouflage to turn it.
 // Pieces are saved. A den with enough of them is a home.
 import * as THREE from 'three';
+import { blenderExtra } from '../world/extrasModel.js';
 import { toonMat, outlineMat, outline } from '../world/toon.js';
 import { seat } from '../world/placement.js';
 import { ALL_ITEMS, DYE_COLOR } from './items.js';
