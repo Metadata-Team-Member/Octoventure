@@ -1,6 +1,7 @@
 import { blenderDriftwood } from './driftwoodModel.js';
 import { blenderFlowerPieces } from './flowerModel.js';
 import { blenderTree, TREE_KINDS } from './treeModel.js';
+import { blenderFlora } from './floraModel.js';
 // Every shared piece of geometry in one place, so the renderer (worldView / collect) and the placement audit use
 // exactly the same meshes.
 import * as THREE from 'three';
@@ -42,6 +43,13 @@ export function buildGeoLib() {
     flower: flowerGeometry(),
     shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: puff(0.3, 0), wood: blenderDriftwood() ?? new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
     seagrass: seagrassGeometry(), coral: coralGeometry(),
+    tree: treeGeometries(),
+    treeLod: treeGeometries(true),
+    // Blender rock and plants when flora.glb loaded; otherwise the code-built shapes
+    rock: blenderFlora('rock') ?? rockGeometry(1), grass: blenderFlora('grass') ?? grassGeometry(), reed: blenderFlora('reed') ?? reedGeometry(),
+    flower: flowerGeometry(),
+    shell: at(scallop(1), 0, 0, 0, 0, 0, 0, 0.55), weed: blenderFlora('weed') ?? puff(0.3, 0), wood: new THREE.CapsuleGeometry(0.1, 1.4, 2, 6).rotateZ(Math.PI / 2),
+    seagrass: blenderFlora('seagrass') ?? seagrassGeometry(), coral: blenderFlora('coral') ?? coralGeometry(),
     shellc: scallop(0), shellt: turban(), shellk: cowrie(),
     gather: buildGatherGeos(),
     propGeo(kind) { return (propCache[kind] ??= PROP_GEO[kind]()); },

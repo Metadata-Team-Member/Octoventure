@@ -17,10 +17,21 @@ import { GATHER_TILT } from './gatherModels.js';
 /** 1 cm at octopus scale (octopus ~1.5 u ~ 20 cm): the largest gap allowed under any object */
 export const TOL = 0.0315;     // 1 cm at octopus scale: the octopus is ~20 cm = 0.63 u (CONFIG.octopus.size * 1.5 u model)
 
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0);
+const _flip = new THREE.Quaternion().setFromAxisAngle(AX, Math.PI), _ql = new THREE.Quaternion();
 const _q = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _v = new THREE.Vector3(), _n = { x: 0, y: 1, z: 0 }, _ax = new THREE.Vector3(), _p = new THREE.Vector3(), _sc = new THREE.Vector3();
 
 const probeCache = new WeakMap();
+const flipProbeCache = new WeakMap();
+/** contact points of a geometry turned upside down (rocks showing their other half): probes of the flipped shape */
+function flipProbesOf(geo) {
+  let c = flipProbeCache.get(geo); if (c) return c;
+  const g = geo.clone().rotateX(Math.PI);
+  c = probesOf(g);
+  // probes are in flipped space; turn them back so seat can apply the flip through the instance rotation
+  c = { ...c, pts: c.pts.map((p) => [p[0], -p[1], -p[2]]) };
+  flipProbeCache.set(geo, c); return c;
+}
 /** lowest contact points of a geometry (<= 17 of them: the centre + the farthest bottom vertex in each of 16 directions) */
 export function probesOf(geo) {
   let c = probeCache.get(geo); if (c) return c;
@@ -53,6 +64,13 @@ export function ringMin(world, x, z, r, n = 12) {
 const THIN = new Set(['towel', 'plank', 'drain']);      // flat things stay flush instead of sinking in
 const TILT_PROPS = new Set(['fence', 'wall', 'trough', 'tin', 'shellhide', 'bowl', 'slab', 'log', 'hollowlog', 'towel', 'cairn', 'crabpot', 'haybale', 'plank', 'drain', 'hull', 'fencehole']);
 
+
+/** stable 0..1 hash from a position, for per-instance variety without storing anything */
+function vhash(x, z, k) {
+  const s = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
 /**
  * What to draw for one spawned object: yaw, scale, tilt (0..1 follows the slope), bury (units sunk below contact), and
  * optionally a fixed y (jetty pylons stand in the water, so they do not follow the ground).
@@ -60,18 +78,28 @@ const TILT_PROPS = new Set(['fence', 'wall', 'trough', 'tin', 'shellhide', 'bowl
 export function instanceSpec(cat, sub, o, geoH = 1) {
   switch (cat) {
     case 'tree': return { x: o.x, z: o.z, rot: o.rot, sx: o.scale, sy: o.scale, sz: o.scale, tilt: 0, bury: 0.08 * o.scale };
-    case 'rock': { const h = geoH * o.size * o.sy; return { x: o.x, z: o.z, rot: o.rot, sx: o.size, sy: o.size * o.sy, sz: o.size, tilt: 0.8, bury: 0.2 * h }; }
-    case 'grass': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.04 * o.s };
+    case 'rock': {
+      // one Blender rock has two different halves: about half the rocks are turned upside down, and each is sunk a
+      // different amount and stretched a little differently, so one asset reads as many rocks (no extra meshes)
+      const flip = vhash(o.x, o.z, 1) < 0.5;
+      const sink = 0.2 + 0.22 * vhash(o.x, o.z, 2);
+      const kx = 0.9 + 0.2 * vhash(o.x, o.z, 3), kz = 0.9 + 0.2 * vhash(o.x, o.z, 4);
+      const h = geoH * o.size * o.sy;
+      return { x: o.x, z: o.z, rot: o.rot, sx: o.size * kx, sy: o.size * o.sy, sz: o.size * kz, tilt: 0.8, bury: sink * h, flip };
+    }
+    case 'grass': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s * (0.9 + 0.2 * vhash(o.x, o.z, 5)), sz: o.s, tilt: 0, bury: 0.04 * o.s, lean: (vhash(o.x, o.z, 6) - 0.5) * 0.24 };
     case 'flower': return { x: o.x, z: o.z, rot: o.rot ?? 0, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.02 };
-    case 'reed': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.04 };
+    case 'reed': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.04, lean: (vhash(o.x, o.z, 7) - 0.5) * 0.16 };
     case 'beach':
       if (sub === 'shell') return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 1, bury: 0.01 };
-      if (sub === 'weed') return { x: o.x, z: o.z, rot: o.rot, sx: o.s * 1.4, sy: o.s * 0.3, sz: o.s, tilt: 0.7, bury: 0.01 };
+      if (sub === 'weed') return { x: o.x, z: o.z, rot: o.rot, sx: o.s * 1.4 * (0.9 + 0.2 * vhash(o.x, o.z, 8)), sy: o.s * 0.3, sz: o.s, tilt: 0.7, bury: 0.01 };
       return { x: o.x, z: o.z, rot: o.rot, sx: o.s * 1.3, sy: o.s * 1.3, sz: o.s * 1.3, tilt: 0.8, bury: 0.02 };
-    case 'seagrass': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.04 };
+    case 'seagrass': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s * (0.9 + 0.2 * vhash(o.x, o.z, 9)), sz: o.s, tilt: 0, bury: 0.04, lean: (vhash(o.x, o.z, 10) - 0.5) * 0.2 };
     case 'reef':
-      if (sub === 'coral') return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 0, bury: 0.03 };
-      return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s * 0.7, sz: o.s, tilt: 0.8, bury: 0.2 * geoH * o.s * 0.7 };
+      if (sub === 'coral') return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s * (0.9 + 0.2 * vhash(o.x, o.z, 11)), sz: o.s, tilt: 0, bury: 0.03, lean: (vhash(o.x, o.z, 12) - 0.5) * 0.16 };
+      { const flip = vhash(o.x, o.z, 1) < 0.5, sink = 0.2 + 0.22 * vhash(o.x, o.z, 2);
+        const kx = 0.9 + 0.2 * vhash(o.x, o.z, 3), kz = 0.9 + 0.2 * vhash(o.x, o.z, 4);
+        return { x: o.x, z: o.z, rot: o.rot, sx: o.s * kx, sy: o.s * 0.7, sz: o.s * kz, tilt: 0.8, bury: sink * geoH * o.s * 0.7, flip }; }
     case 'shell': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: 1, bury: 0.01 };
     case 'gather': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: GATHER_TILT[sub] ?? 0.5, bury: sub === 'kelp' || sub === 'sponge' || sub === 'coral' || sub === 'anemone' ? 0.02 : 0.005 };
     case 'prop': {
@@ -86,8 +114,10 @@ export function instanceSpec(cat, sub, o, geoH = 1) {
 
 /** write the instance matrix for `geo` placed per `spec` on the world's terrain; returns the matrix */
 export function seat(world, geo, spec, out) {
-  const P = probesOf(geo);
+  const P = spec.flip ? flipProbesOf(geo) : probesOf(geo);
   _q.setFromAxisAngle(UP, spec.rot || 0);
+  if (spec.flip) _q.multiply(_flip);
+  if (spec.lean) _q.multiply(_ql.setFromAxisAngle(AX, spec.lean));
   if (spec.tilt) {
     // slope of the ground under the whole footprint (not of the one triangle under the centre: small things straddle several)
     let R = 0;
