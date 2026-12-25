@@ -117,9 +117,10 @@ def build_human():
         add_part(parts, f"eye_{nm}", m_eye, "head", lambda bm, s=s: bm_ellipsoid(bm, s*0.15, 3.76, 0.40, 0.055, 0.065, 0.04, 6, 3))
         add_part(parts, f"cheek_{nm}", m_cheek, "head", lambda bm, s=s: bm_ellipsoid(bm, s*0.24, 3.66, 0.34, 0.065, 0.04, 0.03, 5, 3))
 
-    # Arms (short sleeves + forearms + rounded hands)
+    # Arms (rounded shoulder caps + short sleeves + forearms + rounded hands)
     for s, nm in [(-1, "arm_L"), (1, "arm_R")]:
-        sx = s * 0.68
+        sx = s * 0.58
+        add_part(parts, f"shoulder_{nm}", m_shirt, "spine", lambda bm, s=s: bm_ellipsoid(bm, s * 0.50, 3.06, 0, 0.22, 0.20, 0.22, 6, 4))
         add_part(parts, f"sleeve_{nm}", m_shirt, nm, lambda bm, sx=sx: bm_cyl(bm, sx, 2.66, 3.16, 0, 0.16, 0.16, 0.19, 0.19, 6))
         add_part(parts, f"forearm_{nm}", m_skin, nm, lambda bm, sx=sx: bm_cyl(bm, sx, 1.88, 2.68, 0, 0.11, 0.11, 0.14, 0.14, 6))
         add_part(parts, f"hand_{nm}", m_skin, nm, lambda bm, sx=sx: bm_ellipsoid(bm, sx, 1.80, 0.02, 0.13, 0.14, 0.13, 6, 4))
