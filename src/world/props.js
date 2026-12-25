@@ -1,5 +1,6 @@
 import { blenderCar } from './carModel.js';
 import { blenderPropFarm } from './propsFarmModel.js';
+import { blenderPropStreet } from './propsStreetModel.js';
 import { blenderHouse } from './houseModel.js';
 // Low-poly geometry for every prop kind placed by areas.js (all from primitives).
 import * as THREE from 'three';
@@ -101,18 +102,18 @@ export const PROP_GEO = {
   ]),
   fencehole: () => blenderPropFarm('fencehole') ?? merge([box(1.0, 0.8, 0.22, 0x14110e, 0, 0.4, 0), box(0.2, 0.9, 0.06, 0xa88458, -0.55, 0.45, 0.13, 0, 0, 0.15), box(0.2, 0.7, 0.06, 0xa88458, 0.6, 0.35, -0.13, 0, 0, -0.2)]),
   shed: () => blenderPropFarm('shed') ?? merge([box(3.2, 2.4, 3.2, 0xb9a98a, 0, 1.2, 0), box(3.6, 0.2, 3.6, 0x66707a, 0, 2.5, 0, 0, 0.12), box(0.9, 1.7, 0.1, 0x6b4a33, 0, 0.85, 1.62)]),
-  bin: () => merge([box(0.8, 1.0, 0.9, 0x2f7d4a, 0, 0.5, 0), box(0.86, 0.1, 0.96, 0x276540, 0, 1.05, 0.0), cyl(0.12, 0.12, 0.1, 0x222222, -0.3, 0.2, 0.46, Math.PI / 2, 0, 0, 6), cyl(0.12, 0.12, 0.1, 0x222222, 0.3, 0.2, 0.46, Math.PI / 2, 0, 0, 6)]),
-  birdbath: () => merge([cyl(0.18, 0.28, 0.9, 0xa8a6a0, 0, 0.45, 0, 0, 0, 0, 7), cyl(0.7, 0.35, 0.22, 0xb8b6b0, 0, 1.0, 0, 0, 0, 0, 9), cyl(0.58, 0.58, 0.04, 0x6cc0ea, 0, 1.1, 0, 0, 0, 0, 9)]),
-  bowl: () => merge([cyl(0.42, 0.34, 0.16, 0xd04a4a, 0, 0.08, 0, 0, 0, 0, 9), cyl(0.33, 0.33, 0.02, 0x6cc0ea, 0, 0.15, 0, 0, 0, 0, 9)]),
+  bin: () => blenderPropStreet('bin') ?? merge([box(0.8, 1.0, 0.9, 0x2f7d4a, 0, 0.5, 0), box(0.86, 0.1, 0.96, 0x276540, 0, 1.05, 0.0), cyl(0.12, 0.12, 0.1, 0x222222, -0.3, 0.2, 0.46, Math.PI / 2, 0, 0, 6), cyl(0.12, 0.12, 0.1, 0x222222, 0.3, 0.2, 0.46, Math.PI / 2, 0, 0, 6)]),
+  birdbath: () => blenderPropStreet('birdbath') ?? merge([cyl(0.18, 0.28, 0.9, 0xa8a6a0, 0, 0.45, 0, 0, 0, 0, 7), cyl(0.7, 0.35, 0.22, 0xb8b6b0, 0, 1.0, 0, 0, 0, 0, 9), cyl(0.58, 0.58, 0.04, 0x6cc0ea, 0, 1.1, 0, 0, 0, 0, 9)]),
+  bowl: () => blenderPropStreet('bowl') ?? merge([cyl(0.42, 0.34, 0.16, 0xd04a4a, 0, 0.08, 0, 0, 0, 0, 9), cyl(0.33, 0.33, 0.02, 0x6cc0ea, 0, 0.15, 0, 0, 0, 0, 9)]),
   trough: () => blenderPropFarm('trough') ?? merge([box(2.8, 0.5, 0.1, 0x8d9399, 0, 0.25, 0.7), box(2.8, 0.5, 0.1, 0x8d9399, 0, 0.25, -0.7), box(0.1, 0.5, 1.5, 0x8d9399, 1.4, 0.25, 0), box(0.1, 0.5, 1.5, 0x8d9399, -1.4, 0.25, 0)]),
-  tin: () => merge([cyl(0.36, 0.36, 0.85, 0xc9ced4, 0, 0.36, 0, 0, 0, Math.PI / 2, 10), cyl(0.37, 0.37, 0.05, 0x1b1b1d, 0.43, 0.36, 0, 0, 0, Math.PI / 2, 10), cyl(0.37, 0.37, 0.3, 0xd04a4a, -0.1, 0.36, 0, 0, 0, Math.PI / 2, 10)]),
+  tin: () => blenderPropStreet('tin') ?? merge([cyl(0.36, 0.36, 0.85, 0xc9ced4, 0, 0.36, 0, 0, 0, Math.PI / 2, 10), cyl(0.37, 0.37, 0.05, 0x1b1b1d, 0.43, 0.36, 0, 0, 0, Math.PI / 2, 10), cyl(0.37, 0.37, 0.3, 0xd04a4a, -0.1, 0.36, 0, 0, 0, Math.PI / 2, 10)]),
   shellhide: () => bigShell(),
   slab: () => merge([dot(0.55, 0x77756f, -0.9, 0.3, 0, 1, 0.8, 1), dot(0.5, 0x75736d, 0.9, 0.28, 0.1, 1, 0.8, 1), box(2.8, 0.38, 2.0, 0x8c8a85, 0, 0.78, 0, 0.2)]),
   hollowlog: () => merge([cyl(0.62, 0.62, 3.2, 0x6b4d33, 0, 0.62, 0, 0, 0, Math.PI / 2, 9), cyl(0.38, 0.38, 3.3, 0x1b130d, 0, 0.62, 0, 0, 0, Math.PI / 2, 9)]),
   log: () => merge([cyl(0.36, 0.36, 2.8, 0x7a5d44, 0, 0.3, 0, 0, 0, Math.PI / 2, 10), cyl(0.3, 0.3, 2.84, 0xc9a77a, 0, 0.3, 0, 0, 0, Math.PI / 2, 10)]),   // pale cut ends
-  drain: () => merge([box(1.3, 0.08, 0.8, 0x1b1c1f, 0, 0.02, 0), ...[-0.45, -0.15, 0.15, 0.45].map((x) => sbox(0.07, 0.1, 0.8, 0x8a8f95, x, 0.05, 0))]),
-  culvert: () => merge([cyl(0.85, 0.85, 1.4, 0xb9b6ae, 0, 0.55, 0, Math.PI / 2, 0, 0, 12), cyl(0.62, 0.62, 1.45, 0x0e0e10, 0, 0.55, 0, Math.PI / 2, 0, 0, 12)]),
-  pipe: () => merge([cyl(0.55, 0.55, 1.2, 0x6c7a86, 0, 0.45, 0, Math.PI / 2, 0, 0, 10), cyl(0.4, 0.4, 1.25, 0x0e0e10, 0, 0.45, 0, Math.PI / 2, 0, 0, 10)]),
+  drain: () => blenderPropStreet('drain') ?? merge([box(1.3, 0.08, 0.8, 0x1b1c1f, 0, 0.02, 0), ...[-0.45, -0.15, 0.15, 0.45].map((x) => sbox(0.07, 0.1, 0.8, 0x8a8f95, x, 0.05, 0))]),
+  culvert: () => blenderPropStreet('culvert') ?? merge([cyl(0.85, 0.85, 1.4, 0xb9b6ae, 0, 0.55, 0, Math.PI / 2, 0, 0, 12), cyl(0.62, 0.62, 1.45, 0x0e0e10, 0, 0.55, 0, Math.PI / 2, 0, 0, 12)]),
+  pipe: () => blenderPropStreet('pipe') ?? merge([cyl(0.55, 0.55, 1.2, 0x6c7a86, 0, 0.45, 0, Math.PI / 2, 0, 0, 10), cyl(0.4, 0.4, 1.25, 0x0e0e10, 0, 0.45, 0, Math.PI / 2, 0, 0, 10)]),
   plank: () => getJettyGeo('JettyPlank') || merge([box(3.1, 0.12, 4.2, 0xa3784d, 0, 0.03, 0), box(0.12, 0.12, 4.2, 0x6b4a2e, 1.52, 0.11, 0), box(0.12, 0.12, 4.2, 0x6b4a2e, -1.52, 0.11, 0)]),
   pylon: () => getJettyGeo('JettyPylon') || box(0.34, 3.6, 0.34, 0x755436, 0, 1.8, 0),
   jettybay0: () => getJettyGeo('JettyBay0') || merge([box(3.2, 0.14, 4.2, 0xa3784d, 0, 0.02, 0), box(0.32, 1.8, 0.32, 0x755436, -1.44, -0.6, 0), box(0.32, 1.8, 0.32, 0x755436, 1.44, -0.6, 0)]),
@@ -131,7 +132,7 @@ export const PROP_GEO = {
     cyl(1.7, 1.8, 3, 0xc23b32, 0, 19.5, 0, 0, 0, 0, 14), cyl(2.7, 2.7, 0.5, 0x2a2a2e, 0, 21.2, 0, 0, 0, 0, 14), cyl(1.3, 1.3, 1.8, 0xfff2b0, 0, 22.3, 0, 0, 0, 0, 10), cone(1.7, 1.6, 0xc23b32, 0, 23.9, 0, 10)]),
   watertower: () => blenderPropFarm('watertower') ?? merge([...[[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].map(([x, z]) => cyl(0.15, 0.15, 12, 0x8b929a, x, 6, z, 0, 0, 0, 5)), cyl(3.4, 3.4, 4.2, 0xcdd3d8, 0, 14, 0, 0, 0, 0, 12), cone(3.5, 1.6, 0x8b929a, 0, 16.9, 0, 12)]),
   cairn: () => merge([ball(0.6, 0x8a8984, 0, 0.35, 0, 1.2, 0.7, 1.2), ball(0.42, 0x908f89, 0.05, 0.9, 0, 1, 0.7, 1), ball(0.28, 0x95948e, 0, 1.3, 0.03)]),
-  lamp: () => merge([cyl(0.08, 0.1, 5, 0x4d5258, 0, 2.5, 0, 0, 0, 0, 6), box(0.6, 0.16, 0.34, 0x4d5258, 0.2, 5.0, 0), box(0.42, 0.06, 0.22, 0xfff0c0, 0.2, 4.9, 0)]),
+  lamp: () => blenderPropStreet('lamp') ?? merge([cyl(0.08, 0.1, 5, 0x4d5258, 0, 2.5, 0, 0, 0, 0, 6), box(0.6, 0.16, 0.34, 0x4d5258, 0.2, 5.0, 0), box(0.42, 0.06, 0.22, 0xfff0c0, 0.2, 4.9, 0)]),
   parkedcar: () => blenderCar() ?? car(),
   // ---- banded world ---------------------------------------------------------------------------------
   // the big shell in the shallows where every game begins (the future Octo house)
@@ -142,10 +143,10 @@ export const PROP_GEO = {
   coralhead: () => merge([ball(0.9, 0xff8a7a, 0, 0.55, 0, 1.25, 0.7, 1.2), ball(0.62, 0xffc24a, 0.75, 1.05, 0.2), ball(0.56, 0xb07ae0, -0.7, 0.95, -0.3),
     ball(0.46, 0xff9ec4, 0.1, 1.45, 0.45), ball(0.4, 0xffa04a, -0.2, 1.3, -0.55)]),
   // backyard: a Hills Hoist and a letterbox by the gate
-  hoist: () => merge([cyl(0.09, 0.13, 4.7, 0x9aa3ab, 0, 2.35, 0, 0, 0, 0, 6), rail(6.4, 0.06, 0x9aa3ab, 0, 4.55, 0, 0), rail(6.4, 0.06, 0x9aa3ab, 0, 4.55, 0, Math.PI / 2),
+  hoist: () => blenderPropStreet('hoist') ?? merge([cyl(0.09, 0.13, 4.7, 0x9aa3ab, 0, 2.35, 0, 0, 0, 0, 6), rail(6.4, 0.06, 0x9aa3ab, 0, 4.55, 0, 0), rail(6.4, 0.06, 0x9aa3ab, 0, 4.55, 0, Math.PI / 2),
     ...[1.2, 2.0, 2.8].flatMap((r) => [rail(r * 2, 0.025, 0xdfe3e6, 0, 4.5, r, 0), rail(r * 2, 0.025, 0xdfe3e6, 0, 4.5, -r, 0), rail(r * 2, 0.025, 0xdfe3e6, r, 4.5, 0, Math.PI / 2), rail(r * 2, 0.025, 0xdfe3e6, -r, 4.5, 0, Math.PI / 2)]),
     box(0.9, 1.0, 0.06, 0xf2c94c, 1.2, 3.95, 2.0, 0, 0, 0, 0.03), box(0.8, 0.7, 0.06, 0x6aa6ff, -1.0, 4.1, -2.8, 0, 0, 0, 0.03)]),
-  letterbox: () => merge([cyl(0.08, 0.1, 1.7, 0x7a5a3a, 0, 0.85, 0, 0, 0, 0, 6), box(0.75, 0.6, 0.95, 0xc8483a, 0, 1.95, 0, 0, 0, 0, 0.12), box(0.5, 0.06, 0.08, 0x222222, 0, 2.08, 0.48)]),
+  letterbox: () => blenderPropStreet('letterbox') ?? merge([cyl(0.08, 0.1, 1.7, 0x7a5a3a, 0, 0.85, 0, 0, 0, 0, 6), box(0.75, 0.6, 0.95, 0xc8483a, 0, 1.95, 0, 0, 0, 0, 0.12), box(0.5, 0.06, 0.08, 0x222222, 0, 2.08, 0.48)]),
   // farm: a woolly sheep, grazing
   sheep: () => blenderPropFarm('sheep') ?? merge([ball(1.0, 0xf4efe4, 0, 1.3, 0, 1.0, 0.85, 1.3), ball(0.62, 0xf8f4ea, 0, 1.75, 0.2), ball(0.4, 0x3a3030, 0, 1.35, 1.35, 0.9, 1.0, 1.15),
     ball(0.13, 0x3a3030, 0.36, 1.55, 1.25, 1, 0.5, 1.4), ball(0.13, 0x3a3030, -0.36, 1.55, 1.25, 1, 0.5, 1.4),

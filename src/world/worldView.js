@@ -1153,22 +1153,32 @@ export class WorldView {
     for (const t of w.taps) {
       const y = ringMin(w, t.x, t.z, 0.9, 8);          // lowest ground under the fixture: the base never floats
       if (t.type === 'tap') {
-        P(cylG(0.12, 0.14, 2.0, 0x8a949c), t.x - 0.35, y + 0.95, t.z);
-        P(cylG(0.09, 0.09, 0.8, 0x8a949c), t.x, y + 2.0, t.z, 0, 0, Math.PI / 2);
-        P(tint(new THREE.TorusGeometry(0.18, 0.04, 6, 10), 0xd24a3a), t.x - 0.35, y + 2.15, t.z, Math.PI / 2);
+        const g = blenderPropStreet('tap');
+        if (g) P(g, t.x, y, t.z);
+        else {
+          P(cylG(0.12, 0.14, 2.0, 0x8a949c), t.x - 0.35, y + 0.95, t.z);
+          P(cylG(0.09, 0.09, 0.8, 0x8a949c), t.x, y + 2.0, t.z, 0, 0, Math.PI / 2);
+          P(tint(new THREE.TorusGeometry(0.18, 0.04, 6, 10), 0xd24a3a), t.x - 0.35, y + 2.15, t.z, Math.PI / 2);
+        }
         this._dripSpot(t.x, t.z, 2.0, y);
       } else if (t.type === 'ac') {
-        // a wall-mounted air-con unit on a bracket, dripping condensate
-        P(boxG(1.3, 0.9, 0.55, 0xc9ced3), t.x, y + 2.4, t.z, 0, t.rot);
-        P(boxG(1.1, 0.5, 0.06, 0x7d858c), t.x, y + 2.4, t.z + 0.3, 0, t.rot);
-        P(boxG(0.14, 2.0, 0.14, 0x8a949c), t.x - 0.5, y + 1.0, t.z - 0.1);
-        P(boxG(0.14, 2.0, 0.14, 0x8a949c), t.x + 0.5, y + 1.0, t.z - 0.1);
+        const g = blenderPropStreet('ac');
+        if (g) P(g, t.x, y, t.z, 0, t.rot);
+        else {
+          P(boxG(1.3, 0.9, 0.55, 0xc9ced3), t.x, y + 2.4, t.z, 0, t.rot);
+          P(boxG(1.1, 0.5, 0.06, 0x7d858c), t.x, y + 2.4, t.z + 0.3, 0, t.rot);
+          P(boxG(0.14, 2.0, 0.14, 0x8a949c), t.x - 0.5, y + 1.0, t.z - 0.1);
+          P(boxG(0.14, 2.0, 0.14, 0x8a949c), t.x + 0.5, y + 1.0, t.z - 0.1);
+        }
         this._dripSpot(t.x, t.z, 1.95, y);
       } else if (t.type === 'pump') {
-        // a bore pump: blue cylinder + spout over a trough
-        P(cylG(0.35, 0.4, 1.4, 0x2f6aa8, 10), t.x, y + 0.7, t.z);
-        P(cylG(0.1, 0.1, 1.0, 0x8a949c), t.x + 0.5, y + 1.3, t.z, 0, 0, Math.PI / 2);
-        P(cylG(0.2, 0.2, 0.3, 0x1c1c1e, 8), t.x, y + 1.5, t.z);
+        const g = blenderPropStreet('pump');
+        if (g) P(g, t.x, y, t.z);
+        else {
+          P(cylG(0.35, 0.4, 1.4, 0x2f6aa8, 10), t.x, y + 0.7, t.z);
+          P(cylG(0.1, 0.1, 1.0, 0x8a949c), t.x + 0.5, y + 1.3, t.z, 0, 0, Math.PI / 2);
+          P(cylG(0.2, 0.2, 0.3, 0x1c1c1e, 8), t.x, y + 1.5, t.z);
+        }
         this._dripSpot(t.x + 0.9, t.z, 1.2, y);
       } else {
         const rock = tint(rockGeometry(1), 0x8b8a86);
@@ -1181,8 +1191,9 @@ export class WorldView {
     this.sprays = [];
     for (const sp of w.sprinklers) {
       const y = ringMin(w, sp.x, sp.z, 0.3, 8);
-      P(cylG(0.16, 0.2, 0.5, 0x8a949c), sp.x, y + 0.2, sp.z);
-      P(cylG(0.07, 0.07, 0.4, 0xe0b020, 6), sp.x, y + 0.6, sp.z);
+      const sg = blenderPropStreet('sprinkler');
+      if (sg) P(sg, sp.x, y, sp.z);
+      else { P(cylG(0.16, 0.2, 0.5, 0x8a949c), sp.x, y + 0.2, sp.z); P(cylG(0.07, 0.07, 0.4, 0xe0b020, 6), sp.x, y + 0.6, sp.z); }
       this.sprays.push({ x: sp.x, y: y + 0.7, z: sp.z, reach: sp.r * 0.95, phase: Math.random() });
     }
     if (parts.length) {
