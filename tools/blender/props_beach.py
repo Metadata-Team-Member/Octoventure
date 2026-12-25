@@ -86,9 +86,6 @@ class Builder:
 
 # 1. hull (solid grounded boat hull on y=0, white outer hull for HUE_KINDS tinting + wood seats)
 b = Builder("hull")
-b.cyl(0.95, 0.65, 0.72, 0xffffff, 0, 0.36, 0, seg=10)
-# stretch along Z by rebuilding with tapered boat sections on y=0..0.78
-b.bm.clear()
 b.box(1.85, 0.62, 4.0, 0xffffff, 0, 0.32, 0, bevel=0.22)
 b.cone(0.88, 1.65, 0xffffff, 0, 0.36, 2.75, seg=6, rx=math.pi/2)
 b.box(1.65, 0.14, 3.9, 0x6d4a2e, 0, 0.62, -0.05)
