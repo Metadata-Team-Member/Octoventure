@@ -50,7 +50,24 @@ export class DevTools {
   }
   closeBox() { const el = this.box; if (!el) return; this.box = null; el.remove(); this.game.canvas.focus?.(); }
   /** run a typed command; unknown ones do nothing */
-  run(cmd) { if (cmd === 'fly') return this.enterFly(); return false; }
+  run(cmd) {
+    if (cmd === 'fly') return this.enterFly();
+    if (cmd === 'speed') return this.toggleSpeed();
+    return false;
+  }
+  /** toggle the octopus between normal speed and 4x, on land and in water. Not saved. */
+  toggleSpeed() {
+    const o = this.game.octopus;
+    if (!o) return false;
+    o.devSpeed = o.devSpeed === 4 ? 1 : 4;
+    const hud = this.game.playHud;
+    if (hud) {
+      hud.showing = null;
+      if (hud.el?.toasts) hud.el.toasts.innerHTML = '';
+      hud.toasts.unshift({ text: o.devSpeed === 4 ? 'Speed x4 ON' : 'Speed x4 OFF', kind: 'note' });
+    }
+    return true;
+  }
 
   enterFly() {
     const g = this.game, cam = g.camera, i = g.input;

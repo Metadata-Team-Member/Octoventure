@@ -48,6 +48,15 @@ function makeSurface(w) {
 
 // ---- bottom vertices of a geometry (lowest band), cached
 const botCache = new WeakMap();
+const topCache = new WeakMap();
+// contact points of a geometry turned upside down: its highest band, which ends up underneath
+function topBand(geo) {
+  let c = topCache.get(geo); if (c) return c;
+  geo.computeBoundingBox(); const bb = geo.boundingBox, h = bb.max.y - bb.min.y, pos = geo.attributes.position, pts = [];
+  const band = bb.max.y - Math.max(0.02, h * 0.06);
+  for (let i = 0; i < pos.count; i++) if (pos.getY(i) >= band) pts.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+  c = { pts, h, minY: bb.min.y }; topCache.set(geo, c); return c;
+}
 function bottom(geo) {
   let c = botCache.get(geo); if (c) return c;
   geo.computeBoundingBox(); const bb = geo.boundingBox, h = bb.max.y - bb.min.y, pos = geo.attributes.position, pts = [];
@@ -116,7 +125,9 @@ const t0 = performance.now();
 function auditSet(w, seed, surf, items, waterItems) {
   const v = new THREE.Vector3();
   for (const it of items) {
-    const b = bottom(it.geo);
+    // rocks turned upside down (Blender rock variety): measure the contact points of the flipped shape
+    const upY = new THREE.Vector3(0, 1, 0).transformDirection(it.m).y;
+    const b = upY < 0 ? topBand(it.geo) : bottom(it.geo);
     let hover = -1e9, bury = -1e9;
     for (const p of b.pts) {
       v.copy(p).applyMatrix4(it.m);

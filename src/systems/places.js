@@ -759,7 +759,7 @@ export class Places {
   shelf() {
     const g = blenderExtra('shelf');
     if (g) {
-      const m = new THREE.Mesh(g, this.vcMat());
+      const m = new THREE.Mesh(g, this._vcMat());
       m.position.set(this.wx(-2.2), 0.95, this.wz(1.7));
       this.addMesh(m);
       this.boxes.push({ x: this.wx(-2.2), z: this.wz(1.7), hw: 0.45, hd: 0.14, climb: true, h: 1.0 });

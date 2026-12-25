@@ -1213,11 +1213,33 @@ const uiBefore = await E(() => document.body.innerText.trim());
       let bowl = null, slab = 0, deck = 0;
       n.mesh.traverse((o) => {
         const p = o.geometry?.parameters;
-        if (!p) return;
-        if (o.geometry.type === 'SphereGeometry') bowl = p.thetaStart;
-        if (o.geometry.type === 'BoxGeometry') {
-          if (p.height > 0.1 && p.height < 0.22 && p.width > 0.6) slab = p.height;
-          if (p.depth > deck) deck = p.depth;
+        if (p) {
+          if (o.geometry.type === 'SphereGeometry') bowl = p.thetaStart;
+          if (o.geometry.type === 'BoxGeometry') {
+            if (p.height > 0.1 && p.height < 0.22 && p.width > 0.6) slab = p.height;
+            if (p.depth > deck) deck = p.depth;
+          }
+          return;
+        }
+        // Blender nooks are merged meshes with no primitive parameters: read the same shapes from the bounds
+        if (!o.isMesh || !o.geometry) return;
+        o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox, sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
+        if (n.id === 'sun' && sy > 0.1 && sy < 0.22 && sx > 0.6) slab = sy;
+        if (n.id === 'jetty') deck = Math.max(deck, sx, sz);
+        if (n.id === 'shell') {
+          const pos = o.geometry.attributes.position;
+          let cx = 0, cz = 0;
+          for (let i = 0; i < pos.count; i++) { cx += pos.getX(i); cz += pos.getZ(i); }
+          cx /= pos.count; cz /= pos.count;
+          let mid = 9, rim = -9, rimR = 0;
+          for (let i = 0; i < pos.count; i++) rimR = Math.max(rimR, Math.hypot(pos.getX(i) - cx, pos.getZ(i) - cz));
+          for (let i = 0; i < pos.count; i++) {
+            const r = Math.hypot(pos.getX(i) - cx, pos.getZ(i) - cz), y = pos.getY(i);
+            if (r < rimR * 0.25) mid = Math.min(mid, y);
+            if (r > rimR * 0.75) rim = Math.max(rim, y);
+          }
+          bowl = rim - mid > 0.08 && sy < Math.max(sx, sz) * 0.6 ? 1.57 : 0;
         }
       });
       return { id: n.id, y: +n.mesh.position.y.toFixed(3), h: +w.heightAt(n.x, n.z).toFixed(3), sea: w.seaLevel, bowl, slab, deck, dry: !w.isSea(n.x, n.z) && w.heightAt(n.x, n.z) >= 0.75 };

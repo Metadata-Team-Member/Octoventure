@@ -376,10 +376,10 @@ export class Octopus {
       const armourMul = water && this.swim > 0.3 && this.armourSwim != null ? this.armourSwim : 1;
       const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul * armourMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
-      let targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult : 0;
+      let targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult * (this.devSpeed === 4 ? 4 : 1) : 0;
       if ((this.burstT || 0) > 0) {
         this.burstT = Math.max(0, this.burstT - dt);
-        targetSpeed = Math.max(targetSpeed, base * 1.9 * this.moveMult);
+        targetSpeed = Math.max(targetSpeed, base * 1.9 * this.moveMult * (this.devSpeed === 4 ? 4 : 1));
       }
       this.speed = damp(this.speed, targetSpeed, 12, dt);
       this.moving = this.speed > 0.5 * this.sz;
