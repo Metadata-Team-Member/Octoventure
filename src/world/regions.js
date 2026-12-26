@@ -105,7 +105,7 @@ function water(ctx) {
       const r = rnd.range(rr[0], rr[1]);
       if (w.typeAt(s.x, s.z) === 'road') continue;
       if (opts.spread !== undefined && w._ringStats(s.x, s.z, r).spread > opts.spread) continue;
-      reg.waters.push(w._addWater(kind, s.x, s.z, r, { depth: opts.depth ?? 0.1 }));
+      reg.waters.push(w._addWater(kind, s.x, s.z, r, { depth: opts.depth ?? (kind === 'puddle' ? 0.22 : 0.1) }));
       made++;
     }
   };

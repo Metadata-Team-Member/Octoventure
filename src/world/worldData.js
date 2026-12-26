@@ -741,7 +741,7 @@ export class WorldData {
     // a still pool is a level dip: its water level is the LOWEST ground around its rim, so carving only ever digs (never
     // builds a lip) and the surface can never stand above the ground on the downhill side. Streams follow the slope instead.
     const H = opts.H ?? (STILL.has(kind) && opts.carve !== false ? this._ringMin(x, z, r) : this.baseHeight(x, z));
-    const w = { kind, x, z, r, H, carve: opts.carve !== false, depth: opts.depth ?? 0.1 };
+    const w = { kind, x, z, r, H, carve: opts.carve !== false, depth: opts.depth ?? (kind === 'puddle' ? 0.22 : 0.1) };
     this.waters.push(w);
     this.waterHash.add(x, z, r, w);
     this.centreHash.add(x, z, 0, w);
@@ -933,7 +933,7 @@ export class WorldData {
         if (this.typeAt(s.x, s.z) === 'road') continue;
         if (opts.spread !== undefined && this._ringStats(s.x, s.z, r).spread > opts.spread) continue;     // too sloped to hold a level pool
         if (this.creekDist(s.x, s.z) < r + 12) continue;                                                     // the creek carves its own banks: keep pools clear of them
-        this._addWater(kind, s.x, s.z, r, { depth: opts.depth ?? 0.1 });
+        this._addWater(kind, s.x, s.z, r, { depth: opts.depth ?? (kind === 'puddle' ? 0.22 : 0.1) });
         made++;
       }
       return made;

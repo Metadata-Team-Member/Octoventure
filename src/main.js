@@ -78,7 +78,9 @@ import shellsUrl from './assets/models/shells.glb?url';
 import { installTreesFromUrl } from './world/treeModel.js';
 import treesUrl from './assets/models/trees.glb?url';
 import { installFloraFromUrl } from './world/floraModel.js';
+import { installPuddlesFromUrl } from './world/puddleModel.js';
 import floraUrl from './assets/models/flora.glb?url';
+import puddlesUrl from './assets/models/puddles.glb?url';
 
 const npcSlot = import.meta.glob('./assets/models/coralhaven_npcs.glb', { query: '?url', import: 'default', eager: true });
 const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { query: '?url', import: 'default', eager: true });
@@ -134,6 +136,7 @@ async function boot() {
   try { await installShellsFromUrl(shellsUrl); } catch { /* shells keep the code-built shapes */ }
   try { await installTreesFromUrl(treesUrl); } catch { /* trees keep the code-built shapes */ }
   try { await installFloraFromUrl(floraUrl); } catch { /* rocks and plants keep the code-built shapes */ }
+  try { await installPuddlesFromUrl(puddlesUrl); } catch { /* puddles keep the flat water circles */ }
   try {
     const npcs = Object.values(npcSlot)[0];
     const chest = Object.values(chestSlot)[0];
