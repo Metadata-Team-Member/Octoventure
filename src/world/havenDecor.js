@@ -725,14 +725,6 @@ function writeItems(mesh, items, dummy, lift = 0, tail = 0) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-const RAYS = [
-  { lx: -8, lz: 2, ph: 0.2 },
-  { lx: -2, lz: -7, ph: 1.1 },
-  { lx: 4, lz: 6, ph: 2.0 },
-  { lx: 9, lz: -3, ph: 2.8 },
-  { lx: 1, lz: 11, ph: 3.6 },
-];
-
 export function addHavenDecor(village, world, plan) {
   const dress = village.dress;
   if (!dress || !plan) return;
@@ -826,18 +818,6 @@ export function addHavenDecor(village, world, plan) {
   paint(flags, layout.flags, (_it, i) => (buntingGlb ? 0xffffff : (i % 2 ? 0x85a35c : 0x5c8045)));
   dress.add(flags);
 
-  const rayMat = new THREE.MeshBasicMaterial({
-    color: 0xc9fff7, transparent: true, opacity: 0.16, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  });
-  rayMat.forceSinglePass = true;
-  village.keepMat(rayMat);
-  const rays = makeInstances(village, new THREE.PlaneGeometry(1.15, 1), rayMat, RAYS.length);
-  rays.name = 'haven-rays';
-  rays.receiveShadow = false;
-  rays.count = RAYS.length;
-  dress.add(rays);
-
   const lifeMeshes = {};
   for (const kind of LIFE_SLOT_NAMES) {
     const items = layout.life.filter((q) => q.kind === kind);
@@ -884,7 +864,7 @@ export function addHavenDecor(village, world, plan) {
 
   village.havenDraw = {
     fountains, pearl, hasFountainGlow, stoneMesh, stoneGlow, coralMeshes,
-    lanterns, lglow, hasLanternGlow, flags, rays, lifeMeshes,
+    lanterns, lglow, hasLanternGlow, flags, lifeMeshes,
   };
   syncPlotDecor(village, village.plotOwned || []);
   syncHavenDecor(village, world, 0, 0);
@@ -981,27 +961,6 @@ export function syncHavenDecor(village, world, t, dt = 0) {
   for (const k in draw.lifeMeshes) {
     draw.lifeMeshes[k].mesh.instanceMatrix.needsUpdate = true;
     if (draw.lifeMeshes[k].glowMesh) draw.lifeMeshes[k].glowMesh.instanceMatrix.needsUpdate = true;
-  }
-
-  const rays = draw.rays;
-  const cam = village._cam;
-  if (rays && layout.fountain) {
-    const cx = layout.fountain.x - 3.55;
-    const cz = layout.fountain.z - 0.35;
-    const floor = layout.fountain.y;
-    for (let i = 0; i < RAYS.length; i++) {
-      const r = RAYS[i];
-      const x = cx + r.lx + Math.sin(t * 0.07 + r.ph) * 1.4;
-      const z = cz + r.lz + Math.cos(t * 0.05 + r.ph) * 1.1;
-      const y = floor + 4.2;
-      dummy.position.set(x, y, z);
-      dummy.scale.set(1, 8.2, 1);
-      if (cam) dummy.lookAt(cam.position.x, y, cam.position.z);
-      else dummy.rotation.set(0, r.ph, 0);
-      dummy.updateMatrix();
-      rays.setMatrixAt(i, dummy.matrix);
-    }
-    rays.instanceMatrix.needsUpdate = true;
   }
 
   const f = layout.fountain;
