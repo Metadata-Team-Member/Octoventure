@@ -106,6 +106,12 @@ export class WorldData {
     this._placeStart();
     this._placeWater();
     this.freezeTerrain();                 // everything below is placed on the exact terrain mesh
+    // On the steep snow slope, overlapping stream discs pull the carved bed away from the smoothed water height.
+    // Seat the visible headwater ribbon just above the drawn bed so it neither floats nor sinks in.
+    for (const p of this.creek) {
+      if (!p.melt || p.H == null) continue;
+      p.H = this.heightAt(p.x, p.z) + 0.08;
+    }
     placeAreas(this);
     // gatherables (crabs, kelp, pebbles ...): their own random stream, so adding / tuning them never moves anything else
     const gr = mulberry32((seed ^ 0x6a7e51) >>> 0), e = 30;
@@ -210,12 +216,36 @@ export class WorldData {
     };
     // the river rises at the foot of the northern ranges and winds south through every band to the estuary
     const S = { x: 40 + rnd.range(-30, 30), z: EDGE.north + 40 };
-    const main = mk(S, E, 68);
+    let main = mk(S, E, 68);
     // a tributary from the bush wetland that joins the main river out in the farmland
     const j = main[Math.floor(main.length * 0.62)];
     rnd();
     const S2 = { x: -230, z: -150 };
     const trib = mk(S2, j, 30);
+    // Extend the main river upstream from the wasteland source into the snow on the northern ranges.
+    // Existing nodes stay put; only new headwater nodes are prepended, then s is renormalised.
+    {
+      const head = main[0];
+      const snowZ = -824;
+      const span = head.z - snowZ;
+      const steps = Math.max(6, Math.round(span / 2.4));
+      const extra = [];
+      for (let i = steps; i >= 1; i--) {
+        const t = i / steps;
+        const z = head.z - span * t;
+        const x = head.x + Math.sin(t * 4.6) * 7 * Math.sin(Math.PI * t);
+        extra.push({ x, z, s: 0, melt: true });
+      }
+      main = extra.concat(main);
+      let total = 0;
+      const lens = [0];
+      for (let i = 1; i < main.length; i++) {
+        total += Math.hypot(main[i].x - main[i - 1].x, main[i].z - main[i - 1].z);
+        lens.push(total);
+      }
+      for (let i = 0; i < main.length; i++) main[i].s = total ? lens[i] / total : 0;
+      this.creekMelt = { x: main[0].x, z: main[0].z };
+    }
     this.creek = main; this.creekTrib = trib;
     for (const list of [main, trib]) list.forEach((p, i) => { if (i % 3 === 0) this.creekHash.add(p.x, p.z, 26, p); });
   }
@@ -908,9 +938,14 @@ export class WorldData {
           list[i].H = H;
           const p = list[i];
           if (this.tAt(p.x, p.z) > 0.985) break;
-          const r = lerp(r0, r1, s) * (s > 0.9 ? 1 + (s - 0.9) * 12 : 1);
+          let r = lerp(r0, r1, s) * (s > 0.9 ? 1 + (s - 0.9) * 12 : 1);
+          if (list === this.creek && p.melt) {
+            // taper toward the snowmelt source
+            const k = Math.min(1, Math.max(0, (p.z - (-824)) / ((EDGE.north + 40) - (-824))));
+            r = lerp(0.7, r, 0.25 + 0.75 * k);
+          }
           list[i].r = r; list[i].i = i; list[i].arm = list === this.creekTrib ? 1 : 0;
-          if (i % 2 === 0) {
+          if (i % 2 === 0 || p.melt) {
             // t241u: a stream disc never hangs over a dip in its rim (the window average can sit above a local hollow)
             let Hd = H;
             if (s <= 0.93) { for (let k = 0; k < 8; k++) { const a = k * 0.785; Hd = Math.min(Hd, this.baseHeight(p.x + Math.cos(a) * r * 1.15, p.z + Math.sin(a) * r * 1.15) - 0.06); } }

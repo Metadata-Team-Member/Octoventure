@@ -831,6 +831,62 @@ export class WorldView {
     this.river = sheet(base, 'river', 2);
     this.riverFlow = sheet(flow, 'riverFlow', 3);
     this.riverFlow.position.y = 0.015;
+    this._buildSnowmelt();
+  }
+
+  /** Pale meltwater foam and sparkles where the snow feeds the river. Two draw calls. */
+  _buildSnowmelt() {
+    const w = this.world;
+    const head = w.creek?.[0];
+    if (!head || !w.banded) return;
+    const next = w.creek[Math.min(4, w.creek.length - 1)];
+    let dx = next.x - head.x, dz = next.z - head.z;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len; dz /= len;
+    const y = (head.H ?? w.heightAt(head.x, head.z)) + 0.08;
+    const foam = new THREE.Group();
+    foam.name = 'snowmelt';
+    const mat = this.track(new THREE.MeshBasicMaterial({
+      color: 0xf4fbff, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    // frothy patch plus two short rills running down into the stream
+    const patch = new THREE.Mesh(this.track(new THREE.CircleGeometry(2.4, 18)), mat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.scale.set(1.15, 1, 0.85);
+    patch.position.set(head.x - dx * 1.1, y, head.z - dz * 1.1);
+    patch.renderOrder = 4;
+    foam.add(patch);
+    for (const side of [-1, 1]) {
+      const rill = new THREE.Mesh(this.track(new THREE.PlaneGeometry(0.55, 4.2)), mat);
+      rill.rotation.x = -Math.PI / 2;
+      rill.rotation.z = Math.atan2(dx, dz) + side * 0.28;
+      rill.position.set(head.x - dx * 2.2 + (-dz) * side * 1.1, y + 0.02, head.z - dz * 2.2 + dx * side * 1.1);
+      rill.renderOrder = 4;
+      foam.add(rill);
+    }
+    this.root.add(foam);
+    this.snowmelt = foam;
+
+    const N = 36;
+    const pts = new Float32Array(N * 3);
+    this.meltSeeds = [];
+    for (let i = 0; i < N; i++) {
+      this.meltSeeds.push({ u: Math.random(), side: (Math.random() - 0.5) * 2.2, ph: Math.random() * 6.28 });
+      pts[i * 3] = head.x; pts[i * 3 + 1] = y; pts[i * 3 + 2] = head.z;
+    }
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+    this.track(pg);
+    const pm = this.track(new THREE.PointsMaterial({
+      color: 0xeaf8ff, size: 0.28, transparent: true, opacity: 0.85, depthWrite: false, sizeAttenuation: true,
+    }));
+    const spark = new THREE.Points(pg, pm);
+    spark.name = 'snowmeltSparkles';
+    spark.frustumCulled = false;
+    spark.renderOrder = 5;
+    this.root.add(spark);
+    this.meltSpark = spark;
+    this.meltHead = { x: head.x, z: head.z, y, dx, dz };
   }
 
   // ------------------------------------------------------------ tide line: two wispy foam sheets on the coast curve
@@ -1433,6 +1489,20 @@ export class WorldView {
     this.sea.position.y = w.seaLevel;
     if (this._uSea) this._uSea.value = w.seaLevel;
     if (this.riverFlowTex) this.riverFlowTex.offset.x = -t * 0.42;
+    if (this.meltSpark && this.meltHead) {
+      const h = this.meltHead, arr = this.meltSpark.geometry.attributes.position.array;
+      for (let i = 0; i < this.meltSeeds.length; i++) {
+        const sd = this.meltSeeds[i];
+        const u = (sd.u + t * 0.18) % 1;
+        // droplets drift from the snow down into the head of the stream
+        const along = -3.2 + u * 5.4;
+        arr[i * 3] = h.x + h.dx * along + (-h.dz) * sd.side * (1 - u * 0.45);
+        arr[i * 3 + 1] = h.y + 0.15 + Math.sin(t * 2.2 + sd.ph) * 0.12 + (1 - u) * 0.35;
+        arr[i * 3 + 2] = h.z + h.dz * along + h.dx * sd.side * (1 - u * 0.45);
+      }
+      this.meltSpark.geometry.attributes.position.needsUpdate = true;
+      if (this.snowmelt) this.snowmelt.children[0].material.opacity = 0.62 + 0.12 * Math.sin(t * 1.4);
+    }
     if (this.foamMatA) {
       const wash = 0.15 * Math.sin(t * 0.8);
       this.foamMatA.userData.uWash.value = wash;

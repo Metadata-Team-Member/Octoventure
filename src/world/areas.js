@@ -514,7 +514,8 @@ function riverside(ctx) {
     }
   }
   // stepping stones & driftwood along the creek; fallen logs on the banks
-  for (let i = 0; i < w.creek.length; i += 9) {
+  const creek0 = Math.max(0, w.creek.findIndex((p) => !p.melt));
+  for (let i = creek0; i < w.creek.length; i += 9) {
     const p = w.creek[i]; if (w.tAt(p.x, p.z) > 0.88) break;
     const a = rnd() * 6.28, d = rnd.range(1.5, 3.2);
     const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
@@ -723,9 +724,10 @@ function hidesAndTunnels(ctx) {
   }
   // culverts: wet crossings under the creek banks, outfall pipes at the estuary
   let n = 0;
-  for (let i = 0; i < w.creek.length && n < Math.round(4 * K); i += 31) {
+  const culvert0 = Math.max(0, w.creek.findIndex((p) => !p.melt));
+  for (let i = culvert0; i < w.creek.length && n < Math.round(4 * K); i += 31) {
     const p = w.creek[i], q = w.creek[Math.min(w.creek.length - 1, i + 1)];
-    if (i < 20 || w.tAt(p.x, p.z) > 0.8) continue;
+    if (i - culvert0 < 20 || w.tAt(p.x, p.z) > 0.8) continue;
     const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1;
     const nx = -dz / l, nz = dx / l;
     const A = { x: p.x + nx * 7, z: p.z + nz * 7 }, Bp = { x: p.x - nx * 7, z: p.z - nz * 7 };
