@@ -980,7 +980,7 @@ export class Village {
       const top = world.heightAt(t.x, t.z) + t.lift;
       world.havenTerraces.push({ x: t.x, z: t.z, hw: t.hw, hd: t.hd, top });
       // Make the full terrace panel solid underneath its top surface so the octopus never sinks under the stage on phone or PC
-      world._addBox(t.x, t.z, t.hw, t.hd, { kind: 'haven', climb: false, ceiling: top - 0.15 });
+      world._addBox(t.x, t.z, t.hw, t.hd, { kind: 'haven', climb: false, terrace: true, ceiling: top - 0.15 });
     }
     if (plan.bench) {
       const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;

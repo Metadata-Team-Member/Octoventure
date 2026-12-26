@@ -1117,6 +1117,8 @@ export class WorldData {
           const d = Math.hypot(dx, dz);
           if (d < rad) {
             if (d > 1e-5) { out.x = px + (dx / d) * rad; out.z = pz + (dz / d) * rad; }
+            else if (c.terrace) { // already under a solid terrace panel: the octopus is lifted onto its top instead of shoved out sideways
+            }
             else { // inside the box: push along shortest axis
               const ox = c.hw - Math.abs(out.x - c.x), oz = c.hd - Math.abs(out.z - c.z);
               if (ox < oz) out.x += Math.sign(out.x - c.x || 1) * (ox + rad); else out.z += Math.sign(out.z - c.z || 1) * (oz + rad);

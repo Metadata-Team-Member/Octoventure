@@ -509,6 +509,9 @@ const shot = await page.evaluate(() => {
   const G = window.__game, g = G.game;
   if (g.paused) g.setPaused(false);
   G.clearPredators();
+  // Puddle thinning shifts where later things land, so a wild gull can already have flown past earlier in this run.
+  // Forget it here so the photo below is still checked as a first discovery.
+  if (g.journal.seen.delete('gull') && g._seenN != null) g._seenN = g.journal.seen.size;
   const had = g.journal.has('gull');
   const stamps0 = g.stampN || 0;
   G.spawnPredator('gull', 10, 0);

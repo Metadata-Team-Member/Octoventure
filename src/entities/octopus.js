@@ -15,7 +15,7 @@ import { combinedArmour } from '../systems/market.js';
 import { merge, at, tint } from '../world/models.js';
 import { installOctopusFromUrl, octopusTemplate, OCTO_HEX } from '../world/octopusModel.js';
 import octopusUrl from '../assets/models/octopus.glb?url';
-import { standHeightAt } from '../world/village.js';
+import { standHeightAt, terraceTopAt } from '../world/village.js';
 
 await installOctopusFromUrl(octopusUrl);
 
@@ -739,6 +739,8 @@ export class Octopus {
   updateVertical(dt, input, world) {
     // the Coralhaven plaza medallion is raised above the seabed: rest on its top instead of sinking into it
     const baseFloor = standHeightAt(world, this.x, this.z);
+    // Solid Coralhaven terrace panels: never stay underneath one, rise onto its top (sideways pushes would shove shoppers off the market lip)
+    if (baseFloor > this.y && !this.carried && !this.climb && !this.tunnel && terraceTopAt(world, this.x, this.z) != null) this.y = baseFloor;
     const rockY = world.rockSurfaceAt?.(this.x, this.z);
     const floor = rockY != null && rockY > baseFloor ? rockY : baseFloor;
     // `&&` returns false when climbing or tunnelling — that is not a deck, and it is not a height.
