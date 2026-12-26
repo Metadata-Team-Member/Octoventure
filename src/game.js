@@ -49,6 +49,7 @@ import { InkDecoy } from './systems/decoy.js';
 import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
+import { EwokCaves } from './systems/ewokCaves.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts } from './systems/missions.js';
@@ -437,7 +438,7 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.ewokCaves?.dispose(); this.ewokCaves = null; this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
@@ -546,7 +547,8 @@ void main(){
     this.haul?.reset();
     this.toys?.reset(this.world);
     this.nooks?.reset(this.world);
-    if (this.world) this.world.deckAt = (x, z) => this.nooks?.deckAt(x, z) ?? jettyDeckAt(this.world, x, z, this.octopus?.y);
+    this.ewokCaves = new EwokCaves(this);
+    if (this.world) this.world.deckAt = (x, z) => this.ewokCaves?.deckAt(x, z) ?? this.nooks?.deckAt(x, z) ?? jettyDeckAt(this.world, x, z, this.octopus?.y);
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
@@ -757,6 +759,7 @@ void main(){
       else if (this.village?.rangeNear(o.x, o.z, 3.2)) { this.startRange(); justOpened = true; }
       else if (this.village?.abilityNear(o.x, o.z, 3.2)) { this.openAbility(); justOpened = true; }
       else if (this.village?.benchNear(o.x, o.z, 3.2)) { this.openPlotDecor(); justOpened = true; }
+      else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
     const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen));
@@ -923,6 +926,7 @@ void main(){
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
+    if (!this.places?.indoor) this.ewokCaves?.update(dt, o);
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) {
@@ -991,9 +995,10 @@ void main(){
       const ability = !quiet && !npcNear && !stall && !chest && !armour && !range && playing && !talking && !marketing && !this.places?.indoor && this.village?.abilityNear(o.x, o.z, 3.2);
       const plot = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
       const bench = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
+      const caveChest = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !this.places?.indoor && this.ewokCaves?.nearChest(o.x, o.z, 3.3);
       const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
       this._atRange = !!(playing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 8));
-      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench);
+      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (chest) hint.textContent = 'Press E — Storage chest';
       else if (armour) hint.textContent = 'Press E — Armourer';
@@ -1002,6 +1007,7 @@ void main(){
       else if (plot && bench) hint.textContent = 'Home Plot. Press Tab for the Satchel, craft at this bench if you need to, choose Den, and place it in the marked square. Decorate it with things you carry. Press E — Home decor.';
       else if (plot) hint.textContent = 'Home Plot. Open the Satchel with Tab, choose Den, and place it in the marked square. Then decorate it with things you carry.';
       else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench. Press E — Home decor.';
+      else if (caveChest) hint.textContent = 'E · Open Cave Chest (+20 Pearls)';
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
     }
@@ -1356,8 +1362,11 @@ void main(){
     // swimming at depth: the camera drops down beside the octopus so the water is visible around it
     const dv = o.dive || 0;
     const want = _camWant.set(tx + off.x, ty + C.height * 0.4 * k + off.y * (1 - dv * 0.8) - dv * 0.5 * k, tz + off.z);
-    const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
-    if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
+    const caveFloorY = (!this.places?.indoor && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null;
+    if (caveFloorY == null) {
+      const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
+      if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
+    }
     if (!this.camInit || snap) { this.camPos.copy(want); this.camInit = true; }
     else this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
     this.camera.position.copy(this.camPos);
