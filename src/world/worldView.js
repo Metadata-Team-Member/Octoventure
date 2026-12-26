@@ -8,6 +8,7 @@
 //  are built near-first (a few ms per frame), hidden beyond the fog, and the
 //  small stuff (grass, flowers ...) is further culled by distance.
 // =====================================================================
+import { rockMeshSurfaceAt } from './placement.js';
 import * as THREE from 'three';
 import { blenderPropStreet } from './propsStreetModel.js';
 import { reefFishTemplate } from './reefFishModel.js';
@@ -338,7 +339,9 @@ export class WorldView {
           }`);
     });
     this.waterMat = this.track(toonMat({ color: 0x4aa8dc, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    this.lib = buildGeoLib();                       // the same geometry the placement audit uses
+    this.lib = buildGeoLib();
+    this.world._rockLib = this.lib;
+    this.world.rockMeshSurfaceAt = rockMeshSurfaceAt;                       // the same geometry the placement audit uses
     const L = this.lib;
     this.geo = {
       tree: Object.fromEntries(Object.entries(L.tree).map(([k, g]) => [k, this.track(g)])),

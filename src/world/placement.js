@@ -13,6 +13,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { GATHER_TILT } from './gatherModels.js';
+import { buildGeoLib } from './geoLib.js';
 
 /** 1 cm at octopus scale (octopus ~1.5 u ~ 20 cm): the largest gap allowed under any object */
 export const TOL = 0.0315;     // 1 cm at octopus scale: the octopus is ~20 cm = 0.63 u (CONFIG.octopus.size * 1.5 u model)
@@ -239,3 +240,73 @@ export function placedItems(world, lib, opts = {}) {
 /** which model a collectible shell uses: scallop 'c', turban 't' or cowrie 'k' (by index, so the audit and the renderer agree) */
 export const shellKind = (i) => ['c', 't', 'k'][i % 3];
 export const shellScale = (i) => 0.85 + ((i * 37) % 10) / 14;
+
+
+/** Highest point of the rendered rock mesh under (x, z), or null when the vertical line misses every walkable rock. */
+const ROCK_CLEAR = 0.02;
+function rockTriangles(world) {
+  if (world._rockTris) return world._rockTris;
+  const lib = world._rockLib || (world._rockLib = buildGeoLib());
+  const geo = lib.rock;
+  const gh = geoHeight(geo);
+  const pos = geo.attributes.position;
+  const idx = geo.index;
+  const triCount = idx ? idx.count / 3 : pos.count / 3;
+  const byKey = new Map();
+  const add = (cat, sub, o) => {
+    const m = new THREE.Matrix4();
+    seat(world, geo, instanceSpec(cat, sub, o, gh), m);
+    const tris = [];
+    const v = new THREE.Vector3();
+    const pts = [];
+    for (let t = 0; t < triCount; t++) {
+      for (let k = 0; k < 3; k++) {
+        const vi = idx ? idx.getX(t * 3 + k) : t * 3 + k;
+        v.fromBufferAttribute(pos, vi).applyMatrix4(m);
+        pts.push(v.x, v.y, v.z);
+      }
+    }
+    tris.push(...pts);
+    byKey.set(o.x.toFixed(2) + ',' + o.z.toFixed(2), new Float32Array(tris));
+  };
+  for (const o of world.decor?.rocks || []) add('rock', 'r', o);
+  for (const o of world.decor?.reef || []) if (o.kind === 'rock') add('reef', 'rock', o);
+  world._rockTris = byKey;
+  return byKey;
+}
+
+function triHeight(tris, x, z) {
+  let best = null;
+  for (let i = 0; i < tris.length; i += 9) {
+    const ax = tris[i], ay = tris[i + 1], az = tris[i + 2];
+    const bx = tris[i + 3], by = tris[i + 4], bz = tris[i + 5];
+    const cx = tris[i + 6], cy = tris[i + 7], cz = tris[i + 8];
+    const v0x = bx - ax, v0z = bz - az, v1x = cx - ax, v1z = cz - az, v2x = x - ax, v2z = z - az;
+    const den = v0x * v1z - v1x * v0z;
+    if (Math.abs(den) < 1e-10) continue;
+    const u = (v2x * v1z - v1x * v2z) / den;
+    const v = (v0x * v2z - v2x * v0z) / den;
+    if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
+    const y = ay + u * (by - ay) + v * (cy - ay);
+    if (best == null || y > best) best = y;
+  }
+  return best;
+}
+
+export function rockMeshSurfaceAt(world, x, z) {
+  const list = world.colHash.at(x, z);
+  let best = null;
+  let map = null;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (!c.walkOver) continue;
+    if (!map) map = rockTriangles(world);
+    const tris = map.get(c.x.toFixed(2) + ',' + c.z.toFixed(2));
+    if (!tris) continue;
+    const y = triHeight(tris, x, z);
+    if (y == null) continue;
+    const top = y + ROCK_CLEAR;
+    if (best == null || top > best) best = top;
+  }
+  return best;
+}

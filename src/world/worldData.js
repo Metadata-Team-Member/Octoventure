@@ -1050,6 +1050,7 @@ export class WorldData {
   /** push a circle of radius `rad` at (x,z) out of obstacles; returns {x,z,hit} */
   /** Smooth walkable dome height across all rocks at (x, z), or null if off every rock. */
   rockSurfaceAt(x, z) {
+    if (this.rockMeshSurfaceAt) return this.rockMeshSurfaceAt(this, x, z);
     const list = this.colHash.at(x, z);
     let best = null;
     for (let i = 0; i < list.length; i++) {

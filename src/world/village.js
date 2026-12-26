@@ -2,11 +2,12 @@ import { blenderVillageShark } from './villageSharkModel.js';
 import { blenderHavenVillage } from './havenVillageModel.js';
 // Sunken coral and shell village. Procedural rounded toon meshes, no textures.
 import * as THREE from 'three';
-import { toonMat, outlineMat, outline } from './toon.js';
+import { toonMat, outlineMat, outline, addPatch } from './toon.js';
 import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
 import { planVillage } from './villagePlan.js';
-import { SHORE_Z } from './bands.js';
+import { SHORE_Z, HAVEN } from './bands.js';
+import { waterDisc } from './placement.js';
 import { coralhavenPiece, coralhavenSlot } from './coralhavenModel.js';
 import { addHavenDress, syncHavenDress } from './havenDress.js';
 import { planHavenDecor, syncPlotDecor } from './havenDecor.js';
@@ -36,12 +37,42 @@ export function terraceTopAt(world, x, z) {
 }
 
 /** ground a character stands on: the seabed, or the plaza medallion / terrace stage top where higher */
+/** Local height of a modelled puddle surface. Local y = 0 is the water, seated at y0 + 0.16. */
+const PUDDLE_SEAT = 0.16;
+function puddleLocalY(f) {
+  if (f <= 0.55) return -0.09;
+  if (f <= 0.90) return -0.09 + (f - 0.55) / 0.35 * 0.14;
+  if (f <= 1.00) return 0.05;
+  if (f <= 1.28) return 0.045 + (f - 1.00) / 0.28 * (-0.345);
+  return -0.30;
+}
+export function puddleStandAt(world, x, z) {
+  const list = world.carveHash?.at(x, z);
+  if (!list || !list.length) return null;
+  let best = null;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if ((o.kind !== 'puddle' && o.kind !== 'pond') || !o.carve) continue;
+    const d = waterDisc(world, o);
+    const f = Math.hypot(x - o.x, z - o.z) / d.r;
+    if (f > 1.28) continue;
+    const seat = d.y0 + PUDDLE_SEAT;
+    // Inside the water, stand on the water. On the rim and outer skirt, stand on the mud.
+    const local = f <= 0.78 ? 0.012 : puddleLocalY(f) + 0.012;
+    const y = seat + local;
+    if (best == null || y > best) best = y;
+  }
+  return best;
+}
+
 export function standHeightAt(world, x, z) {
   let h = world.heightAt(x, z);
   const t = plazaTopAt(world, x, z);
   if (t != null && t > h) h = t;
   const tt = terraceTopAt(world, x, z);
   if (tt != null && tt > h) h = tt;
+  const pw = puddleStandAt(world, x, z);
+  if (pw != null && pw > h) h = pw;
   return h;
 }
 
@@ -369,9 +400,11 @@ export class Village {
 
     const shark = new THREE.Group();
     shark.name = 'shark';
-    const body = mesh(this.keepGeo(sharkGeo()), this.keepMat(toonMat({ vertexColors: true })));
+    const sharkGeometry = this.keepGeo(sharkGeo());
+    const body = mesh(sharkGeometry, this.keepMat(this.sharkSwimMat(toonMat({ vertexColors: true }), sharkGeometry)));
     shark.add(body);
-    outline(shark, this.outline);
+    // Own outline material so the ink line bends with the tail instead of staying rigid.
+    outline(shark, this.keepMat(this.sharkSwimMat(outlineMat(0x1a2430, 0.9), sharkGeometry)));
     shark.userData.loop = plan.shark;
     shark.userData.ang = (world.seed % 628) / 100;
     this.shark = shark;
@@ -410,7 +443,8 @@ export class Village {
     this.seatColliders(world, plan);
     this.seedMarket(world, plan);
     addHavenDress(this, world, plan);
-    world.marketCalm = { x: plan.x, z: plan.z, r: 34 };
+    // No sea current anywhere in the Coralhaven basin: the flat floor (54 m) plus the rim (88 m) and a buffer past the rim.
+    world.marketCalm = { x: plan.x, z: plan.z, r: HAVEN.rimR + 10 };
     return plan;
   }
 
@@ -495,6 +529,38 @@ export class Village {
     put('omktshell', 'shellhalf', 1.25, -0.45);
   }
 
+  /** Subtle side-to-side tail swim: a body wave starts behind the head and grows toward the tail, plus a slight whole-body sway. */
+  sharkSwimMat(mat, geo) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    const head = bb.max.z, len = Math.max(0.5, bb.max.z - bb.min.z);
+    const halfW = Math.max(0.2, (bb.max.x - bb.min.x) * 0.5);
+    this.sharkSwimU = this.sharkSwimU || { value: new THREE.Vector2(0, 1) };
+    const u = this.sharkSwimU;
+    const glsl = `
+{
+  float skS = clamp((${head.toFixed(3)} - position.z) / ${len.toFixed(3)}, 0.0, 1.0);
+  float skA = uSharkSwim.x * 2.6;
+  float skTail = smoothstep(0.25, 1.0, skS);
+  skTail *= skTail;
+  float skLat = sin(skA - skS * 3.2) * skTail * ${(len * 0.075).toFixed(3)};
+  // gentle whole-body sway, small at the head
+  skLat += sin(skA * 0.5) * ${(len * 0.012).toFixed(3)} * (1.0 - skS * 0.5);
+  transformed.x += skLat * uSharkSwim.y;
+  // pectoral fins: out past the body sides, a small slow flap
+  float skPec = smoothstep(${(halfW * 0.55).toFixed(3)}, ${(halfW * 0.95).toFixed(3)}, abs(position.x))
+    * (1.0 - smoothstep(0.45, 0.75, skS));
+  transformed.y += sin(skA * 0.5 + 1.2) * skPec * ${(len * 0.018).toFixed(3)} * uSharkSwim.y;
+}`;
+    addPatch(mat, 'villageSharkSwim', (sh) => {
+      sh.uniforms.uSharkSwim = u;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform vec2 uSharkSwim;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + glsl);
+    });
+    return mat;
+  }
+
   placeShark(ang, world) {
     const s = this.shark;
     if (!s || !world) return;
@@ -544,6 +610,9 @@ export class Village {
     if (this.shark) {
       this.shark.userData.ang += dt * 0.18;
       this.placeShark(this.shark.userData.ang, world);
+      if (this.sharkSwimU) this.sharkSwimU.value.set(this.t, 1);
+      // slow, slight roll with the tail beat
+      this.shark.rotation.z = Math.sin(this.t * 1.3) * 0.035;
     }
     if (this.dress?.visible) syncHavenDress(this, world, this.t, dt, !!this.rangeActive);
   }
