@@ -21,11 +21,28 @@ export function plazaTopAt(world, x, z) {
   return (x - t.x) ** 2 + (z - t.z) ** 2 <= t.r * t.r ? t.y : null;
 }
 
-/** ground a character stands on: the seabed, or the plaza medallion top where that is higher */
+/** top of any raised Coralhaven terrace panel (market stage, south stage, armourer terrace) at (x, z), or null */
+export function terraceTopAt(world, x, z) {
+  const list = world?.havenTerraces;
+  if (!list) return null;
+  let top = null;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (Math.abs(x - t.x) <= t.hw && Math.abs(z - t.z) <= t.hd) {
+      if (top == null || t.top > top) top = t.top;
+    }
+  }
+  return top;
+}
+
+/** ground a character stands on: the seabed, or the plaza medallion / terrace stage top where higher */
 export function standHeightAt(world, x, z) {
-  const h = world.heightAt(x, z);
+  let h = world.heightAt(x, z);
   const t = plazaTopAt(world, x, z);
-  return t != null && t > h ? t : h;
+  if (t != null && t > h) h = t;
+  const tt = terraceTopAt(world, x, z);
+  if (tt != null && tt > h) h = tt;
+  return h;
 }
 
 function mesh(geo, mat) {
@@ -958,10 +975,12 @@ export class Village {
     foot(plan.arch);
     foot(plan.gate);
     for (const p of plan.pillars || []) world._addCircle(p.x, p.z, 0.62, { kind: 'haven', climb: false });
+    world.havenTerraces = [];
     for (const t of plan.terraces || []) {
-      const b = t.block || t;
-      const ceiling = world.heightAt(b.x, b.z) + t.lift;
-      world._addBox(b.x, b.z, b.hw, b.hd, { kind: 'haven', climb: false, ceiling });
+      const top = world.heightAt(t.x, t.z) + t.lift;
+      world.havenTerraces.push({ x: t.x, z: t.z, hw: t.hw, hd: t.hd, top });
+      // Make the full terrace panel solid underneath its top surface so the octopus never sinks under the stage on phone or PC
+      world._addBox(t.x, t.z, t.hw, t.hd, { kind: 'haven', climb: false, ceiling: top - 0.15 });
     }
     if (plan.bench) {
       const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;

@@ -193,9 +193,12 @@ export function interactableZones(plan) {
   add(plan.x, plan.z, 3);
   for (const s of plan.stalls || []) add(s.x, s.z, 3);
   add(plan.chest?.x, plan.chest?.z, 3);
-  add(plan.armourer?.x, plan.armourer?.z, 3);
+  add(plan.vendor?.x, plan.vendor?.z, 3.4);
+  add(plan.armourer?.x, plan.armourer?.z, 3.4);
+  add(plan.hall?.x, plan.hall?.z, 3.6);
+  add(plan.spawn?.x, plan.spawn?.z, 3);
   add(plan.range?.sign?.x, plan.range?.sign?.z, 3);
-  add(plan.ability?.x, plan.ability?.z, 3);
+  add(plan.ability?.x, plan.ability?.z, 3.4);
   add(plan.bench?.x, plan.bench?.z, 3);
   if (plan.plot) {
     add(plan.plot.x, plan.plot.z, 3);
@@ -208,6 +211,13 @@ function tooClose(zones, x, z, pad = 0) {
   for (let i = 0; i < zones.length; i++) {
     const q = zones[i];
     if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) return true;
+  }
+  return false;
+}
+
+function onTerrace(plan, x, z, pad = 1.0) {
+  for (const t of plan?.terraces || []) {
+    if (Math.abs(x - t.x) <= t.hw + pad && Math.abs(z - t.z) <= t.hd + pad) return true;
   }
   return false;
 }
@@ -305,6 +315,7 @@ export function planHavenDecor(world, plan) {
     if (lz < -8 && Math.abs(lx) < 16) continue;
     const x = cx + lx, z = cz + lz;
     if (tooClose(zones, x, z)) continue;
+    if (onTerrace(plan, x, z, 1.1)) continue;
     if (tooClose(houseZones, x, z)) continue;
     if ((x - fountainZone.x) ** 2 + (z - fountainZone.z) ** 2 < fountainZone.r * fountainZone.r) continue;
     if (plan.range && (x - plan.range.x) ** 2 + (z - plan.range.z) ** 2 < 16) continue;

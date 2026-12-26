@@ -189,19 +189,29 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(wet.wet && wet.h1 > wet.h0 + 3, `wet tunnels (${wet.kind}) rehydrate on the way through (${wet.h0.toFixed(0)} -> ${wet.h1.toFixed(0)})`);
 }
 
-// ================================================================ climbing fences / walls
+// ================================================================ climbing fence posts & squeezing under fences (no leap)
 {
   const r = await E(() => {
     const G = window.__game, g = G.game, o = g.octopus;
     const t = G.teleportToClimbable('fence'); g.advance(0.05);
-    const c = t.c; G.pressKey('KeyW'); let climbed = false, peak = 0;
-    for (let i = 0; i < 120; i++) { g.advance(0.05); if (G.climbing) { climbed = true; peak = Math.max(peak, o.y - g.world.heightAt(o.x, o.z)); } }
+    const c = t.c; G.pressKey('KeyW'); let climbed = false, leaped = false, onRail = false, peak = 0;
+    for (let i = 0; i < 100; i++) {
+      g.advance(0.05);
+      if (o.climb) leaped = true;
+      if (o.fenceClimb) { climbed = true; if (o.fenceClimb.phase === 'rail') onRail = true; peak = Math.max(peak, o.y - g.world.heightAt(o.x, o.z)); }
+    }
     G.releaseKey('KeyW');
+    o.fenceClimb = null;
+    // Now squeeze under the fence onto the other side
+    G.teleportToClimbable('fence'); g.advance(0.05);
+    G.pressKey('KeyZ'); G.pressKey('KeyW');
+    for (let i = 0; i < 80; i++) g.advance(0.05);
+    G.releaseKey('KeyW'); G.releaseKey('KeyZ');
     const along = (o.x - c.x) * t.dx + (o.z - c.z) * t.dz;
-    return { climbed, peak, crossed: along > t.depth };
+    return { climbed, leaped, onRail, peak, squeezedUnder: along > t.depth };
   });
-  ok(r.climbed && r.peak > 0.5, `pushing into a fence makes the octopus climb (peak ${r.peak.toFixed(1)} m)`);
-  ok(r.crossed, 'and it ends up on the other side');
+  ok(r.climbed && r.onRail && !r.leaped && r.peak > 1.5, `pushing a fence post climbs onto the top rail without leaping (peak ${r.peak.toFixed(1)} m)`);
+  ok(r.squeezedUnder, 'holding Squeeze slips under the fence onto the other side');
 }
 
 // ================================================================ swimming (fast, depth from camera pitch)
