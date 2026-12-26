@@ -1048,12 +1048,61 @@ export class WorldData {
 
   // ---------------- collisions -----------------------------------------------------
   /** push a circle of radius `rad` at (x,z) out of obstacles; returns {x,z,hit} */
+  /** Smooth walkable dome height across all rocks at (x, z), or null if off every rock. */
+  rockSurfaceAt(x, z) {
+    const list = this.colHash.at(x, z);
+    let best = null;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c.walkOver) continue;
+      const dx = x - c.x, dz = z - c.z;
+      const ca = Math.cos(c.rot || 0), sa = Math.sin(c.rot || 0);
+      const lx = dx * ca + dz * sa;
+      const lz = -dx * sa + dz * ca;
+      const rx = c.rx || c.r || 1, rz = c.rz || c.r || 1;
+      const u2 = (lx * lx) / (rx * rx) + (lz * lz) / (rz * rz);
+      if (u2 >= 1) continue;
+      // Smooth rounded dome: hugs the rock sides organically and meets the ground with finite slope (no vertical snap)
+      const base = this.heightAt(c.x, c.z);
+      const h = base + (c.hTop || 0.8) * Math.pow(1 - u2, 0.72);
+      if (best == null || h > best) best = h;
+    }
+    return best;
+  }
+
+  /** Surface height including walkable rocks, plus surface normal for organic rock climbing. */
+  walkSurfaceNormalAt(x, z, out) {
+    const rockY = this.rockSurfaceAt(x, z);
+    if (rockY == null) return this.normalAt(x, z, out);
+    const e = 0.14;
+    const hAt = (px, pz) => {
+      const g = this.heightAt(px, pz);
+      const rk = this.rockSurfaceAt(px, pz);
+      return rk != null && rk > g ? rk : g;
+    };
+    const hx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e);
+    const hz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e);
+    const l = Math.hypot(hx, 1, hz) || 1;
+    out.x = -hx / l; out.y = 1 / l; out.z = -hz / l;
+    return out;
+  }
+
+  /** Find a fence collider near (x, z) (used for post climbing and continuous rail walking). */
+  fencesNear(x, z) {
+    const list = this.colHash.at(x, z);
+    const out = [];
+    for (let i = 0; i < list.length; i++) if (list[i].fence) out.push(list[i]);
+    return out;
+  }
+
   resolve(x, z, rad, out = { x, z, hit: false }) {
     out.x = x; out.z = z; out.hit = false; out.col = null;
     for (let pass = 0; pass < 2; pass++) {
       const list = this.colHash.at(out.x, out.z);
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
+        if (c.walkOver && out.walkRocks) continue;
+        if (c.fence && out.squeeze) continue;
         if (c.ceiling != null && out.y != null && out.y > c.ceiling) continue;
         if (c.r !== undefined) {
           const dx = out.x - c.x, dz = out.z - c.z;

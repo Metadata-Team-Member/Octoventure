@@ -19,7 +19,7 @@ export const GRASS_SCALE = 1.6;      // blades 1.1-2.4 u: taller than the 0.4 u-
 /** props that are enlarged for the real-scale perspective (uniform, so their colliders scale too); see DESIGN.md */
 export const PROP_SCALE = { bin: 1.9, lamp: 1.4, post: 1.6, umbrella: 1.4, log: 1.5, hollowlog: 1.4, crabpot: 1.6, cairn: 1.6, haybale: 1.4, slab: 1.2, trough: 1.3, pylon: 1.2, tin: 1.0 };
 const COLLIDE = {
-  fence: ['box', 3, 0.18, 3.0], wall: ['box', 3, 0.3, 1.1], shed: ['box', 1.6, 1.6, 2.4], bin: ['circle', 0.55], birdbath: ['circle', 0.4],
+  fence: ['box', 3, 0.18, 0], wall: ['box', 3, 0.3, 1.1], shed: ['box', 1.6, 1.6, 2.4], bin: ['circle', 0.55], birdbath: ['circle', 0.4],
   barn: ['box', 7.2, 4.7, 0], silo: ['circle', 3.0], haybale: ['circle', 1.0, 0, 1.5], windmill: ['circle', 0.7], shop: null, parkedcar: ['box', 1.3, 2.9, 1.9],
   lamp: ['circle', 0.25], pylon: ['circle', 0.4], lighthouse: ['circle', 3.4], crabpot: ['circle', 0.55], shack: ['box', 3.2, 2.6, 0], hull: ['circle', 1.6],
   watertower: ['circle', 2.0], cairn: ['circle', 0.7],
@@ -39,12 +39,30 @@ export function placeAreas(w) {
     const c = COLLIDE[kind];
     if (c && o.collide !== false) {
       const quarter = Math.abs(Math.sin(p.rot)) > 0.7;     // rotated a quarter turn: swap the box axes
-      if (c[0] === 'box') p.col = w._addBox(x, z, (quarter ? c[2] : c[1]) * p.s, (quarter ? c[1] : c[2]) * p.s, { kind, climb: c[3] > 0, h: c[3] });
-      else p.col = w._addCircle(x, z, c[1] * p.s, { kind, climb: !!c[3], h: c[3] || 0 });
+      if (c[0] === 'box') {
+        const extra = { kind, climb: c[3] > 0, h: c[3] };
+        if (kind === 'fence') {
+          // Top rail sits at y = 1.255 * STRETCH.fence (2.1) = 2.635 m above base; posts at local x = -2.9, 0, +2.9
+          const railY = p.y + 2.635 * p.s;
+          extra.ceiling = railY - 0.15;
+          extra.fence = { x, z, y: p.y, rot: p.rot, s: p.s, halfLen: 3.0 * p.s, railY, postX: [-2.9 * p.s, 0, 2.9 * p.s] };
+        }
+        p.col = w._addBox(x, z, (quarter ? c[2] : c[1]) * p.s, (quarter ? c[1] : c[2]) * p.s, extra);
+      } else p.col = w._addCircle(x, z, c[1] * p.s, { kind, climb: !!c[3], h: c[3] || 0 });
     }
     return p;
   };
   ctx.prop = prop;
+  const rhash = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const addRockCol = (x, z, size, sy, rot) => {
+    const sink = 0.2 + 0.22 * rhash(x, z, 2);
+    const kx = 0.9 + 0.2 * rhash(x, z, 3), kz = 0.9 + 0.2 * rhash(x, z, 4);
+    const rx = Math.max(0.35, 0.92 * size * kx), rz = Math.max(0.35, 0.88 * size * kz);
+    const hTop = Math.max(0.2, (1 - sink) * 1.456 * size * sy);
+    w._addCircle(x, z, Math.max(rx, rz), { kind: 'rock', walkOver: true, rx, rz, hTop, rot });
+  };
+  ctx.addRockCol = addRockCol;
+
   const dom = (x, z) => { const q = w.biomes.weights(x, z); let id = 0; for (let i = 1; i < q.length; i++) if (q[i] > q[id]) id = i; return BIOMES[id]; };
   ctx.dom = dom;
   ctx.mix = (x, z) => BIOMES[w.biomes.sample(x, z, rnd())];            // ecotones: pick a biome in proportion to its weight here (see BiomeField.sample)
@@ -438,13 +456,14 @@ function scatterRocks(ctx) {
     const h = w.heightAt(x, z);
     if (h < 0.7) continue;
     if (b === 'desert' && rnd() < 0.45) {                     // termite mounds: tall, narrow, red earth (t241u)
-      const size = rnd.range(0.35, 0.75);
-      w.decor.rocks.push({ x, z, y: h, size, rot: rnd() * 6.28, sy: rnd.range(2.4, 4.2), tint: rnd.range(0.85, 1.05), red: true, mound: true });
-      w._addCircle(x, z, size * 0.85, { kind: 'rock' }); n++; continue;
+      const size = rnd.range(0.35, 0.75), rot = rnd() * 6.28, sy = rnd.range(2.4, 4.2);
+      w.decor.rocks.push({ x, z, y: h, size, rot, sy, tint: rnd.range(0.85, 1.05), red: true, mound: true });
+      ctx.addRockCol(x, z, size, sy, rot); n++; continue;
     }
     const size = rnd() < (b === 'headland' ? 0.25 : 0.12) ? rnd.range(2.2, 4) : b === 'desert' ? rnd.range(0.3, 0.9) : rnd.range(0.5, 1.8);
-    w.decor.rocks.push({ x, z, y: h, size, rot: rnd() * 6.28, sy: rnd.range(0.55, 1.0), tint: rnd.range(0.8, 1.1), dark: b === 'headland', red: b === 'desert' });
-    w._addCircle(x, z, size * 0.85, { kind: 'rock' });
+    const rot = rnd() * 6.28, sy = rnd.range(0.55, 1.0);
+    w.decor.rocks.push({ x, z, y: h, size, rot, sy, tint: rnd.range(0.8, 1.1), dark: b === 'headland', red: b === 'desert' });
+    ctx.addRockCol(x, z, size, sy, rot);
     n++;
   }
 }
@@ -499,7 +518,9 @@ function riverside(ctx) {
     const p = w.creek[i]; if (w.tAt(p.x, p.z) > 0.88) break;
     const a = rnd() * 6.28, d = rnd.range(1.5, 3.2);
     const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
-    w.decor.rocks.push({ x, z, y: w.heightAt(x, z), size: rnd.range(0.4, 0.9), rot: rnd() * 6.28, sy: 0.6, tint: 1, dark: false });
+    const rs = rnd.range(0.4, 0.9), rrot = rnd() * 6.28;
+    w.decor.rocks.push({ x, z, y: w.heightAt(x, z), size: rs, rot: rrot, sy: 0.6, tint: 1, dark: false });
+    ctx.addRockCol(x, z, rs, 0.6, rrot);
     if (rnd() < 0.4) { const lx = p.x + Math.cos(a) * 6, lz = p.z + Math.sin(a) * 6; if (!w._blocked(lx, lz, 1.5)) ctx.prop('log', lx, lz, { rot: rnd() * 6.28, collide: false }); }
   }
 }
@@ -678,8 +699,9 @@ function underwater(ctx) {
     if (sg.length < tg && h > -4.5 && (kinds[1] + kinds[3] + kinds[0] * 0.7) * w.n.fbm(x * 0.03, z * 0.03, 2) > 0.1) sg.push({ x, z, y: h, s: rnd.range(0.8, 1.6), rot: rnd() * 6.28 });
     else if (reef.length < tr && (kinds[2] * 1.4 + kinds[0] * 0.5) * (0.5 + w.n.fbm(x * 0.02 + 5, z * 0.02, 2)) > 0.4) {
       const coral = rnd() < 0.55;
-      reef.push({ x, z, y: h, kind: coral ? 'coral' : 'rock', s: coral ? rnd.range(0.7, 1.7) : rnd.range(0.8, 2.4), rot: rnd() * 6.28, hue: rnd() });
-      if (!coral) w._addCircle(x, z, 0.8, { kind: 'rock' });
+      const rs = coral ? rnd.range(0.7, 1.7) : rnd.range(0.8, 2.4), rrot = rnd() * 6.28;
+      reef.push({ x, z, y: h, kind: coral ? 'coral' : 'rock', s: rs, rot: rrot, hue: rnd() });
+      if (!coral) ctx.addRockCol(x, z, rs, 0.7, rrot);
     }
   }
 }
@@ -849,7 +871,9 @@ function bandedPlaces(ctx) {
       const a = rnd() * 6.28, d = isl.r * rnd.range(0.85, 1.7), x = isl.x + Math.cos(a) * d, z = isl.z + Math.sin(a) * d / 1.25;
       if (!seaFloor(x, z, 0.6, 6)) continue;
       const coral = rnd() < 0.6, h = w.heightAt(x, z);
-      reef.push({ x, z, y: h, kind: coral ? 'coral' : 'rock', s: coral ? rnd.range(0.7, 1.6) : rnd.range(0.8, 2.2), rot: rnd() * 6.28, hue: rnd() });
+      const rs = coral ? rnd.range(0.7, 1.6) : rnd.range(0.8, 2.2), rrot = rnd() * 6.28;
+      reef.push({ x, z, y: h, kind: coral ? 'coral' : 'rock', s: rs, rot: rrot, hue: rnd() });
+      if (!coral) ctx.addRockCol(x, z, rs, 0.7, rrot);
       if (!coral) w._addCircle(x, z, 0.8, { kind: 'rock' });
     }
     for (let i = 0; i < 6; i++) {           // a few boulders on the islet itself

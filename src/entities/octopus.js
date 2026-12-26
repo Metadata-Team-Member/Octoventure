@@ -223,7 +223,7 @@ export class Octopus {
     this.splashT = 0;
     this.inkCool = 0; this.biteCool = 0; this.nipCool = 0; this.nipT = 0; this.nipHard = 0; this.lethalDose = false; this.biteReady = 1; this.hiddenIn = null; this.hideBlend = 0;
     this.burstT = 0;
-    this.tunnel = null; this.climb = null; this.pushT = 0; this.carried = null; this.swim = 0; this.dive = 0; this.invuln = 0;
+    this.tunnel = null; this.climb = null; this.fenceClimb = null; this.fencePushT = 0; this.pushT = 0; this.carried = null; this.swim = 0; this.dive = 0; this.invuln = 0;
     this.shake = 0; this.thump = 0; this.group.visible = true; this.pendingBabyGlow = 0;
     this.armor = 0;                // hidden: fraction of damage absorbed (set by the game from collected shells)
     this.shopArmor = 0;            // equipped Coralhaven armour, added inside the same 0.92 cap
@@ -342,6 +342,11 @@ export class Octopus {
     this.inkCool = Math.max(0, this.inkCool - dt); this.biteCool = Math.max(0, this.biteCool - dt); this.nipCool = Math.max(0, this.nipCool - dt); this.invuln = Math.max(0, this.invuln - dt);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.thump = Math.max(0, (this.thump || 0) - dt * 5);
+    if (this.alive && !this.won && this.fenceClimb) {
+      this.updateFenceClimb(dt, input, world, camYaw);
+      this.animate(dt);
+      return;
+    }
     if (this.alive && !this.won && (this.tunnel || this.climb || this.carried)) {
       this.updateSpecial(dt, input, world, water);
     } else if (this.alive && !this.won) {
@@ -391,13 +396,29 @@ export class Octopus {
         let nx = this.x + dx, nz = this.z + dz;
         const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
         hit.y = this.y;
+        hit.walkRocks = true;
+        hit.squeeze = !!this.squeezeHeld;
         const r = world.resolve(nx, nz, 0.7 * this.sz, hit);
         nx = r.x; nz = r.z;
-        // pushing into a fence / wall / bale: climb over it (instantly with the climb key, otherwise after a short push)
-        if (r.hit && r.col?.climb && mag > 0.1) {
-          this.pushT += dt;
-          if (input.climbKey || this.pushT > CONFIG.abilities.climbPush) this.startClimb(r.col, world);
-        } else this.pushT = 0;
+        // Fence post climbing: pushing into a fence near a post climbs up the post onto the top rail (no leaping over fences)
+        if (r.hit && r.col?.fence && !this.squeezeHeld && mag > 0.1) {
+          const post = this._nearFencePost(r.col.fence, this.x, this.z, 1.05);
+          if (post) {
+            this.fencePushT += dt;
+            if (input.climbKey || this.fencePushT > 0.18) {
+              this.startFencePostClimb(r.col.fence, post);
+              this.fencePushT = 0;
+            }
+          } else this.fencePushT = 0;
+          this.pushT = 0;
+        } else {
+          this.fencePushT = 0;
+          // pushing into a wall / bale / shed (non-fence): climb over it
+          if (r.hit && r.col?.climb && !r.col?.fence && mag > 0.1) {
+            this.pushT += dt;
+            if (input.climbKey || this.pushT > CONFIG.abilities.climbPush) this.startClimb(r.col, world);
+          } else this.pushT = 0;
+        }
         this.distance += Math.hypot(nx - this.x, nz - this.z);
         this.x = nx; this.z = nz;
       }
@@ -513,6 +534,137 @@ export class Octopus {
       }
     }
   }
+  _nearFencePost(fn, x, z, maxDist = 1.05) {
+    const ca = Math.cos(fn.rot || 0), sa = Math.sin(fn.rot || 0);
+    let best = null, bestD = maxDist;
+    for (const lx of fn.postX) {
+      const px = fn.x + lx * ca, pz = fn.z - lx * sa;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bestD) { bestD = d; best = { x: px, z: pz, lx }; }
+    }
+    return best;
+  }
+  startFencePostClimb(fn, post) {
+    // Determine which side of the fence we climbed from so dismounting can step cleanly off either side
+    const ca = Math.cos(fn.rot || 0), sa = Math.sin(fn.rot || 0);
+    const nx = sa, nz = ca; // local +Z normal in world space
+    const side = ((this.x - fn.x) * nx + (this.z - fn.z) * nz) >= 0 ? 1 : -1;
+    this.fenceClimb = { phase: 'up', fence: fn, px: post.x, pz: post.z, lx: post.lx, side, offT: 0, targetX: post.x, targetZ: post.z };
+    this.speed = 0;
+  }
+  updateFenceClimb(dt, input, world, camYaw) {
+    const fc = this.fenceClimb;
+    const fn = fc.fence;
+    const ca = Math.cos(fn.rot || 0), sa = Math.sin(fn.rot || 0);
+    // Tangent along the fence (+local X) and normal (+local Z)
+    const tx = ca, tz = -sa;
+    const nx = sa, nz = ca;
+    const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+    const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+    const ix = input.x || 0, iz = input.z || 0;
+    const mx = rightX * ix + fwdX * iz;
+    const mz = rightZ * ix + fwdZ * iz;
+    const mag = Math.hypot(mx, mz);
+    this.squeezeHeld = !!input.squeeze;
+
+    if (fc.phase === 'up') {
+      // Pull gently onto the post and climb smoothly up to the top rail
+      const sideOff = 0.22 * fc.side;
+      const gx = fc.px + nx * sideOff, gz = fc.pz + nz * sideOff;
+      this.x = damp(this.x, gx, 10, dt);
+      this.z = damp(this.z, gz, 10, dt);
+      this.heading = dampAngle(this.heading, Math.atan2(fc.px - this.x, fc.pz - this.z), 10, dt);
+      this.y = Math.min(fn.railY, this.y + 2.6 * dt);
+      this.speed = 1.6;
+      this.moving = true;
+      if (this.y >= fn.railY - 0.01) {
+        this.x = fc.px; this.z = fc.pz; this.y = fn.railY;
+        fc.phase = 'rail';
+        fc.offT = 0;
+      }
+      return;
+    }
+
+    if (fc.phase === 'rail') {
+      this.y = fn.railY;
+      // Project player input onto fence tangent and perpendicular normal
+      const along = mx * tx + mz * tz;
+      const perp = mx * nx + mz * nz;
+      const walkSp = this.sz * CONFIG.octopus.walkSpeed * 0.9;
+      if (Math.abs(along) > 0.12) {
+        const dir = Math.sign(along);
+        const step = along * walkSp * dt;
+        fc.lx += step;
+        this.speed = Math.abs(along) * walkSp;
+        this.moving = true;
+        this.heading = dampAngle(this.heading, Math.atan2(tx * dir, tz * dir), 12, dt);
+      } else {
+        this.speed = damp(this.speed, 0, 10, dt);
+        this.moving = false;
+      }
+
+      // Seamless handoff to an adjacent fence segment at the ends (yard corners / farm rings)
+      if (Math.abs(fc.lx) > fn.halfLen) {
+        const endX = fn.x + tx * clamp(fc.lx, -fn.halfLen, fn.halfLen);
+        const endZ = fn.z + tz * clamp(fc.lx, -fn.halfLen, fn.halfLen);
+        const near = world.fencesNear(endX, endZ);
+        let next = null, bestD = 1.4, nextLx = 0;
+        for (const c of near) {
+          if (c.fence === fn) continue;
+          const f2 = c.fence;
+          const c2 = Math.cos(f2.rot || 0), s2 = Math.sin(f2.rot || 0);
+          const dx2 = endX - f2.x, dz2 = endZ - f2.z;
+          const lx2 = clamp(dx2 * c2 - dz2 * s2, -f2.halfLen, f2.halfLen);
+          const px2 = f2.x + lx2 * c2, pz2 = f2.z - lx2 * s2;
+          const d2 = Math.hypot(endX - px2, endZ - pz2);
+          if (d2 < bestD) { bestD = d2; next = f2; nextLx = lx2; }
+        }
+        if (next) {
+          fc.fence = next;
+          fc.lx = nextLx;
+          this.x = next.x + nextLx * Math.cos(next.rot || 0);
+          this.z = next.z - nextLx * Math.sin(next.rot || 0);
+          this.y = next.railY;
+          return;
+        }
+        // Open end of fence: drop/climb cleanly off the end
+        const sign = Math.sign(fc.lx) || 1;
+        fc.phase = 'down';
+        fc.targetX = fn.x + tx * (sign * (fn.halfLen + 0.55));
+        fc.targetZ = fn.z + tz * (sign * (fn.halfLen + 0.55));
+        return;
+      }
+
+      this.x = fn.x + tx * fc.lx;
+      this.z = fn.z + tz * fc.lx;
+
+      // Intentional dismount off either side of the rail (steer perpendicular or press Squeeze)
+      if ((mag > 0.25 && Math.abs(perp) > 0.65 && Math.abs(perp) > Math.abs(along) * 1.15) || this.squeezeHeld) {
+        fc.offT += dt;
+        if (fc.offT > 0.18 || this.squeezeHeld) {
+          const dropSide = Math.abs(perp) > 0.1 ? Math.sign(perp) : fc.side;
+          fc.phase = 'down';
+          fc.targetX = this.x + nx * (0.65 * dropSide);
+          fc.targetZ = this.z + nz * (0.65 * dropSide);
+          return;
+        }
+      } else fc.offT = 0;
+      return;
+    }
+
+    if (fc.phase === 'down') {
+      const groundY = Math.max(world.heightAt(fc.targetX, fc.targetZ), world.rockSurfaceAt?.(fc.targetX, fc.targetZ) ?? -1e9);
+      this.x = damp(this.x, fc.targetX, 9, dt);
+      this.z = damp(this.z, fc.targetZ, 9, dt);
+      this.y = Math.max(groundY, this.y - 4.2 * dt);
+      this.speed = 1.4;
+      this.moving = true;
+      if (this.y <= groundY + 0.02) {
+        this.x = fc.targetX; this.z = fc.targetZ; this.y = groundY;
+        this.fenceClimb = null;
+      }
+    }
+  }
   startClimb(col, world) {
     const dx = Math.sin(this.heading), dz = Math.cos(this.heading);
     let ex = this.x, ez = this.z, ok = false;
@@ -586,7 +738,9 @@ export class Octopus {
   /** height: ground, or free swimming (depth follows the camera pitch) in deep sea water; lifted while climbing / carried */
   updateVertical(dt, input, world) {
     // the Coralhaven plaza medallion is raised above the seabed: rest on its top instead of sinking into it
-    const floor = standHeightAt(world, this.x, this.z);
+    const baseFloor = standHeightAt(world, this.x, this.z);
+    const rockY = world.rockSurfaceAt?.(this.x, this.z);
+    const floor = rockY != null && rockY > baseFloor ? rockY : baseFloor;
     // `&&` returns false when climbing or tunnelling — that is not a deck, and it is not a height.
     let deckY = null;
     if (!this.carried && !this.climb && !this.tunnel) deckY = world.deckAt?.(this.x, this.z) ?? null;
@@ -712,9 +866,20 @@ export class Octopus {
       this.actions.swim.timeScale = clamp(this.speed / Math.max(0.05, pace), 0.45, 1.7);
     }
 
-    world.normalAt(this.x, this.z, this.tmpN);
-    if (this.swim > 0.3 || this.carried) { this.tmpN.x = 0; this.tmpN.y = 1; this.tmpN.z = 0; }
-    const n = this.tmpN;
+    if (this.fenceClimb?.phase === 'up') {
+      // Tilt body vertically against the fence post while climbing up
+      this.tmpN.set(-Math.sin(this.heading), 0.25, -Math.cos(this.heading)).normalize();
+    } else if (this.fenceClimb?.phase === 'rail' || this.swim > 0.3 || this.carried) {
+      this.tmpN.set(0, 1, 0);
+    } else if (world.walkSurfaceNormalAt) {
+      world.walkSurfaceNormalAt(this.x, this.z, this.tmpN);
+    } else {
+      world.normalAt(this.x, this.z, this.tmpN);
+    }
+    if (!this._smN) this._smN = new THREE.Vector3(0, 1, 0);
+    const nk = dt ? Math.min(1, 1 - Math.exp(-14 * dt)) : 1;
+    this._smN.lerp(this.tmpN, nk).normalize();
+    const n = this._smN;
     this.group.position.set(this.x, this.y, this.z);
     const q = _qN.setFromUnitVectors(_UP, _nV.set(n.x, n.y, n.z));
     const yaw = _qY.setFromAxisAngle(_UP, this.heading);
