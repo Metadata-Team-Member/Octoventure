@@ -992,16 +992,17 @@ export class WorldData {
       }
       for (const s of list) this.sprinklers.push(this._addWater('sprinkler', s.x, s.z, 6.5, { carve: false }));
     }
-    // small streams that run toward the coast (a gentle natural hint), ending in the creek or fading out
+    // The small streams of overlapping discs are gone: they clipped through the ground and the ribbon creek is enough.
+    // Their random choices are still drawn, so everything placed after them stays where it was.
     for (let k = 0; k < Math.round(W.streamCount * K * 0.5); k++) {
       const s = this._spotB(['bush', 'farm'], { maxSlope: 0.3, tries: 60 });
       if (!s) continue;
       let x = s.x, z = s.z;
       let ang = Math.atan2(this.dir.z, this.dir.x) + rnd.range(-0.9, 0.9);
-      const pts = [];
       const len = Math.floor(rnd.range(20, 40));
+      let n = 0;
       for (let i = 0; i < len; i++) {
-        pts.push({ x, z });
+        n++;
         const gx = this.baseHeight(x + 4, z) - this.baseHeight(x - 4, z);
         const gz = this.baseHeight(x, z + 4) - this.baseHeight(x, z - 4);
         const want = Math.atan2(this.dir.z * 0.7 - gz * 0.35, this.dir.x * 0.7 - gx * 0.35);
@@ -1010,26 +1011,7 @@ export class WorldData {
         x += Math.cos(ang) * 2.4; z += Math.sin(ang) * 2.4;
         if (Math.abs(x) > this.half - 50 || Math.abs(z) > this.half - 50 || this.tAt(x, z) > 0.88) break;
       }
-      if (pts.length < 10) continue;
-      const hs = pts.map((p) => this.baseHeight(p.x, p.z));
-      let last = 99;
-      for (let i = 0; i < pts.length; i++) {
-        let sum = 0, c = 0;
-        for (let j = -4; j <= 4; j++) { sum += hs[clamp(i + j, 0, pts.length - 1)]; c++; }
-        let H = Math.min(sum / c, last); last = H;
-        // a stream never runs through a still pool (its carve would warp the pool's rim): leave a gap there
-        let hit = false;
-        {
-          const c = this.centreHash.cell, ix = Math.floor(pts[i].x / c), iz = Math.floor(pts[i].z / c), rr = Math.ceil(14 / c);       // every pool within reach, not just those whose own cells touch this one
-          for (let a = -rr; a <= rr && !hit; a++) for (let b = -rr; b <= rr && !hit; b++) for (const q of this.centreHash.map.get(this.centreHash.key(ix + a, iz + b)) || EMPTY) if (STILL.has(q.kind) && Math.hypot(q.x - pts[i].x, q.z - pts[i].z) < q.r * 1.7 + 3.2) { hit = true; break; }
-        }
-        if (!hit && this._slope(pts[i].x, pts[i].z, 2) < 0.14) {
-          // never let the disc hang over a dip in its rim (t241u: found by the placement audit once the new biomes shifted the RNG)
-          const px = pts[i].x, pz = pts[i].z; let rim = this.baseHeight(px, pz);
-          for (let k = 0; k < 8; k++) { const a = k * 0.785; rim = Math.min(rim, this.baseHeight(px + Math.cos(a) * 1.9, pz + Math.sin(a) * 1.9)); }
-          this._addWater('stream', px, pz, 1.7, { H: Math.min(H, rim + 0.02), depth: 0.1 });      // (and none on a steep bank: its disc would hang over the slope)
-        }      // (and none on a steep bank: its disc would hang over the slope)
-      }
+      void n;
     }
     // rain clouds drifting around
     for (let i = 0; i < Math.round(W.rainCloudCount * K); i++) {
