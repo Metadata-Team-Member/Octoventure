@@ -45,15 +45,33 @@ function bakeNodeGeometry(rootNode) {
       const rel = invRoot.clone().multiply(o.matrixWorld);
       g.applyMatrix4(rel);
     }
-    const matName = o.material?.name || '';
-    const hex = BOAB_TINT[matName] ?? 0xC88342;
-    col.setHex(hex);
     const n = g.attributes.position.count;
+    // Preserve baked bark vertex colours from windmill_boab.glb when present and varied;
+    // otherwise fall back to the flat palette tint for non-bark meshes (rotor/leaves).
+    let srcCol = null;
+    for (const k of Object.keys(g.attributes)) {
+      if (!k.startsWith('color')) continue;
+      const a = g.attributes[k];
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < a.count; i++) { const v = a.getX(i) + a.getY(i) + a.getZ(i); if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi - lo > 0.005 || hi < 2.98) { srcCol = a; break; }
+    }
     const colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      colors[i * 3] = col.r;
-      colors[i * 3 + 1] = col.g;
-      colors[i * 3 + 2] = col.b;
+    if (srcCol) {
+      for (let i = 0; i < n; i++) {
+        colors[i * 3] = srcCol.getX(i);
+        colors[i * 3 + 1] = srcCol.getY(i);
+        colors[i * 3 + 2] = srcCol.getZ(i);
+      }
+    } else {
+      const matName = o.material?.name || '';
+      const hex = BOAB_TINT[matName] ?? 0xC88342;
+      col.setHex(hex);
+      for (let i = 0; i < n; i++) {
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     if (!g.attributes.normal) g.computeVertexNormals();

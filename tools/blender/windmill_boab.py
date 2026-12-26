@@ -748,6 +748,83 @@ def aim_camera(cam, loc, target):
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+
+def hnoise(a: float, b: float) -> float:
+    x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+    return x - math.floor(x)
+
+
+def mix3(a, b, t: float):
+    t = max(0.0, min(1.0, t))
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+
+def paint_boab_vertex_colors(objs):
+    """Paint furrowed, mottled ochre-and-umber bark vertex colours onto Boab bark meshes,
+    and bake flat palette colours onto non-bark meshes so COLOR_0 is complete after join."""
+    c_main   = hex_to_linear_rgba(PALETTE_HEX["BoabBarkMain"])[:3]
+    c_light  = hex_to_linear_rgba(PALETTE_HEX["BoabBarkLight"])[:3]
+    c_deep   = hex_to_linear_rgba(PALETTE_HEX["BoabBarkDeep"])[:3]
+    c_shadow = hex_to_linear_rgba(PALETTE_HEX["BoabBarkShadow"])[:3]
+    bark_mats = {"BoabBarkMain", "BoabBarkLight", "BoabBarkDeep", "BoabBarkShadow"}
+
+    for obj in objs:
+        me = obj.data
+        ca = me.color_attributes.get("Col")
+        if ca is None:
+            ca = me.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
+        me.color_attributes.active_color = ca
+        mats = [m.name if m else "" for m in me.materials]
+        is_trunk = obj.name == "TrunkBody"
+        is_bark_obj = obj.name.startswith(("TrunkBody", "TwistedCollar", "SecondaryBranch", "HubAxle", "ButtressRoot", "ArchRoot"))
+
+        for poly in me.polygons:
+            mname = mats[poly.material_index] if poly.material_index < len(mats) else ""
+            if not is_bark_obj and mname not in bark_mats:
+                hx = PALETTE_HEX.get(mname, 0xC88342)
+                rgba = hex_to_linear_rgba(hx)
+                for li in poly.loop_indices:
+                    ca.data[li].color = rgba
+                continue
+            for li in poly.loop_indices:
+                v = me.vertices[me.loops[li].vertex_index].co
+                x, y, z = v.x, v.y, v.z
+                t = max(0.0, min(1.0, (z + 0.38) / 10.48))
+                ang = math.atan2(y, x)
+                if is_trunk:
+                    twist = ang + t * 0.55
+                    ridge = 0.5 + 0.5 * math.sin(twist * 8.0)
+                    sub = 0.5 + 0.5 * math.cos(twist * 15.0 + t * 2.5)
+                    furrow = ridge * 0.72 + sub * 0.28
+                    patch = hnoise(math.floor((ang + math.pi) * 4.5), math.floor(z * 1.1))
+                    streak = hnoise(math.floor((ang + math.pi) * 9.0), math.floor(z * 0.55))
+                    col = mix3(c_deep, c_main, furrow)
+                    if ridge > 0.68:
+                        col = mix3(col, c_light, (ridge - 0.68) * 1.8)
+                    elif ridge < 0.28:
+                        col = mix3(col, c_shadow, (0.28 - ridge) * 1.6)
+                    if patch > 0.66:
+                        col = mix3(col, c_light, 0.35)
+                    elif patch < 0.26:
+                        col = mix3(col, c_deep, 0.45)
+                    col = mix3(col, c_shadow, 0.16 * (1.0 - streak))
+                    if t < 0.16:
+                        col = mix3(c_shadow, col, t / 0.16)
+                    elif t > 0.80:
+                        col = mix3(col, c_light, (t - 0.80) / 0.20 * 0.45)
+                else:
+                    grain = 0.5 + 0.5 * math.sin(ang * 10.0 + z * 2.2)
+                    patch = hnoise(round(x * 1.6 + y * 1.3, 0), round(z * 1.4, 0))
+                    col = mix3(c_deep, c_main, 0.35 + 0.65 * grain)
+                    if patch > 0.62:
+                        col = mix3(col, c_light, 0.40)
+                    elif patch < 0.28:
+                        col = mix3(col, c_shadow, 0.35)
+                    if obj.name.startswith(("ButtressRoot", "ArchRoot")) and z < 0.9:
+                        col = mix3(c_shadow, col, max(0.0, z / 0.9))
+                ca.data[li].color = (col[0], col[1], col[2], 1.0)
+
+
 def main():
     front_png, side_png = parse_preview_args()
     clear_scene()
@@ -761,6 +838,7 @@ def main():
         *build_roots(mats),
         build_scrub_tufts(mats),
     ]
+    paint_boab_vertex_colors(trunk_parts)
     trunk = join_objects(trunk_parts, "BoabTrunk")
     rotor = build_rotor(mats)
 
@@ -777,6 +855,7 @@ def main():
         export_materials="EXPORT",
         export_normals=True,
         export_texcoords=False,
+        export_vertex_color="ACTIVE",
     )
 
     tri_trunk = sum(len(p.vertices) - 2 for p in trunk.data.polygons)

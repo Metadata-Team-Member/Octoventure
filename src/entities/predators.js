@@ -1317,7 +1317,31 @@ export class Predator {
       this.group.position.y += Math.sin(this.phase * 7.2 + this.seed) * 0.035 * Math.min(this.wade, 1) - this.sink;
     }
     const faceOffset = s.side ? Math.PI / 2 : 0;
-    this.group.rotation.y = this.heading + faceOffset;
+    if (this.kind === 'snake' && !this.dead && this.world) {
+      // Sample terrain under head, mid-body, and tail along heading so the ~2.3 m body tilts cleanly with steep slopes
+      const w = this.world, L = 1.05 * this.scale;
+      const sx = Math.sin(this.heading), cz = Math.cos(this.heading);
+      const hHead = w.heightAt(this.x + sx * L, this.z + cz * L);
+      const hTail = w.heightAt(this.x - sx * L, this.z - cz * L);
+      const targetPitch = -Math.atan2(hHead - hTail, 2 * L);
+      const yMid = 0.5 * (hHead + hTail);
+      let maxPen = 0;
+      for (const frac of [-1, -0.5, 0, 0.5, 1]) {
+        const gy = w.heightAt(this.x + sx * L * frac, this.z + cz * L * frac);
+        const ly = yMid + frac * 0.5 * (hHead - hTail);
+        if (gy - ly > maxPen) maxPen = gy - ly;
+      }
+      // Belly local minY is ~-0.014, so +0.035 guarantees >= 0.02 m ground clearance on crests and slopes
+      const targetY = yMid + maxPen + 0.035 * this.scale;
+      const k = dt ? Math.min(1, 1 - Math.exp(-12 * dt)) : 1;
+      this._snakePitch = this._snakePitch == null ? targetPitch : this._snakePitch + (targetPitch - this._snakePitch) * k;
+      this._snakeY = this._snakeY == null ? targetY : this._snakeY + (targetY - this._snakeY) * k;
+      this.group.rotation.order = 'YXZ';
+      this.group.rotation.set(this._snakePitch, this.heading + faceOffset, 0);
+      this.group.position.y = this._snakeY + (this.lift || 0);
+    } else {
+      this.group.rotation.y = this.heading + faceOffset;
+    }
     const mv = clamp(this.speed / (s.speed * 0.6 + 0.001), 0, 1.4);
     const swing = Math.sin(t * 3.2) * 0.7 * mv;
     const ddt = dt || 0.016;

@@ -882,7 +882,7 @@ export class WorldData {
 
   _placeWater() {
     const W = this.cfg.water, rnd = this.rnd, K = this.areaScale;
-    const accept = { suburb: 1, town: 0.8, farm: 0.8, bush: 0.7, riverbank: 0.4, wetland: 0.05, dunes: 0.12, beach: 0.06, headland: 0.3, estuary: 0.05, sea: 0 };
+    const accept = { suburb: 0.72, town: 0.75, farm: 0.58, bush: 0.75, riverbank: 0.4, wetland: 0.05, dunes: 0.12, beach: 0.06, headland: 0.3, estuary: 0.05, sea: 0 };
     const dominant = (x, z) => { const w = this.biomes.weights(x, z); let id = 0; for (let i = 1; i < w.length; i++) if (w[i] > w[id]) id = i; return BIOMES[id]; };
 
     // A friendly drip tap + puddle near the start so the first seconds teach the idea.
@@ -939,7 +939,7 @@ export class WorldData {
       return made;
     };
     const ALL = ['suburb', 'town', 'farm', 'bush', 'riverbank', 'headland'];
-    put('puddle', Math.round(W.puddleCount * K), ALL, [2.6, 4.4], { zone: true, spacing: 16, minW: 0.5, maxSlope: 0.05, spread: 0.15 });
+    put('puddle', Math.round(W.puddleCount * 0.82 * K), ALL, [2.6, 4.4], { zone: true, spacing: 18, minW: 0.5, maxSlope: 0.05, spread: 0.15 });
     put('dam', Math.round(8 * K / 4 * 1), ['farm'], [9, 13], { spacing: 60, depth: 0.4, maxSlope: 0.04, spread: 0.5 });
     put('pond', Math.round((W.pondCount ?? 6) * K * 0.5), ['bush', 'suburb', 'riverbank'], [5, 8], { spacing: 40, depth: 0.35, maxSlope: 0.06, spread: 0.2 });
     put('pond', Math.round(10 * K), ['wetland'], [4, 8], { spacing: 18, depth: 0.3, maxSlope: 0.07, spread: 0.2, minH: 0.5, minW: 0.5 });
@@ -947,7 +947,7 @@ export class WorldData {
     put('tidepool', Math.round(W.tidepoolCount * K * 0.15), ['beach', 'estuary'], [2.2, 3.4], { spacing: 25, minH: 0.2, maxSlope: 0.08, spread: 0.24, depth: 0.2, minW: 0.3 });
     if (this.banded) {
       // mud flats: puddles everywhere (the boardwalk runs over them); a few rare soaks out in the red outback
-      put('puddle', Math.round(30 * K), ['mudflat'], [2.4, 5.0], { spacing: 11, minH: 0.4, maxSlope: 0.06, spread: 0.18, minW: 0.5 });
+      put('puddle', Math.round(23 * K), ['mudflat'], [2.4, 5.0], { spacing: 13, minH: 0.4, maxSlope: 0.06, spread: 0.18, minW: 0.5 });
       put('puddle', Math.round(2 * K), ['desert'], [2.2, 3.2], { spacing: 90, maxSlope: 0.05, spread: 0.15 });
       // the oasis: one still pond near the big red rock (palms are planted round it in areas.js)
       for (let i = 0; i < 600 && !this.oasis; i++) {
