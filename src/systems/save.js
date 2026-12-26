@@ -176,6 +176,14 @@ function cleanWaypoint(raw) {
   if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
   return { x: Math.min(half, Math.max(-half, x)), z: Math.min(half, Math.max(-half, z)) };
 }
+function cleanEwokCaves(a) {
+  const out = [];
+  for (const id of ids(a, /^ewok_[we][0-3]$/, 16)) {
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
 function cleanPearlGot(a) {
   const out = [];
   for (const id of ids(a, /^pearl[0-9]{1,2}$/, 16)) {
@@ -282,6 +290,7 @@ export function validateSave(o) {
     chest: cleanChest(o.chest),
     armour: cleanArmour(o.armour),
     pearlGot: cleanPearlGot(o.pearlGot),
+    ...(Array.isArray(o.ewokCaves) ? { ewokCaves: cleanEwokCaves(o.ewokCaves) } : {}),
     abilities: cleanPowers(o.abilities),
     rangeBest: clampRangeBest(o.rangeBest),
     plotDecor: cleanPlotDecor(o.plotDecor),
@@ -333,6 +342,7 @@ export function snapshot(game) {
     chest: cleanChest(game.chest),
     armour: cleanArmour(game.armour),
     pearlGot: cleanPearlGot(game.pearlGot),
+    ewokCaves: cleanEwokCaves(game.ewokCaves?.toJSON()),
     abilities: cleanPowers(game.powers),
     rangeBest: clampRangeBest(game.rangeBest),
     plotDecor: cleanPlotDecor(game.plotDecor),
@@ -364,6 +374,7 @@ export function applySave(game, s) {
   game.chest = s.chest;
   game.armour = s.armour;
   game.pearlGot = s.pearlGot.slice();
+  game.ewokCaves?.loadOpened?.(s.ewokCaves || []);
   game.powers = s.abilities;
   game.rangeBest = s.rangeBest;
   game.plotDecor = s.plotDecor;

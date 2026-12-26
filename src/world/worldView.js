@@ -9,6 +9,7 @@
 //  small stuff (grass, flowers ...) is further culled by distance.
 // =====================================================================
 import { rockMeshSurfaceAt } from './placement.js';
+import { caveContaining } from './ewokCaveSpots.js';
 import * as THREE from 'three';
 import { blenderPropStreet } from './propsStreetModel.js';
 import { reefFishTemplate } from './reefFishModel.js';
@@ -297,9 +298,10 @@ export class WorldView {
     this.landTrees = [];
     for (const t of d.trees) { if (t.kind === 'norfolk') this.landTrees.push(t); else put(t.x, t.z, 'tree', t.kind, t); }
     for (const r of d.rocks) put(r.x, r.z, 'rock', 'r', r);
-    for (const g of d.grass) put(g.x, g.z, 'grass', 'g', g);
-    for (const f of d.flowers) put(f.x, f.z, 'flower', 'f', f);
-    for (const r of d.reeds) put(r.x, r.z, 'reed', 'r', r);
+    const inEwokCave = (x, z) => !!caveContaining(w.ewokCaves, x, z, 3.2, 4.2);
+    for (const g of d.grass) if (!inEwokCave(g.x, g.z)) put(g.x, g.z, 'grass', 'g', g);
+    for (const f of d.flowers) if (!inEwokCave(f.x, f.z)) put(f.x, f.z, 'flower', 'f', f);
+    for (const r of d.reeds) if (!inEwokCave(r.x, r.z)) put(r.x, r.z, 'reed', 'r', r);
     for (const b of d.beach) put(b.x, b.z, 'beach', b.kind, b);
     for (const s of d.seagrass) put(s.x, s.z, 'seagrass', 's', s);
     for (const r of d.reef) put(r.x, r.z, 'reef', r.kind, r);

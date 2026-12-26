@@ -12,6 +12,7 @@ import { BiomeField, B, BIOMES, COAST_KINDS, bandZw } from './biomes.js';
 import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
 import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN } from './bands.js';
+import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls } from './ewokCaveSpots.js';
 
 const ss = smoothstep;
 void WALL;
@@ -85,6 +86,7 @@ export class WorldData {
     this.dryMult = 1; this.night = 0; this.weatherKind = 'clear'; this.gust = 0; this.raining = false;
     this.seaLevel = 0;       // tide: the Environment moves this a little (+-0.5) over time
     this.houses = [];
+    this.ewokCaves = [];
     this.pads = [];          // {x,z,H,hx,z0,z1,blend} flat lots under houses, blended at the edge
     this.taps = [];          // visual props for drips / seeps / sprinklers / aircon
     this.sprinklers = [];
@@ -105,6 +107,7 @@ export class WorldData {
     this.biomes = new BiomeField(this);
     this._placeStart();
     this._placeWater();
+    this._placeEwokCaves();
     this.freezeTerrain();                 // everything below is placed on the exact terrain mesh
     // On the steep snow slope, overlapping stream discs pull the carved bed away from the smoothed water height.
     // Seat the visible headwater ribbon just above the drawn bed so it neither floats nor sinks in.
@@ -483,6 +486,34 @@ export class WorldData {
    * Level the ground under a house to H. The flat rect covers the footprint, the front step and one terrain cell past
    * them (so heightAt, which interpolates the mesh, is exactly H on the step). A smooth blend outside hides the cut.
    */
+  /** Place the 8 White Ewok mountain caves (4 west, 4 east) and level a smooth trench under each tunnel before freezeTerrain(). */
+  _placeEwokCaves() {
+    if (!this.banded) return;
+    const cell = this.cfg.terrainCell + 0.25;
+    for (const spec of EWOK_CAVE_SPECS) {
+      const floorY = this.baseHeight(spec.x, spec.z);
+      const cave = { ...spec, floorY };
+      this.ewokCaves.push(cave);
+      // Level the terrain under the tunnel & entrance forecourt slightly below floorY so no terrain triangles clip inside the cave
+      const xIn = spec.x - (TUNNEL_LEN + 1.0) * spec.dirX;
+      const xOut = spec.x + 3.2 * spec.dirX;
+      const cx = (xIn + xOut) * 0.5;
+      const hx = Math.abs(xOut - xIn) * 0.5 + cell;
+      const pad = {
+        x: cx,
+        z: spec.z,
+        H: floorY - 0.14,
+        hx,
+        z0: spec.z - 2.4 - cell,
+        z1: spec.z + 2.4 + cell,
+        blend: 3.6,
+      };
+      this.pads.push(pad);
+      const reach = Math.max(hx, 2.4 + cell) + pad.blend;
+      this.padHash.add(cx, spec.z, reach, pad);
+      if (this._grid) this._dirtyGrid(cx, spec.z, reach);
+    }
+  }
   addHousePad(h, H) {
     const cell = this.cfg.terrainCell + 0.25;
     const front = 1.7;                                     // step (0.8) plus the flap and the step-off in front of it
@@ -1073,6 +1104,13 @@ export class WorldData {
     return c;
   }
   _blocked(x, z, pad = 0) {
+    if (this.ewokCaves && this.ewokCaves.length) {
+      for (let i = 0; i < this.ewokCaves.length; i++) {
+        const c = this.ewokCaves[i];
+        const depth = (c.x - x) * c.dirX;
+        if (depth > -9.5 - pad && depth < TUNNEL_LEN + 3.0 + pad && Math.abs(z - c.z) < 6.5 + pad) return true;
+      }
+    }
     for (const w of this.waterHash.at(x, z)) if (w.kind !== 'sprinkler' && Math.hypot(x - w.x, z - w.z) < w.r * 1.5 + pad) return true;
     for (const c of this.colHash.at(x, z)) {
       if (c.r !== undefined) { if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true; }
@@ -1164,7 +1202,8 @@ export class WorldData {
         }
       }
     }
-    if (this.banded) {                // the soft wall up in the foothills and past the outer reef (no damage, no UI: it simply holds)
+    const inCave = resolveCaveWalls(this.ewokCaves, out.x, out.z, rad, out);
+    if (this.banded && !inCave) {     // the soft wall up in the foothills and past the outer reef (no damage, no UI: it simply holds)
       const ox = out.x, oz = out.z, hit = out.hit;
       this.clampToBounds(ox, oz, out);
       out.hit = hit || out.x !== ox || out.z !== oz;
