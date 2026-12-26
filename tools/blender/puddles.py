@@ -73,7 +73,7 @@ class Mesh:
     def face(self, pts, cols):
         self.faces.append((pts, cols))
 
-    def to_object(self, name):
+    def to_object(self, name, face_up=False):
         mesh = bpy.data.meshes.new(name)
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(obj)
@@ -112,6 +112,14 @@ class Mesh:
                 lin = tuple(srgb_to_linear(v) for v in c)
                 loop[col] = (lin[0], lin[1], lin[2], 1.0)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if face_up:
+            # recalc_face_normals treats a lone flat sheet as a closed solid and, when the sheet sits on
+            # Blender z = 0 (the still-water sheets), turns it over so it faces DOWN. Force every face of a
+            # flat sheet to point up (Blender +z = Three.js +y) so the water is drawn from above.
+            bm.normal_update()
+            flipped = [f for f in bm.faces if f.normal.z < 0]
+            if flipped:
+                bmesh.ops.reverse_faces(bm, faces=flipped)
         bm.to_mesh(mesh)
         bm.free()
         mat = bpy.data.materials.new(name + "_mat")
@@ -182,7 +190,7 @@ def main():
     for i in range(4):
         for name, mesh in (("basin_%d" % i, basin(i)), ("water_%d" % i, water(i, F_WATER, WATER_Y)),
                            ("storm_%d" % i, water(i, 1.0, STORM_Y)), ("edge_%d" % i, edge(i))):
-            obj = mesh.to_object(name)
+            obj = mesh.to_object(name, face_up=not name.startswith("basin_"))
             print("PIECE", obj.name, "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons))
     bpy.ops.export_scene.gltf(
         filepath=args.out, export_format="GLB", export_yup=True, export_apply=True, export_normals=True,

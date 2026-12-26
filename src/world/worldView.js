@@ -233,6 +233,8 @@ const coralColor = (o, c) => c.setHSL((0.92 + o.hue * 0.2) % 1, 0.62, 0.56);
 const LOD_DIST = 150;
 /** deterministic puddle outline 0..3 from position */
 const PUDDLE_LIFT = 0.16;   // seat the modelled basin above the carved floor; the water stays level
+// ground pools drawn with the Blender puddle model (containers: trough, birdbath, bowl keep their own water inside the prop)
+const MODELLED_POOLS = new Set(['puddle', 'pond', 'drip', 'aircon', 'hose', 'dam', 'tidepool']);
 function puddleVariant(o) {
   const h = Math.sin(o.x * 12.9898 + o.z * 78.233) * 43758.5453;
   return Math.floor((h - Math.floor(h)) * 4) % 4;
@@ -565,8 +567,9 @@ export class WorldView {
     }
     if (b.water) {
       const colors = { puddle: 0x4aa8dc, pond: 0x2f8fc8, tidepool: 0x57c2d6, stream: 0x5ab6e6, drip: 0x58b0e0, trough: 0x5aa6c8, dam: 0x3d86a8, estuary: 0x4fa3c0, birdbath: 0x6cc0ea, bowl: 0x6cc0ea, aircon: 0x58b0e0, hose: 0x58b0e0, swamp: 0x3f7f78, creek: 0x4ea6d6 };
-      const modelled = this.puddleGeo ? b.water.w.filter((o) => (o.kind === 'puddle' || o.kind === 'pond') && o.carve) : [];
-      const modelledSet = new Set(modelled);
+      const modelled = this.puddleGeo ? b.water.w.filter((o) => MODELLED_POOLS.has(o.kind) && o.carve) : [];
+      const flatStorm = this.puddleGeo ? b.water.w.filter((o) => MODELLED_POOLS.has(o.kind) && !o.carve) : [];
+      const modelledSet = new Set([...modelled, ...flatStorm]);
       const list = b.water.w.filter((o) => o.kind !== 'sludge' && !o.ribbon && !modelledSet.has(o)), sludge = b.water.w.filter((o) => o.kind === 'sludge');
       if (sludge.length) {                       // purple / mustard sludge: its own opaque-ish material so the colour is not tinted blue like water
         const sm = new THREE.InstancedMesh(this.geo.water, this.sludgeMat, sludge.length);
@@ -574,6 +577,7 @@ export class WorldView {
         sm.instanceMatrix.needsUpdate = true; if (sm.instanceColor) sm.instanceColor.needsUpdate = true; sm.computeBoundingSphere(); sm.renderOrder = 2; add(sm);
       }
       if (modelled.length) this._addModelledPuddles(modelled, add);
+      if (flatStorm.length) this._addFlatStormPools(flatStorm, add);
       if (list.length) {
       const m = new THREE.InstancedMesh(this.geo.water, this.waterMat, list.length);
       m.count = list.length;
@@ -624,10 +628,27 @@ export class WorldView {
         : biome === 'beach' || biome === 'dunes' || biome === 'desert' || biome === 'estuary' ? _c.set(0xe2cfa6)
         : _c.set(0xffffff);
       basins.push({ geo: this.puddleGeo.basin[v], matrix: _m.clone(), color: tint.clone() });
-      waters.push({ geo: this.puddleGeo.water[v], matrix: _m.clone(), color: _c.set(o.kind === 'pond' ? 0x2f8fc8 : 0x4aa8dc).clone() });
+      const wc = { pond: 0x2f8fc8, dam: 0x3d86a8, tidepool: 0x57c2d6 }[o.kind] ?? 0x4aa8dc;
+      waters.push({ geo: this.puddleGeo.water[v], matrix: _m.clone(), color: _c.set(wc).clone() });
     }
     const bm = this._merged(basins);
     if (bm) { bm.receiveShadow = this.shadows; add(bm); }
+    const wm = this._merged(waters);
+    if (wm) { wm.material = this.puddleWaterMat; wm.renderOrder = 2; add(wm, this.mobile ? MOBILE_PROP_FAR : 0); }
+  }
+
+  /** uncarved ground pools: the organic storm-puddle sheet plus its flat damp ring, tilted to the ground */
+  _addFlatStormPools(items, add) {
+    const waters = [], edges = [];
+    for (const o of items) {
+      const d = waterDisc(this.world, o);
+      const v = puddleVariant(o);
+      discMatrix(d, o.x, o.z, d.r, d.r, (o.x * 7.1 + o.z) % 6.28, _m);
+      waters.push({ geo: this.puddleGeo.storm[v], matrix: _m.clone(), color: _c.set(0x4aa8dc).clone() });
+      edges.push({ geo: this.puddleGeo.edge[v], matrix: _m.clone(), color: _c.set(0xffffff).clone() });
+    }
+    const em = this._merged(edges);
+    if (em) { em.renderOrder = 1; add(em); }
     const wm = this._merged(waters);
     if (wm) { wm.material = this.puddleWaterMat; wm.renderOrder = 2; add(wm, this.mobile ? MOBILE_PROP_FAR : 0); }
   }
@@ -1426,8 +1447,22 @@ export class WorldView {
     }
     const gated = w.seasonal;
     this.gatedMat = this.track(toonMat({ color: 0xd8f2ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.0, emissive: 0x7fb6d8, emissiveIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false }));
-    this.gatedMesh = new THREE.InstancedMesh(geo, this.gatedMat, Math.max(1, gated.length));
-    this.gatedMesh.count = gated.length; this.gatedMesh.frustumCulled = false; this.gatedMesh.renderOrder = 2;
+    // morning dew: soft wet sheen on organic storm-puddle outlines (one instanced mesh per outline), not flat pale circles
+    this.dewList = gated.filter((q) => q.gate === 'dew');
+    this.binList = gated.filter((q) => q.gate !== 'dew');
+    this.dewGeo = this.puddleGeo ? this.puddleGeo.storm : null;
+    this.dewMeshes = null;
+    if (this.dewGeo) {
+      this.dewMat = this.track(toonMat({ color: 0x9fd0e4, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.0, emissive: 0x3d6f86, emissiveIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false }));
+      this.dewMeshes = [0, 1, 2, 3].map((i) => {
+        const m = new THREE.InstancedMesh(this.dewGeo[i], this.dewMat, Math.max(1, this.dewList.length));
+        m.count = 0; m.frustumCulled = false; m.renderOrder = 2; m.visible = false; this.root.add(m);
+        return m;
+      });
+    }
+    const binGeo = geo;
+    this.gatedMesh = new THREE.InstancedMesh(binGeo, this.gatedMat, Math.max(1, this.binList.length));
+    this.gatedMesh.count = this.binList.length; this.gatedMesh.frustumCulled = false; this.gatedMesh.renderOrder = 2;
     this.gatedLast = -1;
     this.root.add(this.gatedMesh);
   }
@@ -1462,11 +1497,26 @@ export class WorldView {
     const key = Math.round((w.gates.dew * 7 + w.gates.wet * 13) * 50);
     if (key !== this.gatedLast) {
       this.gatedLast = key;
-      const G = w.seasonal;
       let any = 0;
-      for (let i = 0; i < G.length; i++) {
-        const q = G[i], on = clamp(w.gates[q.gate] * 2.2 - 0.3, 0, 1);
-        any = Math.max(any, on);
+      const dewOn = clamp(w.gates.dew * 2.2 - 0.3, 0, 1);
+      if (this.dewMeshes) {
+        const counts = [0, 0, 0, 0];
+        for (const q of this.dewList) {
+          const r = Math.max(0.001, q.r * dewOn);
+          q._fit ??= fitDisc(w, q.x, q.z, q.r);
+          discMatrix(q._fit, q.x, q.z, r, r, (q.x * 7.1 + q.z) % 6.28, M);
+          const v = puddleVariant(q);
+          this.dewMeshes[v].setMatrixAt(counts[v]++, M);
+        }
+        this.dewMeshes.forEach((m, v) => { m.count = counts[v]; m.visible = counts[v] > 0 && dewOn > 0.01; m.instanceMatrix.needsUpdate = true; });
+        this.dewMat.opacity = 0.2 * dewOn;
+        any = Math.max(any, dewOn);
+      }
+      let binAny = 0;
+      const bins = this.dewMeshes ? this.binList : w.seasonal;
+      for (let i = 0; i < bins.length; i++) {
+        const q = bins[i], on = clamp(w.gates[q.gate] * 2.2 - 0.3, 0, 1);
+        binAny = Math.max(binAny, on);
         const r = Math.max(0.001, q.r * (q.gate === 'dew' ? 1 : 0.55) * on);
         q._fit ??= fitDisc(w, q.x, q.z, q.r * (q.gate === 'dew' ? 1 : 0.55));
         discMatrix(q._fit, q.x, q.z, r, r, 0, M);
@@ -1474,8 +1524,8 @@ export class WorldView {
         this.gatedMesh.setMatrixAt(i, M);
       }
       this.gatedMesh.instanceMatrix.needsUpdate = true;
-      this.gatedMat.opacity = 0.55 * (any > 0 ? 1 : 0);
-      this.gatedMesh.visible = any > 0.01;
+      this.gatedMat.opacity = 0.55 * (binAny > 0 ? 1 : 0);
+      this.gatedMesh.visible = binAny > 0.01;
     }
   }
 

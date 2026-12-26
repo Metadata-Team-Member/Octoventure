@@ -30,26 +30,6 @@ function colourAttr(g) {
 }
 
 
-/** Reverse winding and normals when a flat sheet faces downward, so it draws from above. */
-function faceUp(g) {
-  const n = g.attributes.normal;
-  let down = 0;
-  for (let i = 0; i < n.count; i++) if (n.getY(i) < -0.2) down++;
-  if (down < n.count * 0.5) return;
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i += 3) {
-    for (const attr of Object.values(g.attributes)) {
-      for (let k = 0; k < attr.itemSize; k++) {
-        const a = attr.array[i * attr.itemSize + k];
-        attr.array[i * attr.itemSize + k] = attr.array[(i + 2) * attr.itemSize + k];
-        attr.array[(i + 2) * attr.itemSize + k] = a;
-      }
-    }
-  }
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
-  n.needsUpdate = true;
-}
-
 function collect(root) {
   const byName = {};
   root.updateMatrixWorld(true);
@@ -71,8 +51,6 @@ function collect(root) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     if (!g.attributes.normal) g.computeVertexNormals();
-    // The still-water sheets were exported facing down, so the basin mud hid them from above.
-    if (name.startsWith('water_')) faceUp(g);
     (groups[name] ??= []).push(g);
   });
   for (const [name, parts] of Object.entries(groups)) {

@@ -39,6 +39,7 @@ export function terraceTopAt(world, x, z) {
 /** ground a character stands on: the seabed, or the plaza medallion / terrace stage top where higher */
 /** Local height of a modelled puddle surface. Local y = 0 is the water, seated at y0 + 0.16. */
 const PUDDLE_SEAT = 0.16;
+const MODELLED_POOLS = new Set(['puddle', 'pond', 'drip', 'aircon', 'hose', 'dam', 'tidepool']);
 function puddleLocalY(f) {
   if (f <= 0.55) return -0.09;
   if (f <= 0.90) return -0.09 + (f - 0.55) / 0.35 * 0.14;
@@ -52,7 +53,7 @@ export function puddleStandAt(world, x, z) {
   let best = null;
   for (let i = 0; i < list.length; i++) {
     const o = list[i];
-    if ((o.kind !== 'puddle' && o.kind !== 'pond') || !o.carve) continue;
+    if (!MODELLED_POOLS.has(o.kind) || !o.carve) continue;
     const d = waterDisc(world, o);
     const f = Math.hypot(x - o.x, z - o.z) / d.r;
     if (f > 1.28) continue;
