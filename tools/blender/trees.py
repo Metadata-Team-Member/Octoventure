@@ -340,11 +340,26 @@ def gum(b, lod):
     c_cream = hex_rgb(0xE6DFD0)
     c_grey  = hex_rgb(0x9C988E)
     c_tan   = hex_rgb(0xC69D74)
+    # The trunk leans toward -X, so its top sits about 0.23 off the origin. The old branch
+    # bases were placed as if the trunk were upright ((0.1, 4.3, 0) and (-0.1, 4.2, 0.1)),
+    # which left the +X branch starting outside the trunk. Start both branches on the
+    # leaned centreline, low enough that every base-ring vertex is buried in the trunk,
+    # and keep the original tips so the branches still reach the canopy.
+    trunk_top = along((0, 0, 0), (0, 0, 0.05), 4.6)
+
+    def on_trunk(y):
+        t = y / trunk_top[1]
+        return (trunk_top[0] * t, y, trunk_top[2] * t)
+
+    b1_base = on_trunk(4.05)
+    b2_base = on_trunk(3.95)
+    b1_tip = along((0.1, 4.3, 0), (0, 0, -0.55), 2.9 if lod else 2.4)
+    b2_tip = along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.7 if lod else 2.2)
     if lod:
         tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, 5, (c_stock, c_cream), True)
         # Far gum: branches reach well into the canopy clumps (the octahedron clumps sit higher than the round near ones).
-        tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.9), 0.2, 0.1, 4, c_cream, True)
-        tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.7), 0.16, 0.09, 4, c_cream, True)
+        tube(b, b1_base, b1_tip, 0.2, 0.1, 4, c_cream, True)
+        tube(b, b2_base, b2_tip, 0.16, 0.09, 4, c_cream, True)
     else:
         def gum_col(t, j, s):
             if t < 0.18:
@@ -366,8 +381,8 @@ def gum(b, lod):
 
         bark_tube(b, (0, 0, 0), along((0, 0, 0), (0, 0, 0.05), 4.6), 0.38, 0.2, 8, 7, gum_col, True,
                   rad_fn=lambda t, j, s: 1.08 if t < 0.05 else 1.0)
-        bark_tube(b, (0.1, 4.3, 0), along((0.1, 4.3, 0), (0, 0, -0.55), 2.4), 0.2, 0.12, 5, 2, gum_branch, True)
-        bark_tube(b, (-0.1, 4.2, 0.1), along((-0.1, 4.2, 0.1), (0.3, 0, 0.6), 2.2), 0.16, 0.1, 5, 2, gum_branch, True)
+        bark_tube(b, b1_base, b1_tip, 0.2, 0.12, 5, 2, gum_branch, True)
+        bark_tube(b, b2_base, b2_tip, 0.16, 0.1, 5, 2, gum_branch, True)
     for i, (c, sc, c0, c1) in enumerate([
         ((1.4, 6.8, 0), (1.5, 0.775, 1.375), 0x5F8D70, 0x7CAB8A),
         ((-1.2, 6.7, 0.4), (1.56, 0.806, 1.43), 0x56836A, 0x74A283),
