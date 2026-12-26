@@ -343,7 +343,7 @@ export class Octopus {
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.thump = Math.max(0, (this.thump || 0) - dt * 5);
     if (this.alive && !this.won && this.fenceClimb) {
-      this.updateFenceClimb(dt, input, world, camYaw);
+      this.updateFenceClimb(dt, input, world, input.yaw);
       this.animate(dt);
       return;
     }
@@ -868,9 +868,9 @@ export class Octopus {
 
     if (this.fenceClimb?.phase === 'up') {
       // Tilt body vertically against the fence post while climbing up
-      this.tmpN.set(-Math.sin(this.heading), 0.25, -Math.cos(this.heading)).normalize();
+      { const l = Math.hypot(1, 0.25); this.tmpN.x = -Math.sin(this.heading) / l; this.tmpN.y = 0.25 / l; this.tmpN.z = -Math.cos(this.heading) / l; }
     } else if (this.fenceClimb?.phase === 'rail' || this.swim > 0.3 || this.carried) {
-      this.tmpN.set(0, 1, 0);
+      (this.tmpN.x = 0, this.tmpN.y = 1, this.tmpN.z = 0, this.tmpN);
     } else if (world.walkSurfaceNormalAt) {
       world.walkSurfaceNormalAt(this.x, this.z, this.tmpN);
     } else {
