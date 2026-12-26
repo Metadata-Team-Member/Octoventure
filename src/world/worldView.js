@@ -1079,7 +1079,10 @@ export class WorldView {
     const g = new THREE.Group();
     const trees = this.landTrees;
     if (trees.length) {
-      const m = instancedSeat(this.world, this.geo.tree.norfolk, this.landMat, trees, 'tree', 'norfolk', (o, c) => c.setScalar(o.tint));
+      // Norfolk pines keep their own bark and foliage colours: the landmark haze tint (grey colour + fog emissive)
+      // washed their dark vertex colours to flat pale grey. fog stays off like the other landmarks.
+      this.norfolkMat = this.track(toonMat({ vertexColors: true, roughness: 0.9, fog: false }));
+      const m = instancedSeat(this.world, this.geo.tree.norfolk, this.norfolkMat, trees, 'tree', 'norfolk', (o, c) => c.setScalar(o.tint));
       m.castShadow = this.shadows; g.add(m);
     }
     const byKind = new Map();
