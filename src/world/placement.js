@@ -104,7 +104,7 @@ export function instanceSpec(cat, sub, o, geoH = 1) {
     case 'gather': return { x: o.x, z: o.z, rot: o.rot, sx: o.s, sy: o.s, sz: o.s, tilt: GATHER_TILT[sub] ?? 0.5, bury: sub === 'kelp' || sub === 'sponge' || sub === 'coral' || sub === 'anemone' ? 0.02 : 0.005 };
     case 'prop': {
       const s = o.s;
-      const sp = { x: o.x, z: o.z, rot: o.rot, sx: s, sy: s, sz: s, tilt: sub === 'drain' ? 1 : TILT_PROPS.has(sub) ? 0.8 : 0, bury: TILT_PROPS.has(sub) && !THIN.has(sub) ? 0.03 : 0 };
+      const sp = { x: o.x, z: o.z, rot: o.rot, sx: s, sy: s, sz: s, tilt: sub === 'drain' ? 1 : TILT_PROPS.has(sub) ? 0.8 : 0, bury: sub === 'slab' ? 0.08 : TILT_PROPS.has(sub) && !THIN.has(sub) ? 0.03 : 0 };
       if (o.fixedY) sp.y = o.y;
       return sp;
     }
