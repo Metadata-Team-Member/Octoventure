@@ -172,7 +172,7 @@ export class Input {
     let bubPow = pr.has('KeyK') || this._bubPow;
     let burstPow = pr.has('KeyL') || this._burstPow;
     this._inkPow = this._bubPow = this._burstPow = false;
-    let shelter = pr.has('KeyG'), boost = pr.has('KeyH'), den = pr.has('KeyV'), satchel = false;
+    let shelter = pr.has('KeyT'), boost = pr.has('KeyH'), den = pr.has('KeyV'), satchel = false;
     const m0 = this.heldButtons.has('Mouse0'), m2 = this.heldButtons.has('Mouse2');
     const pm = this.pendMouse, step = Math.max(0, dt || 0);
     if (m0 && m2) { this.mouseChord = true; pm.Mouse0 = pm.Mouse2 = null; }

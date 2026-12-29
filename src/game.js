@@ -50,6 +50,7 @@ import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
 import { EwokCaves } from './systems/ewokCaves.js';
+import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts } from './systems/missions.js';
@@ -150,6 +151,7 @@ export class Game {
     this.waypoint = null;
     this._stepSeen = null;
     this.waypointMark = new WaypointMark(this.scene);
+    this.guide = new Guide(this);
     this.playHud = new PlayHud(document.getElementById('play-hud'), this);
     this.dialogue = new DialogueUI(this);
     this.stalls = emptyMarket();
@@ -262,6 +264,15 @@ export class Game {
         if (this.paused && this._lockPauseAt && performance.now() - this._lockPauseAt < 280) return;
         if (this.paused) this.setPaused(false);
         else this.setPaused(true);
+        return;
+      }
+      if (e.code === 'KeyG' && !e.repeat && this.state === 'playing') {
+        const tag = e.target?.tagName;
+        const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable;
+        if (!typing && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.photo?.on && !this.paused && !this.dev?.busy) {
+          this.input.pressed.delete('KeyG');
+          this.guide?.toggle();
+        }
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
@@ -957,6 +968,7 @@ void main(){
     }
     this.cueSteps();
     this.waypointMark?.update(dt, this);
+    this.guide?.update(dt);
     this.updateWayScreen();
     const tower = !!this.places?.tower;
     const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };

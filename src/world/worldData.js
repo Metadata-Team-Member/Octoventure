@@ -250,7 +250,14 @@ export class WorldData {
       this.creekMelt = { x: main[0].x, z: main[0].z };
     }
     this.creek = main; this.creekTrib = trib;
-    for (const list of [main, trib]) list.forEach((p, i) => { if (i % 3 === 0) this.creekHash.add(p.x, p.z, 26, p); });
+    for (const list of [main, trib]) {
+      // Keep the original every-third-node hash samples: prepended melt nodes shift indices by 73.
+      const off = list === main ? Math.max(0, list.findIndex((p) => !p.melt)) : 0;
+      list.forEach((p, i) => {
+        const oi = i - off;
+        if (oi >= 0 ? oi % 3 === 0 : i % 3 === 0) this.creekHash.add(p.x, p.z, 26, p);
+      });
+    }
   }
   /** metres to the nearest creek centre line (1e9 when far) */
   creekDist(x, z) {
@@ -960,11 +967,22 @@ export class WorldData {
       const lay = (list, r0, r1) => {
         const hs = list.map((p) => this.baseHeight(p.x, p.z));
         const N = list.length;
+        // Headwater nodes prepended above the old source must not renumber the original river:
+        // progress s and the every-other-node disc parity stay tied to the original nodes.
+        const meltN = list === this.creek ? list.findIndex((p) => !p.melt) : 0;
+        const head = Math.max(0, meltN);
+        const oldN = N - head;
         for (let i = 0; i < N; i++) {
+          const oi = i - head;
           let sum = 0, c = 0;
-          for (let j = -8; j <= 8; j++) { sum += hs[clamp(i + j, 0, N - 1)]; c++; }
+          if (oi >= 0) {
+            // average only the original nodes, so the old source height stays as it was
+            for (let j = -8; j <= 8; j++) { sum += hs[head + clamp(oi + j, 0, oldN - 1)]; c++; }
+          } else {
+            for (let j = -8; j <= 8; j++) { sum += hs[clamp(i + j, 0, N - 1)]; c++; }
+          }
           let H = sum / c - 0.08;
-          const s = i / (N - 1);
+          const s = oi < 0 ? 0 : oi / (oldN - 1);
           if (s > 0.8) H = lerp(H, 0.12, ss(0.8, 1.0, s));        // the last stretch settles to sea level
           list[i].H = H;
           const p = list[i];
@@ -976,7 +994,7 @@ export class WorldData {
             r = lerp(0.7, r, 0.25 + 0.75 * k);
           }
           list[i].r = r; list[i].i = i; list[i].arm = list === this.creekTrib ? 1 : 0;
-          if (i % 2 === 0 || p.melt) {
+          if ((oi >= 0 ? oi % 2 === 0 : false) || p.melt) {
             // t241u: a stream disc never hangs over a dip in its rim (the window average can sit above a local hollow)
             let Hd = H;
             if (s <= 0.93) { for (let k = 0; k < 8; k++) { const a = k * 0.785; Hd = Math.min(Hd, this.baseHeight(p.x + Math.cos(a) * r * 1.15, p.z + Math.sin(a) * r * 1.15) - 0.06); } }
