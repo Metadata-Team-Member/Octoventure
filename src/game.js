@@ -53,7 +53,7 @@ import { EwokCaves } from './systems/ewokCaves.js';
 import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
-import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts } from './systems/missions.js';
+import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext } from './systems/missions.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
@@ -68,7 +68,7 @@ import { strikeTarget } from './world/rangeDress.js';
 import { WorldEvents } from './systems/events.js';
 import { PhotoMode } from './ui/photo.js';
 import { WaypointMark } from './world/waypointMark.js';
-import { ROCK } from './world/bands.js';
+import { ROCK, clampToWalk } from './world/bands.js';
 import { clamp, damp, lerp, mulberry32, frameDt } from './util/rng.js';
 const _fadeT = new THREE.Vector3(), _camOff = new THREE.Vector3(), _camWant = new THREE.Vector3();   // (t241u: camera scratch, no per-frame allocation)
 
@@ -937,7 +937,7 @@ void main(){
     this.seaBeat.update(dt, o, world.seaLevel);
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
-    if (!this.places?.indoor) this.ewokCaves?.update(dt, o);
+    if (this.state === 'playing' && !this.paused && o?.alive && !this.places?.indoor) this.ewokCaves?.update(dt, o);
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) {
@@ -1906,22 +1906,45 @@ void main(){
     }
     if (typeof where === 'string' && where.startsWith('npc:')) {
       const id = where.slice(4);
+      const live = this.npcs?.byId?.(id);
+      if (live?.root?.position) return { x: live.root.position.x, z: live.root.position.z };
       const c = (this.world.npcCamps || []).find((q) => q.id === id);
       return c ? { x: c.x, z: c.z } : null;
+    }
+    if (where === 'haven:pebble' || where === 'haven:shellhalf') {
+      const kind = where.slice(6);
+      const got = this.gather?.collected;
+      const o = this.octopus;
+      let best = null, bd = Infinity;
+      for (const g of this.world.gather || []) {
+        if (!g.haven || g.kind !== kind) continue;
+        if (g.got || got?.has?.(g.id)) continue;
+        const d = o ? (g.x - o.x) ** 2 + (g.z - o.z) ** 2 : 0;
+        if (d < bd) { bd = d; best = g; }
+      }
+      return best ? { x: best.x, z: best.z, dip: true } : null;
     }
     return null;
   }
   placeWaypoint(x, z, opt = {}) {
-    const half = this.world?.half || 800;
+    const w = this.world;
     if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return;
-    const cx = Math.min(half, Math.max(-half, x));
-    const cz = Math.min(half, Math.max(-half, z));
+    let cx, cz;
+    if (w?.banded) {
+      const p = clampToWalk(x, z, 0);
+      cx = p.x; cz = p.z;
+    } else {
+      const half = w?.half || 800;
+      cx = Math.min(half, Math.max(-half, x));
+      cz = Math.min(half, Math.max(-half, z));
+    }
     const cur = this.waypoint;
     if (opt.toggle && cur && Math.hypot(cur.x - cx, cur.z - cz) < 14) {
       this.clearWaypoint('manual');
       return;
     }
     this.waypoint = { x: +cx.toFixed(2), z: +cz.toFixed(2) };
+    if (opt.dip) this.waypoint.dip = true;
     if (this.satchelOpen && this.satchel?.tab === 'map') this.satchel.renderMap?.();
     this.saveSoon?.('waypoint');
   }
@@ -1938,9 +1961,18 @@ void main(){
   guideTo(where) {
     const p = this.placeOf(where);
     if (!p) return;
-    this.placeWaypoint(p.x, p.z, { toggle: false });
+    this.placeWaypoint(p.x, p.z, { toggle: false, dip: !!p.dip });
+    if (this.guide && !this.guide.on) this.guide.toggle();
   }
   missionAim() {
+    const nxt = activeNext(this.missions);
+    if (nxt) {
+      const p = this.placeOf('npc:' + nxt);
+      if (p) {
+        const wp = this.waypoint;
+        if (!(wp && Math.hypot(wp.x - p.x, wp.z - p.z) < 8)) return { x: p.x, z: p.z, shape: 'diamond' };
+      }
+    }
     const id = trackedId(this.missions);
     if (!id) return null;
     const cur = stepStatus(this.missions, id, this.missionCtx()).find((r) => r.current);

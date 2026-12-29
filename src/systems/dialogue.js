@@ -3,7 +3,7 @@
 //  Buttons are Accept Mission, Turn In & Claim, Next, and Close.
 // =====================================================================
 import {
-  accept, meet, missionById, npcById, onEvent, pickOffer, statusOf, badgeFor, turnIn,
+  accept, meet, missionById, npcById, npcPlace, onEvent, pickOffer, statusOf, badgeFor, turnIn,
 } from './missions.js';
 
 const GREET = {
@@ -12,7 +12,7 @@ const GREET = {
   town: 'Ah, a visitor with eight good boots. I\'m Baz. Mind the pet flap.',
   bush: 'Quiet, you. The creek\'s talking. I\'m Wattle, and you\'re welcome in the shade.',
   outback: 'Strewth, you made the red country. I\'m Ollie. Hat stays on, even for octopuses. Some nights the stars fall.',
-  waste: 'Careful, the puddles glow back. I\'m Vesper. Bring me something that shines.',
+  waste: 'Careful, it\'s hot and dry out here. I\'m Vesper. Bring me something that shines.',
 };
 
 function sentences(text) {
@@ -25,13 +25,17 @@ function sentences(text) {
 function body(npcId, offer, state) {
   const g = GREET[npcId] || 'Hello there.';
   if (!offer || offer.mode === 'banter') {
-    return `${g} Nothing pressing just now. The water\'s still yours, and I\'ll be right here if a tale comes up.`;
+    const nxt = state?.nextNpc;
+    const who = nxt && npcById(nxt);
+    const extra = who ? ` Now go and see ${who.name} ${npcPlace(nxt)} for your next job. If you can't find them, use Guide me.` : '';
+    return `${g} Nothing pressing just now. The water's still yours, and I'll be right here if a tale comes up.${extra}`;
   }
   const m = missionById(offer.id);
   if (offer.mode === 'offer') {
-    if (offer.id === 'chain_reef_relay') return `${g} I\'ve a shell parcel that needs four sets of arms. Wattle, then Ollie, then Nana Pearl. Will you carry it?`;
-    if (offer.id === 'finale_octo_council') return `${g} Every elder has a finished story now. Stay for the Council of Six Tides, and we\'ll light the rings together.`;
-    return `${g} ${m.blurb} I\'ll keep the kettle of seawater warm.`;
+    if (offer.id === 'ocean_first_den') return `${g} Pebbles and a half shell are resting on the sand right here in Coralhaven. Dive down and have a look.`;
+    if (offer.id === 'chain_reef_relay') return `${g} I've a shell parcel that needs four sets of arms. Wattle, then Ollie, then Nana Pearl. Will you carry it?`;
+    if (offer.id === 'finale_octo_council') return `${g} Every elder has a finished story now. Stay for the Council of Six Tides, and we'll light the rings together.`;
+    return `${g} ${m.blurb} I'll keep the kettle of seawater warm.`;
   }
   if (offer.mode === 'turnin') {
     if (offer.id === 'finale_octo_council') return 'You made it, love. All six of us are in the same tide. Turn it in and wear the crown.';
@@ -99,7 +103,16 @@ export function act(session, action, state) {
     const id = session.offer.id;
     const reward = turnIn(state, id);
     session.offer = { id, mode: 'banter' };
-    session.lines = sentences(reward ? 'There we go. Rings up, everyone. Come back when you want a yarn.' : 'Hang on, that one isn\'t ready yet.');
+    if (reward) {
+      const nxt = state.nextNpc;
+      const who = nxt && npcById(nxt);
+      const follow = who
+        ? `Now go and see ${who.name} ${npcPlace(nxt)} for your next job. If you can't find them, use Guide me.`
+        : 'That is the last of the tales. Thank you, little blue. The coast is yours.';
+      session.lines = ['There we go. Rings up, everyone. Lovely work!', follow];
+    } else {
+      session.lines = sentences('Hang on, that one isn\'t ready yet.');
+    }
     session.i = 0;
     return { closed: false, player: true, reward, celebrate: !!reward };
   }

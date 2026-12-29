@@ -14,7 +14,7 @@ import { BADGES } from '../systems/levels.js';
 import { ENTRIES, RARE, SECRET_IDS, TABS } from '../systems/journal.js';
 import { unpackCell, exploreCell } from '../systems/save.js';
 import { drawMap } from './map.js';
-import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel, stepStatus, stepText, stepWhere } from '../systems/missions.js';
+import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel, stepStatus, stepText, stepWhere, activeNext, npcById } from '../systems/missions.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -146,6 +146,12 @@ export class Satchel {
     this.tip = el('div', 'sat-tip'); this.tip.hidden = true; this.tip.setAttribute('role', 'tooltip');
     this.ghost = el('div', 'sat-ghost'); this.ghost.hidden = true;
     root.append(this.panel, this.tip, this.ghost);
+    this._onResize = () => { if (this.isOpen && this.tab === 'map') this.renderMap(); };
+    window.addEventListener('resize', this._onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this._mapRO = new ResizeObserver(() => { if (this.isOpen && this.tab === 'map') this.renderMap(); });
+      this._mapRO.observe(this.mapWrap);
+    }
     root.addEventListener('click', (e) => {
       const tab = e.target.closest('button[data-act="tab"]'); if (tab) { this.setTab(tab.dataset.id); return; }
       const ent = e.target.closest('[data-ent]'); if (ent) { this.openEntry(ent.dataset.ent); return; }
@@ -349,8 +355,10 @@ export class Satchel {
   }
 
   renderMap() {
-    const g = this.game, c = this.mapCanvas, ctx = c.getContext('2d'), world = g.world;
+    const g = this.game, c = this.mapCanvas, world = g.world;
     if (!world) return;
+    this.fitMapCanvas();
+    const ctx = c.getContext('2d');
     const seaOk = !!g.progress?.seaReached;
     const cells = [...(g.explored || [])].map((n) => { const { ix, iz } = unpackCell(n); return { x: ix * 100 + 50, z: iz * 100 + 50 }; });
     const ex = g.explored || new Set();
@@ -380,6 +388,23 @@ export class Satchel {
     if (this.mapNote) this.mapNote.hidden = drawn.length > 0;
     this.paintCursor();
     this.paintHome();
+  }
+  fitMapCanvas() {
+    const wrap = this.mapWrap;
+    if (!wrap) return;
+    const r = wrap.getBoundingClientRect();
+    const w = Math.max(2, Math.round(r.width));
+    const h = Math.max(2, Math.round(r.height));
+    if (w < 8 || h < 8) return;
+    if (this.mapCanvas.width !== w || this.mapCanvas.height !== h) {
+      const sx = this._cur ? this._cur.x / this.mapCanvas.width : 0.5;
+      const sy = this._cur ? this._cur.y / this.mapCanvas.height : 0.5;
+      this.mapCanvas.width = w;
+      this.mapCanvas.height = h;
+      this.mapCursor.width = w;
+      this.mapCursor.height = h;
+      if (this._cur) { this._cur.x = sx * w; this._cur.y = sy * h; }
+    }
   }
   paintCursor() {
     const c = this.mapCursor;
@@ -488,6 +513,22 @@ export class Satchel {
     const page = this.misPage, g = this.game;
     const state = g.missions || emptyMissions();
     page.innerHTML = '';
+    const nxt = activeNext(state);
+    const who = nxt && npcById(nxt);
+    if (who) {
+      const card = el('section', 'mis-npc met');
+      card.append(el('h3', '', `<span>Next friend</span><small>${esc(who.name)}</small>`));
+      card.append(el('p', 'mis-perks', `Go and see ${esc(who.name)}`));
+      const where = 'npc:' + nxt;
+      if (g.placeOf?.(where)) {
+        const btn = el('button', 'mis-guide', 'Guide me<span class="guide-key"> (G)</span>');
+        btn.type = 'button';
+        btn.dataset.guide = where;
+        btn.setAttribute('aria-keyshortcuts', 'G');
+        card.append(btn);
+      }
+      page.append(card);
+    }
     const fav = g.favourView?.();
     if (fav) {
       const card = el('section', 'mis-npc met');
@@ -534,7 +575,7 @@ export class Satchel {
           const icon = s.current ? '▶' : s.done ? '☑' : '☐';
           const where = s.current ? stepWhere(s) : null;
           const guide = where && this.game.placeOf?.(where)
-            ? `<button type="button" class="mis-guide" data-guide="${esc(where)}">Guide me</button>` : '';
+            ? `<button type="button" class="mis-guide" data-guide="${esc(where)}" aria-keyshortcuts="G">Guide me<span class="guide-key"> (G)</span></button>` : '';
           const pin = s.current && s.kind === 'turnin' ? '◆ ' : '';
           list.append(el('div', 'mis-step ' + cls, `<em>${icon}</em><span>${i + 1}. ${pin}${esc(stepText(s))}</span>${guide}`));
         });
@@ -639,7 +680,9 @@ export class Satchel {
     } else if (b.dataset.act === 'pin') {
       const id = b.dataset.id;
       if (!g.missions) return;
-      g.missions.pinned = g.missions.pinned === id ? null : id;
+      const pinning = g.missions.pinned !== id;
+      g.missions.pinned = pinning ? id : null;
+      if (pinning) g.missions.nextNpc = null;
       this._misTouched = true;
       this._misOpen = g.missions.pinned;
       this.render();

@@ -1,7 +1,7 @@
 // In-play tracker, vitals and quick slots. Shadow DOM so the page text stays
 // empty for the checks that refuse a written HUD, while the player still sees it.
 import { loreOf } from '../systems/items.js';
-import { missionById, progressLabel, stepStatus, visibleSteps, stepText, stepWhere, trackedId } from '../systems/missions.js';
+import { missionById, progressLabel, stepStatus, visibleSteps, stepText, stepWhere, trackedId, activeNext, npcById } from '../systems/missions.js';
 import { cooldownOf } from '../systems/powers.js';
 
 const ABILITIES = [
@@ -58,7 +58,10 @@ export class PlayHud {
       .step.next { opacity: 0.55; }
       .step.now { font-weight: 800; }
       .step.pulse { animation: stepulse 0.3s ease; }
-      .guide { pointer-events: auto; margin-left: auto; flex: none; border: 1px solid rgba(242,251,255,0.5); background: rgba(9,38,48,0.55); color: #f2fbff; border-radius: 8px; font: 700 10px/1 system-ui, sans-serif; padding: 3px 5px; cursor: pointer; }
+      .guide { pointer-events: auto; margin-left: auto; flex: none; border: 1px solid rgba(242,251,255,0.5); background: rgba(9,38,48,0.55); color: #f2fbff; border-radius: 8px; font: 700 10px/1 system-ui, sans-serif; padding: 3px 5px; cursor: pointer; white-space: nowrap; }
+      :host(.mobile) .guide-key { display: none; }
+      @media (max-width: 720px), (pointer: coarse) and (not (any-pointer: fine)) { .guide-key { display: none; } }
+      @media (max-height: 500px) { :host(.mobile) .guide-key { display: none; } }
       .way { position: absolute; width: 64px; display: grid; justify-items: center; gap: 1px; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 1px 1px #1a1208); }
       .way[hidden] { display: none !important; }
       .way i { width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 13px solid #f2fbff; }
@@ -316,7 +319,7 @@ export class PlayHud {
       : allRows.slice(-2);
     if (!rows.length) { box.innerHTML = ''; box.hidden = true; this._stepSig = ''; return; }
     box.hidden = false;
-    const sig = (goal.missionId || '') + rows.map((r) => r.id + (r.done ? 'd' : '') + (r.current ? 'c' : '') + r.count).join('|');
+    const sig = (goal.missionId || '') + rows.map((r) => r.id + (r.done ? 'd' : '') + (r.current ? 'c' : '') + (r.where || '') + r.count).join('|');
     const pulse = this._pulse;
     const fresh = pulse && (typeof performance !== 'undefined' ? performance.now() : Date.now()) - (this._pulseAt || 0) < 320;
     if (sig === this._stepSig) return;
@@ -329,7 +332,7 @@ export class PlayHud {
       const key = (goal.missionId || '') + ':' + r.id;
       const pop = fresh && pulse.has(key) && !g?.reduced ? ' pulse' : '';
       const where = r.current ? stepWhere(r) : null;
-      const guide = where && g?.placeOf?.(where) ? `<button type="button" class="guide" data-guide="${esc(where)}">Guide me</button>` : '';
+      const guide = where && g?.placeOf?.(where) ? `<button type="button" class="guide" data-guide="${esc(where)}" aria-keyshortcuts="G">Guide me<span class="guide-key"> (G)</span></button>` : '';
       const pin = r.current && r.kind === 'turnin' ? '<i class="diamond"></i>' : '';
       return `<div class="step ${cls}${pop}"><em>${icon}</em>${pin}<span>${esc(stepText(r))}</span>${guide}</div>`;
     }).join('');
@@ -401,9 +404,23 @@ export function objectiveView(game) {
   if (!met.includes('sea')) {
     return { kicker: 'First swim', main: 'Swim to Nana Pearl in Coralhaven', sub: '', tide, steps: [] };
   }
+  const nxt = activeNext(game.missions);
+  const who = nxt && npcById(nxt);
   const id = trackedId(game.missions);
   const m = id && missionById(id);
+  const rows = m ? stepStatus(game.missions, id, game.missionCtx?.() || { count: () => 0, made: game.inv?.made }) : [];
+  const steps = m ? visibleSteps(rows) : [];
+  if (who) {
+    const row = { id: 'next-friend', kind: 'visit', label: 'Go and see ' + who.name, where: 'npc:' + nxt, current: true, done: false, count: 0 };
+    return {
+      kicker: 'Next friend',
+      main: 'Go and see ' + who.name,
+      sub: m ? progressLabel(game.missions, id) : '',
+      tide,
+      steps: [row, ...steps],
+      missionId: id || ('next:' + nxt),
+    };
+  }
   if (!m) return { kicker: 'Explore', main: 'Look around the coast', sub: '', tide, steps: [] };
-  const rows = stepStatus(game.missions, id, game.missionCtx?.() || { count: () => 0, made: game.inv?.made });
-  return { kicker: 'Main', main: m.title, sub: progressLabel(game.missions, id), tide, steps: visibleSteps(rows), missionId: id };
+  return { kicker: 'Main', main: m.title, sub: progressLabel(game.missions, id), tide, steps, missionId: id };
 }

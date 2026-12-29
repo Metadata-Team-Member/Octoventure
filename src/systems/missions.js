@@ -56,8 +56,8 @@ const BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 /** Ordered steps for every tale. Worked out from the same counters onEvent and tick already keep. */
 const STEP_LIST = {
   ocean_first_den: [
-    { id: 'pebbles', label: 'Pebbles', kind: 'have', item: 'pebble', n: 3 },
-    { id: 'shell', label: 'Half shell', kind: 'have', item: 'shellhalf', n: 1 },
+    { id: 'pebbles', label: 'Pebbles', kind: 'have', item: 'pebble', n: 3, where: 'haven:pebble', hint: 'dive to the sandy floor in Coralhaven' },
+    { id: 'shell', label: 'Half shell', kind: 'have', item: 'shellhalf', n: 1, where: 'haven:shellhalf', hint: 'dive to the sandy floor in Coralhaven' },
     { id: 'craft', label: 'Craft a Den in your Satchel', kind: 'craft', item: 'den' },
     { id: 'place', label: 'Place your Den', kind: 'event', event: 'den', n: 1, hint: 'on the Home Plot or by the shore', where: 'plot' },
     { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
@@ -368,7 +368,7 @@ export function missionById(id) { return BY_ID[id] || null; }
 export function npcById(id) { return NPCS.find((n) => n.id === id) || null; }
 
 export function emptyMissions() {
-  return { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [] };
+  return { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null };
 }
 
 const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -425,6 +425,22 @@ export function cleanMissions(raw) {
       if (typeof t === 'string' && t.length > 0 && t.length <= 48) e.trophies.push(t);
       if (e.trophies.length >= 40) break;
     }
+  }
+  const hadNext = Object.prototype.hasOwnProperty.call(raw, 'nextNpc');
+  if (!hadNext) {
+    const anyDone = MISSION_IDS.some((id) => e.states[id] === 'completed');
+    const anyLive = MISSION_IDS.some((id) => e.states[id] === 'active' || e.states[id] === 'ready_to_turn_in');
+    if (anyDone && !anyLive) {
+      let from = null;
+      for (const id of MISSION_IDS) if (e.states[id] === 'completed') from = BY_ID[id].turn || BY_ID[id].npc;
+      e.nextNpc = nextGiver(e, from);
+    } else e.nextNpc = null;
+  } else {
+    e.nextNpc = typeof raw.nextNpc === 'string' && NPC_IDS.includes(raw.nextNpc) ? raw.nextNpc : null;
+  }
+  if (e.nextNpc && !hasOffer(e, e.nextNpc)) {
+    const again = nextGiver(e, e.nextNpc);
+    e.nextNpc = again && hasOffer(e, again) ? again : null;
   }
   return e;
 }
@@ -513,6 +529,7 @@ export function accept(state, id) {
     p.n = 1;
     p.flags.leg = 'bush';
   }
+  state.nextNpc = null;
   return true;
 }
 
@@ -524,7 +541,53 @@ export function turnIn(state, id) {
   if (state.pinned === id) state.pinned = null;
   for (const p of m.reward.perks) if (!state.perks.includes(p)) state.perks.push(p);
   for (const t of m.reward.trophies) if (!state.trophies.includes(t)) state.trophies.push(t);
+  state.nextNpc = nextGiver(state, m.turn || m.npc);
   return { id, xp: m.reward.xp, items: m.reward.items.slice(), perks: m.reward.perks.slice(), trophies: m.reward.trophies.slice() };
+}
+
+const NPC_PLACE = {
+  sea: 'back in Coralhaven',
+  shore: 'on the shore',
+  town: 'in town',
+  bush: 'in the bush',
+  outback: 'in the outback',
+  waste: 'in the wasteland',
+};
+
+export function npcPlace(id) { return NPC_PLACE[id] || 'nearby'; }
+
+function hasOffer(state, npc) {
+  for (const id of ORDER[npc] || []) if (canAccept(state, id)) return true;
+  for (const m of MISSIONS) if (m.npc === npc && canAccept(state, m.id)) return true;
+  return false;
+}
+
+/** The next octopus with a tale the player can take, starting after `fromNpc`. */
+export function nextGiver(state, fromNpc) {
+  if (!state) return null;
+  const finaleLeft = isUnlocked(state, 'finale_octo_council')
+    && state.states.finale_octo_council !== 'completed'
+    && canAccept(state, 'finale_octo_council');
+  if (finaleLeft && fromNpc !== 'sea') return 'sea';
+  const idx = NPC_IDS.indexOf(fromNpc);
+  const start = idx < 0 ? 0 : idx + 1;
+  for (let k = 0; k < NPC_IDS.length; k++) {
+    const npc = NPC_IDS[(start + k) % NPC_IDS.length];
+    if (npc === fromNpc) continue;
+    if (hasOffer(state, npc)) return npc;
+  }
+  if (fromNpc && hasOffer(state, fromNpc)) return fromNpc;
+  return null;
+}
+
+/** The stored next friend, recomputed when that octopus no longer has a tale. */
+export function activeNext(state) {
+  if (!state || state.nextNpc == null) return null;
+  if (!NPC_IDS.includes(state.nextNpc) || !hasOffer(state, state.nextNpc)) {
+    const again = nextGiver(state, state.nextNpc);
+    state.nextNpc = again && hasOffer(state, again) ? again : null;
+  }
+  return state.nextNpc;
 }
 
 export function meet(state, npcId) {

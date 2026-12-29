@@ -9,7 +9,7 @@ import { Progress } from '../src/systems/progress.js';
 import { PARTS, treeGeometries } from '../src/world/models.js';
 import { treeConnectivity } from '../src/world/treeCheck.js';
 import { waterDisc } from '../src/world/placement.js';
-import { BANDS, EDGE } from '../src/world/bands.js';
+import { BANDS, EDGE, WALK_BOUNDS } from '../src/world/bands.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { Inventory, RECIPES, RAW, MADE, ALL_ITEMS, FX, USABLE, LORE, loreOf, POLLEN, pollenOf } from '../src/systems/items.js';
 import { GATHER_COUNT, GATHER_KINDS, HABITAT, BIOME_MATERIALS } from '../src/world/gather.js';
@@ -291,7 +291,7 @@ for (const seed of [1, 42, 2026]) {
   ok(GATHER_KINDS.length === 22 && GATHER_KINDS.every((k) => kinds[k] > 0), `all 22 kinds are scattered (${JSON.stringify(kinds)})`);
   const K = w.areaScale;
   ok(GATHER_KINDS.every((k) => kinds[k] >= GATHER_COUNT[k] * K * 0.4), 'every kind reaches at least 40% of its target density');
-  ok(new Set(w.gather.map((g) => g.id)).size === w.gather.length && w.gather.every((g) => /^o\d+$/.test(g.id)), 'item ids are unique and stable (o0, o1 ...)');
+  ok(new Set(w.gather.map((g) => g.id)).size === w.gather.length && w.gather.every((g) => /^o\d+$/.test(g.id) || /^o_haven_[a-z0-9_]+$/.test(g.id)), 'item ids are unique and stable (o0, o1 ..., plus the Coralhaven floor)');
   const by = (k) => w.gather.filter((g) => g.kind === k);
   const sea = (g) => w.tAt(g.x, g.z) > 1.0;
   ok(by('kelp').every((g) => sea(g) && g.y < -0.1) && by('sponge').every(sea) && by('coral').every(sea) && by('anemone').every(sea), 'kelp, sponge, coral and anemones live on the sea floor');
@@ -436,7 +436,7 @@ for (const seed of [1, 42, 2026]) {
   const d1 = W2.pickSpawn(mulberry32(dailySeed(new Date('2026-11-16T12:00:00+08:00'))), false), d2 = W2.pickSpawn(mulberry32(dailySeed(new Date('2026-11-16T20:00:00+08:00'))), false), d3 = W2.pickSpawn(mulberry32(dailySeed(new Date('2026-11-17T12:00:00+08:00'))), false);
   ok(d1.x === d2.x && d1.z === d2.z && (d1.x !== d3.x || d1.z !== d3.z), 'the daily start is shared within a Perth day and changes tomorrow');
   W2.setSpawn(starts[0].x, starts[0].z); ok(W2.start.x === starts[0].x && W2.home.x === W.home.x, 'moving the start keeps the canonical home point');
-  { const W3 = new WorldData(WORLD); W3.setSpawn(-5000, 9000); ok(Math.abs(W3.start.x) <= EDGE.east + 30 && W3.start.z <= EDGE.sea, 'an old position outside the bands comes back inside'); W3.setSpawn(NaN, 1); ok(Number.isFinite(W3.start.x) && Math.hypot(W3.start.x - W3.shell.x, W3.start.z - W3.shell.z) < 20, 'a broken position falls back to the shell'); }
+  { const W3 = new WorldData(WORLD); W3.setSpawn(-5000, 9000); ok(Math.abs(W3.start.x) <= WALK_BOUNDS.east + 0.01 && W3.start.z <= WALK_BOUNDS.sea, 'an old position outside the bands comes back inside'); W3.setSpawn(NaN, 1); ok(Number.isFinite(W3.start.x) && Math.hypot(W3.start.x - W3.shell.x, W3.start.z - W3.shell.z) < 20, 'a broken position falls back to the shell'); }
 
   // ---- every biome within reach of every start
   const cell = 40, grid = {}; for (const n of BIOMES) grid[n] = [];
@@ -563,7 +563,7 @@ for (const seed of [1, 42, 2026]) {
     env: { t: 0.62, abs: 900, kind: 'rain', target: 'storm', timer: 55, heat: 0, rain: 0.8, dark: 0.3 },
     lv: { xp: 200, b: ['wander', 'baby1'], st: { cells: 30, biomes: ['bush', 'farm'], sea: false, babies: 2, gathered: 12, crafted: 1, madeAll: false, shells: 3, nightSwim: false, rainDance: 4, storm: false, escapes: 1, kills: 2, bigKill: 1, grotto: false, home: false, rare: [], pollen: [], homes: [], maze: false, mazewet: false, pois: [], rainbow: false, secret: false } },
     journal: { seen: [], tab: 'bag' },
-    missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [] },
+    missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null },
     home: { owned: [], charm: null },
     events: { seen: [] },
     guide: { landmarks: [], photos: 0 },

@@ -1,8 +1,8 @@
 // Guide (G): a soft teal beacon over the current objective and a trail of glowing bubbles that
 // leads around buildings, fences and walls. Off by default. One instanced bubble draw, one beacon draw.
 import * as THREE from 'three';
-import { trackedId, stepStatus, stepWhere } from './missions.js';
-import { caveDeckAt } from '../world/ewokCaveSpots.js';
+import { trackedId, stepStatus, stepWhere, activeNext } from './missions.js';
+import { caveDeckAt, caveLocal, TUNNEL_LEN } from '../world/ewokCaveSpots.js';
 import { standHeightAt } from '../world/village.js';
 
 const MAX_BUBBLES = 64;
@@ -128,6 +128,12 @@ export class Guide {
       const swimY = cruise != null ? w.seaLevel - cruise : w.seaLevel - 1.2;
       if (swimY > y + 0.3) y = swimY - 0.6;
     }
+    const t = this.target;
+    if (t?.dip && Math.hypot(x - t.x, z - t.z) < 12) {
+      const floor = w.heightAt(x, z) + 0.4;
+      const k = 1 - Math.hypot(x - t.x, z - t.z) / 12;
+      y = y + (floor - y) * k;
+    }
     return y;
   }
 
@@ -135,7 +141,12 @@ export class Guide {
   objective() {
     const g = this.game, w = g.world;
     if (!w) return null;
-    if (g.waypoint) return { x: g.waypoint.x, z: g.waypoint.z };
+    if (g.waypoint) return { x: g.waypoint.x, z: g.waypoint.z, dip: !!g.waypoint.dip };
+    const nxt = activeNext(g.missions);
+    if (nxt) {
+      const p = g.placeOf?.('npc:' + nxt);
+      if (p) return p;
+    }
     const id = trackedId(g.missions);
     if (id) {
       const rows = stepStatus(g.missions, id, g.missionCtx?.() || { count: () => 0 });
@@ -165,6 +176,16 @@ export class Guide {
 
   blocked(x, z) {
     const w = this.game.world;
+    const caves = w.ewokCaves;
+    if (caves && caves.length) {
+      for (let i = 0; i < caves.length; i++) {
+        const c = caves[i];
+        const loc = caveLocal(c, x, z);
+        const mouth = Math.abs(loc.lat) <= 1.55 && loc.depth > -1.4 && loc.depth < TUNNEL_LEN + 0.3;
+        if (mouth) continue;
+        if (loc.depth >= -0.45 && loc.depth <= 16.8 && Math.abs(loc.lat) <= 4.97) return true;
+      }
+    }
     const list = w.colHash.at(x, z);
     for (let i = 0; i < list.length; i++) {
       const c = list[i];

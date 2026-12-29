@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   NPCS, MISSIONS, MISSION_IDS, emptyMissions, statusOf, accept, canAccept, turnIn, onEvent, tick,
-  badgeFor, npcHasCompleted, biomeDoneCount, progressLabel,
+  badgeFor, npcHasCompleted, biomeDoneCount, progressLabel, nextGiver, cleanMissions,
 } from '../src/systems/missions.js';
 import { begin, view, act } from '../src/systems/dialogue.js';
 import { NPC_DEFS, npcTemplate } from '../src/world/npcModel.js';
@@ -312,6 +312,24 @@ function done(s, id) {
   ok(talkLine.includes('KeyE') && !talkLine.includes('Space'), 'E talks; Space never opens dialogue');
   const padTalk = input.split('\n').filter((l) => /talk = talk \|\|/.test(l)).map((l) => l.split('//')[0]).join(' ');
   ok(!/gp\.a\b/.test(padTalk) && padTalk.includes('gp.talk'), 'gamepad talk is not the camouflage button A');
+}
+
+{
+  const s = fresh();
+  accept(s, 'ocean_first_den');
+  onEvent(s, 'den', { band: 1 });
+  const talk = begin('sea', s);
+  ok(talk.offer?.mode === 'turnin', 'Shell Sweet Home is ready to hand to Nana Pearl');
+  act(talk, 'turnin', s);
+  ok(s.nextNpc === 'shore' && nextGiver(s, 'sea') === 'shore', 'handing in Shell Sweet Home points at Salty Sam');
+  ok(talk.lines.length === 2 && /Salty Sam/.test(talk.lines[1]) && /on the shore/.test(talk.lines[1]) && !/\(G\)/.test(talk.lines.join(' ')), 'the second page names Salty Sam on the shore and does not hard-code (G)');
+  ok(accept(s, 'shore_shell_shield') && s.nextNpc === null, 'accepting the next tale clears the pointer');
+  const derived = cleanMissions({ states: { ocean_first_den: 'completed' }, met: ['sea'] });
+  ok(derived.nextNpc === 'shore', 'an old save with a finished tale and nothing active derives the next friend');
+  const busy = cleanMissions({ states: { ocean_first_den: 'active' }, met: ['sea'] });
+  ok(busy.nextNpc === null, 'an old save with a live tale does not invent a friend');
+  const kept = cleanMissions({ states: { ocean_first_den: 'completed' }, nextNpc: null, met: ['sea'] });
+  ok(kept.nextNpc === null, 'an explicit null stays null');
 }
 
 console.log(`mission checks passed (${checks} assertions).`);
