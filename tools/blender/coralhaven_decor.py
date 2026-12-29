@@ -263,163 +263,248 @@ def build_house_nautilus(mats):
 
 
 # ----------------------------------------------------------------------------- corals
+# Species shapes follow tools/blender/CORAL_NOTES.md (Ningaloo growth forms).
+import random  # noqa: E402
+import coral_forms as CF  # noqa: E402
+
+
+def _foot(bm, m, r=0.2, seg=7):
+    D.lathe(bm, [(0.0, 0.0), (r, 0.0), (r * 0.8, 0.05), (0.0, 0.07)], seg, m, smooth=False)
+
+
+def _disc_plate(bm, z, R, ox, oy, thick, ridges, phase, seg, body, rim, under):
+    """Closed thin disc plate: centre vertex, concentric rings, wrapped all the way round."""
+    top_c = bm.verts.new((ox, oy, z))
+    bot_c = bm.verts.new((ox, oy, z - thick))
+    tops, bots = [], []
+    for rr in (0.62, 1.0):
+        rt, rb = [], []
+        for j in range(seg):
+            a = TAU * j / seg
+            scallop = 1 + 0.07 * math.sin(a * 7 + phase) + 0.03 * math.sin(a * 3 - phase)
+            rad = R * rr * scallop
+            x = ox + math.cos(a) * rad
+            y = oy + math.sin(a) * rad * 0.94
+            dish = 0.07 * rr * rr * R
+            ridge = ridges * max(0.0, math.cos(a * 7 + phase)) ** 2 * math.sin(rr * math.pi)
+            zt = z + dish + ridge
+            rt.append(bm.verts.new((x, y, zt)))
+            rb.append(bm.verts.new((x, y, zt - thick * (1.0 - 0.45 * rr))))
+        tops.append(rt)
+        bots.append(rb)
+
+    def face(vs, m):
+        try:
+            f = bm.faces.new(vs)
+            f.material_index = m
+            f.smooth = True
+        except ValueError:
+            pass
+
+    for j in range(seg):
+        k = (j + 1) % seg
+        face((top_c, tops[0][j], tops[0][k]), body)
+        face((bot_c, bots[0][k], bots[0][j]), under)
+        for i in range(1):
+            m = rim
+            face((tops[i][j], tops[i + 1][j], tops[i + 1][k], tops[i][k]), m)
+            face((bots[i][k], bots[i + 1][k], bots[i + 1][j], bots[i][j]), under)
+        face((tops[1][j], bots[1][j], bots[1][k], tops[1][k]), rim)
+
+
 def build_coral_plate(mats):
-    """CoralPlate: tiered table coral, wide flat plates (one material)."""
+    """CoralPlate: table Acropora. A stout central stalk carries a broad, thin, slightly
+    dished table with a scalloped pale margin and low radial ridges of branchlets;
+    a smaller shelf plate grows from the stalk below it."""
     obj, M = D.new_piece("CoralPlate", mats)
     bm = bmesh.new()
-    m = M["CoralOrange"]
-    D.lathe(bm, [(0.0, 0.0), (0.20, 0.0), (0.14, 0.16), (0.13, 0.34), (0.0, 0.36)], 6, m, smooth=False)
-    tiers = [(0.30, 0.80, 0.0, 0.0), (0.62, 0.52, 0.10, -0.06), (0.86, 0.30, -0.06, 0.05)]
-    seg = 10
-    for (z, R, ox, oy) in tiers:
-        top, bot = [], []
-        for (rr, dz) in [(0.0, 0.05), (1.0, 0.0)]:
-            rt, rb = [], []
-            for j in range(seg):
-                a = TAU * j / seg
-                wob = 1 + 0.10 * math.sin(a * 3 + z * 7) + 0.05 * math.cos(a * 5)
-                x = ox + math.cos(a) * R * rr * wob
-                y = oy + math.sin(a) * R * rr * wob * 0.9
-                zt = z + dz + 0.05 * rr * rr * math.sin(a * 2 + z)
-                rt.append((x, y, zt))
-                rb.append((x, y, zt - 0.06 + 0.03 * rr))
-            top.append(rt)
-            bot.append(rb)
-        D.solid_grid(bm, top, bot, m, m, m, False)
+    body, rim, under = M["CoralOrange"], M["SandBed"], M["CoralWarmDk"]
+    _foot(bm, under, 0.17)
+    D.lathe(bm, [(0.0, 0.0), (0.13, 0.0), (0.09, 0.16), (0.075, 0.62), (0.0, 0.64)], 6, body, smooth=True)
+    _disc_plate(bm, 0.62, 0.86, 0.0, 0.0, 0.045, 0.035, 0.0, 9, body, rim, under)
+    _disc_plate(bm, 0.34, 0.46, 0.10, -0.04, 0.04, 0.02, 1.3, 7, body, rim, under)
     return D.finish(bm, obj)
 
 
-def branch(bm, p0, direction, length, r0, r1, mat, seg=5, bend=(0, 0, 0), steps=3):
-    d = Vector(direction).normalized()
-    b = Vector(bend)
-    pts, radii = [], []
-    for k in range(steps + 1):
-        t = k / steps
-        pts.append(Vector(p0) + d * length * t + b * (t * t))
-        radii.append(r0 + (r1 - r0) * t)
-    D.sweep(bm, pts, radii, seg=seg, mat=mat, cap_end=r1 > 0.012)
-    return Vector(pts[-1]), (Vector(pts[-1]) - Vector(pts[-2])).normalized()
-
-
 def build_coral_staghorn(mats):
-    """CoralStaghorn: branching antler coral (one material)."""
+    """CoralStaghorn: branching Acropora grown by repeated forking. Thick tapering
+    branches, short radial branchlets, pale axial tips."""
     obj, M = D.new_piece("CoralStaghorn", mats)
     bm = bmesh.new()
-    m = M["CoralLav"]
-    D.lathe(bm, [(0.0, 0.0), (0.22, 0.0), (0.18, 0.08), (0.0, 0.10)], 7, m, smooth=False)
-    arms = [
-        ((0.9, 0.2, 0.8), 0.55, (0.1, 0, 0.1)),
-        ((-0.8, 0.35, 0.9), 0.60, (-0.1, 0, 0.1)),
-        ((0.1, -0.9, 0.85), 0.52, (0, -0.1, 0.1)),
-        ((-0.2, 0.8, 1.0), 0.45, (0, 0.1, 0.05)),
-        ((0.0, 0.0, 1.0), 0.42, (0.05, 0, 0)),
-    ]
-    for k, (d, L, bend) in enumerate(arms):
-        start = Vector((0, 0, 0.06 + 0.06 * (k % 3)))
-        end, ed = branch(bm, start, d, L, 0.08, 0.045, m, seg=4, bend=bend)
-        base = Vector(d).normalized()
-        side = base.cross(Vector((0, 0, 1)))
-        if side.length < 1e-3:
-            side = Vector((1, 0, 0))
-        side.normalize()
-        for s in (-1, 1):
-            fd = (ed + side * s * 0.7 + Vector((0, 0, 0.35))).normalized()
-            branch(bm, end - ed * 0.02, fd, 0.30 + 0.05 * ((k + s) % 2), 0.042, 0.012, m, seg=3,
-                   bend=(0, 0, 0.06), steps=2)
+    body, tip, dark = M["SandBed"], M["Nacre"], M["LimeMid"]
+    rng = random.Random(17)
+    _foot(bm, dark, 0.17, seg=6)
+    roots = []
+    for k, (dx, dy) in enumerate([(0.62, 0.22), (-0.55, 0.34), (-0.08, -0.66), (0.06, 0.06)]):
+        d = Vector((dx, dy, 1.0)).normalized()
+        roots.append(((dx * 0.08, dy * 0.08, 0.04), d, 0.46, 0.055))
+    CF.branch_tree(bm, rng, roots, body, tip, seg=3, depth=2, spread=1.25, up_bias=0.42,
+                   child_scale=0.66, steps=2, children=(2, 2), radial=0, mat_radial=body)
     return D.finish(bm, obj)
 
 
 def build_coral_brain(mats):
-    """CoralBrain: dome with meandering ridges (one material)."""
+    """CoralBrain: massive Platygyra-type dome. A regular grid is draped over the dome and
+    carved into long meandering ridges and dark winding valleys (maze pattern); ridge
+    tops are lighter than the valley floors. A grid (not a polar fan) keeps the pattern
+    even, with no pinched triangles at the crown."""
     obj, M = D.new_piece("CoralBrain", mats)
     bm = bmesh.new()
-    m = M["CoralSun"]
-    seg = 20
-    rings_n = 6
-    rings = []
-    for i in range(rings_n + 1):
-        psi = (i / rings_n) * math.pi / 2
-        ring = []
-        for j in range(seg):
-            a = TAU * j / seg
-            groove = math.sin(a * 7 + 2.2 * math.sin(psi * 5.0) + 1.3 * math.sin(a * 3 + psi * 2))
-            ridge = 0.045 * groove * math.sin(psi) ** 0.5
-            rr = (0.62 * math.sin(psi) + ridge) if i < rings_n else 0.0
-            z = 0.50 * math.cos(psi) + (0.03 * groove if i < rings_n else 0.03)
-            if i == 0:
-                z = 0.0
-                rr = 0.60
-            ring.append((rr * math.cos(a) * 1.08, rr * math.sin(a) * 0.95, max(z, 0.0)))
-        rings.append(ring)
-    D.loft(bm, rings, m, close=True, cap_start=True, smooth=True)
+    ridge, groove, mid = M["CoralSun"], M["LimeDeep"], M["SandBed"]
+    RX, RY, RZ = 0.64, 0.58, 0.46
+    N = 11
+
+    def field(x, y):
+        # one family of wandering bands, bent by a slow cross wave and a gentle swirl,
+        # so the dome reads as long meandering ridges and valleys like Platygyra
+        swirl = 0.9 * math.sin(2.2 * x + 1.7 * y) + 0.5 * math.sin(3.1 * y - 1.3 * x + 0.8)
+        return math.sin(7.2 * y + 2.6 * math.sin(2.3 * x + 0.5) + swirl)
+
+    def relief(x, y):
+        # flat-topped ridges separated by narrow, steep valleys
+        v = abs(field(x, y))
+        r = min(1.0, v * 1.45)
+        return r * r * (3 - 2 * r)
+
+    def surface(u, v):
+        # square grid -> disc (concentric mapping), then onto the dome
+        if abs(u) < 1e-9 and abs(v) < 1e-9:
+            x = y = 0.0
+        elif abs(u) >= abs(v):
+            rr = u
+            t = (math.pi / 4) * (v / u)
+            x, y = rr * math.cos(t), rr * math.sin(t)
+        else:
+            rr = v
+            t = (math.pi / 4) * (u / v)
+            x, y = rr * math.sin(t), rr * math.cos(t)
+        d2 = min(1.0, x * x + y * y)
+        edge = min(1.0, math.sqrt(d2) * 3.0)
+        z = RZ * math.sqrt(1.0 - d2) + 0.11 * (relief(x, y) - 0.5) * edge
+        return (x * RX, y * RY, max(z, 0.0))
+
+    grid = []
+    for i in range(N + 1):
+        row = []
+        for j in range(N + 1):
+            u = -1 + 2 * i / N
+            v = -1 + 2 * j / N
+            # pull the outer square onto the unit circle edge
+            row.append(bm.verts.new(surface(u, v)))
+        grid.append(row)
+    for i in range(N):
+        for j in range(N):
+            vs = (grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])
+            try:
+                f = bm.faces.new(vs)
+            except ValueError:
+                continue
+            c = f.calc_center_median()
+            r = relief(c.x / RX, c.y / RY)
+            f.material_index = ridge if r > 0.7 else (mid if r > 0.34 else groove)
+            f.smooth = False
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    # skirt down to the seabed and a bottom cap
+    border = []
+    for i in range(N):
+        border.append(grid[i][0])
+    for j in range(N):
+        border.append(grid[N][j])
+    for i in range(N, 0, -1):
+        border.append(grid[i][N])
+    for j in range(N, 0, -1):
+        border.append(grid[0][j])
+    low = [bm.verts.new((v.co.x, v.co.y, 0.0)) for v in border]
+    nb = len(border)
+    for k in range(nb):
+        m = (k + 1) % nb
+        try:
+            f = bm.faces.new((border[k], low[k], low[m], border[m]))
+            f.material_index = mid
+        except ValueError:
+            pass
+    c = bm.verts.new((0, 0, 0))
+    for k in range(nb):
+        try:
+            f = bm.faces.new((c, low[(k + 1) % nb], low[k]))
+            f.material_index = mid
+        except ValueError:
+            pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return D.finish(bm, obj)
 
 
 def build_sea_fan(mats):
-    """SeaFan: flat gorgonian fan with branching lattice."""
+    """SeaFan: gorgonian sea fan. A short holdfast feeds radiating ribs that fork
+    outward into a broad planar fan; wavy cross-links join the ribs into the
+    typical reticulate mesh. Open lattice, no solid membrane."""
     obj, M = D.new_piece("SeaFan", mats)
     bm = bmesh.new()
-    m = M["CoralPink"]
-    D.lathe(bm, [(0.0, 0.0), (0.16, 0.0), (0.10, 0.06), (0.05, 0.10)], 6, m, smooth=False)
-    D.sweep(bm, [(0, 0, 0.05), (0, 0.01, 0.30)], [0.05, 0.035], seg=3, mat=m)
-    hub = Vector((0, 0, 0.30))
+    body, link, tip = M["CoralLav"], M["CoralLavDk"], M["CoralPink"]
+    D.lathe(bm, [(0.0, 0.0), (0.11, 0.0), (0.06, 0.05), (0.03, 0.08)], 5, body, smooth=False)
+    hub = Vector((0, 0, 0.20))
+    CF.tube(bm, [(0, 0, 0.04), hub], [0.032, 0.024], 3, body)
     nrib = 7
-    span = math.radians(150)
-    rib_pts = []
+    span = math.radians(118)
+    ribs = []
     for k in range(nrib):
         a = math.pi / 2 - span / 2 + span * k / (nrib - 1)
-        L = 0.95 + 0.10 * math.cos((k - 4) * 0.8)
+        L = 0.92 - 0.10 * abs(k - (nrib - 1) / 2) / ((nrib - 1) / 2) + 0.04 * math.sin(k * 2.3)
         d = Vector((math.cos(a), 0.0, math.sin(a)))
-        wob = Vector((0, 0.03 * math.sin(k * 1.7), 0))
-        D.sweep(bm, [hub, hub + d * L * 0.5 + wob, hub + d * L], [0.030, 0.022, 0.010], seg=3, mat=m)
-        rib_pts.append((d, L))
-    for frac in (0.45, 0.75):
-        pts = [hub + d * L * frac + Vector((0, 0.012 * math.sin(k * 2.0), 0)) for k, (d, L) in enumerate(rib_pts)]
-        D.sweep(bm, pts, 0.016, seg=3, mat=m)
-    # thin membrane behind the lattice keeps the fan readable at distance
-    rows_t, rows_b = [], []
-    for frac in (0.0, 0.5, 1.0):
-        rt, rb = [], []
-        for (d, L) in rib_pts:
-            p = hub + d * (0.02 + (L - 0.02) * frac)
-            rt.append((p.x, 0.022, p.z))
-            rb.append((p.x, 0.034, p.z))
-        rows_t.append(rt)
-        rows_b.append(rb)
-    D.solid_grid(bm, rows_t, rows_b, m, m, m, True)
+        side = Vector((-d.z, 0, d.x))
+        pts = [hub, hub + d * L * 0.5 + Vector((0, 0.015 * math.sin(k * 1.9), 0)), hub + d * L]
+        CF.tube(bm, pts, [0.026, 0.019, 0.011], 3, [body, tip], cap_end=True)
+        # outer fork on alternate ribs
+        if k % 2 == 0 and 0 < k < nrib - 1:
+            b0 = hub + d * L * 0.62
+            for s in (-1, 1):
+                fd = (d + side * s * 0.38).normalized()
+                CF.tube(bm, [b0, b0 + fd * L * 0.40], [0.012, 0.006], 3, tip, cap_end=True)
+        ribs.append((d, L, a))
+    # wavy cross links between neighbouring ribs
+    for frac in (0.42, 0.74):
+        for k in range(nrib - 1):
+            (d0, L0, a0), (d1, L1, a1) = ribs[k], ribs[k + 1]
+            p0 = hub + d0 * L0 * frac
+            p1 = hub + d1 * L1 * frac
+            pm = (p0 + p1) * 0.5
+            out = (pm - hub).normalized()
+            pm = pm + out * 0.025 * (1 if int(frac * 100) % 2 else -1) + Vector((0, 0.008 * math.sin(k * 2 + frac * 9), 0))
+            CF.tube(bm, [p0, pm, p1], [0.009, 0.009, 0.009], 3, link, cap_end=False)
     return D.finish(bm, obj)
-
-
-def tentacle(bm, base, tip, r, mat, seg=3):
-    """Open tapered tentacle (no start cap) ending in a point."""
-    D.sweep(bm, [base, tip], [r, 0.0], seg=seg, mat=mat, cap_start=False, cap_end=False)
 
 
 def build_anemone(mats):
-    """AnemoneClump: three anemones with waving tentacles (one material, under 300 tris)."""
+    """AnemoneClump: three anemones. Each has a squat column, a flat oral disc with a darker
+    mouth, and a crown of slim tentacles that lean well outward and droop at the tips,
+    pale at the tips, so the silhouette reads as an anemone rather than a branching coral."""
     obj, M = D.new_piece("AnemoneClump", mats)
     bm = bmesh.new()
-    m = M["CoralFoam"]
+    col, mouth, tip = M["CoralFoam"], M["LimeDeep"], M["Nacre"]
     spots = [(0.0, 0.0, 1.0), (0.42, 0.22, 0.72), (-0.36, 0.26, 0.62)]
     for (cx, cy, sc) in spots:
-        D.lathe(bm, [(0.0, 0.0), (0.20 * sc, 0.0), (0.17 * sc, 0.12 * sc), (0.25 * sc, 0.34 * sc),
-                     (0.08 * sc, 0.36 * sc)], 7, m, smooth=True, cx=cx, cy=cy)
-        cnt = 8 if sc > 0.9 else 6
-        for k in range(cnt):
-            a = TAU * k / cnt + cx * 3
-            base = Vector((cx + math.cos(a) * 0.17 * sc, cy + math.sin(a) * 0.17 * sc, 0.32 * sc))
-            sway = 0.07 * math.sin(k * 2.1 + cx * 5)
-            tip = base + Vector((math.cos(a) * (0.30 * sc + sway), math.sin(a) * (0.30 * sc + sway), 0.36 * sc))
-            tentacle(bm, base, tip, 0.036 * sc, m)
-        for k in range(2):
-            a = TAU * k / 2 + 0.5
-            base = Vector((cx + math.cos(a) * 0.05 * sc, cy + math.sin(a) * 0.05 * sc, 0.34 * sc))
-            tip = base + Vector((math.cos(a) * 0.07 * sc, math.sin(a) * 0.07 * sc, 0.30 * sc))
-            tentacle(bm, base, tip, 0.03 * sc, m)
+        D.lathe(bm, [(0.0, 0.0), (0.17 * sc, 0.0), (0.15 * sc, 0.12 * sc), (0.19 * sc, 0.24 * sc),
+                     (0.21 * sc, 0.27 * sc), (0.0, 0.27 * sc)], 6, col, smooth=True, cx=cx, cy=cy)
+        D.lathe(bm, [(0.07 * sc, 0.272 * sc), (0.0, 0.262 * sc)], 5, mouth, smooth=False, cx=cx, cy=cy)
+        rings = [(6 if sc > 0.9 else 5, 0.17, 0.30, 0.16), (3, 0.09, 0.16, 0.20)]
+        for ring, (cnt, rad, reach, hgt) in enumerate(rings):
+            for k in range(cnt):
+                a = TAU * k / cnt + cx * 3 + ring * 0.45
+                ca, sa = math.cos(a), math.sin(a)
+                wob = 0.04 * math.sin(k * 2.1 + cx * 5)
+                base = Vector((cx + ca * rad * sc, cy + sa * rad * sc, 0.26 * sc))
+                mid = base + Vector((ca * reach * 0.45 * sc, sa * reach * 0.45 * sc, hgt * 0.85 * sc))
+                end = base + Vector((ca * (reach + wob) * sc, sa * (reach + wob) * sc, hgt * 0.75 * sc))
+                tipp = end + Vector((ca * 0.07 * sc, sa * 0.07 * sc, -0.07 * sc))
+                CF.tube(bm, [base, mid, tipp], [0.024 * sc, 0.017 * sc, 0.009 * sc], 3,
+                        [col, tip], cap_end=True)
     return D.finish(bm, obj)
 
 
-# ----------------------------------------------------------------------------- JellyLantern
 def jelly_bell(bm, M, center, r, h, mat_bell, tentacles=6, tlen=0.45, seg=14, arms=True):
     cx, cy, cz = center
     prof = [(0.0, cz + h), (r * 0.55, cz + h * 0.92), (r * 0.9, cz + h * 0.55), (r, cz + h * 0.18),

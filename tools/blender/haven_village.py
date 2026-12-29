@@ -80,9 +80,42 @@ b = Builder("reef_shelf")
 b.box(1.0, 1.0, 1.0, 0xffffff, 0, 0, 0, bevel=0.08)
 b.finish()
 
-# 2. reef_plate (scalloped table coral platter, white for per-tier tinting)
+# 2. reef_plate (table coral: thin plate with a scalloped, slightly upturned rim, shallow dish and low radial ridges, white for per-tier tinting)
 b = Builder("reef_plate")
-b.cyl(2.15, 2.45, 0.32, 0xffffff, 0, 0, 0, seg=8)
+SEG = 18
+rings_r = [0.0, 0.42, 0.74, 1.0]
+top_rows, bot_rows = [], []
+for rr in rings_r:
+    tr, br = [], []
+    for j in range(SEG):
+        a = math.tau * j / SEG
+        sc = 1 + 0.10 * math.sin(a * 6) + 0.04 * math.sin(a * 3 + 1.0)
+        R = 2.3 * rr * sc
+        x, z = math.cos(a) * R, math.sin(a) * R * 0.95
+        ridge = 0.07 * max(0.0, math.cos(a * 12)) ** 2 * math.sin(rr * math.pi) if rr > 0 else 0.0
+        yt = -0.1 + 0.16 * rr * rr + (0.10 * rr ** 6) + ridge
+        th = 0.2 - 0.08 * rr
+        tr.append((x, yt, z))
+        br.append((x, yt - th, z))
+    top_rows.append(tr)
+    bot_rows.append(br)
+P = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+from mathutils import Vector as _V
+def _bv(p):
+    return b.bm.verts.new(P @ _V(p))
+tv = [[_bv(p) for p in row] for row in top_rows]
+bv = [[_bv(p) for p in row] for row in bot_rows]
+bm_ = b.bm
+ct = _bv((0, -0.1, 0)); cb = _bv((0, -0.3, 0))
+for j in range(SEG):
+    k = (j + 1) % SEG
+    bm_.faces.new((ct, tv[1][j], tv[1][k]))
+    bm_.faces.new((cb, bv[1][k], bv[1][j]))
+    for i in (1, 2):
+        bm_.faces.new((tv[i][j], tv[i + 1][j], tv[i + 1][k], tv[i][k]))
+        bm_.faces.new((bv[i][k], bv[i + 1][k], bv[i + 1][j], bv[i][j]))
+    bm_.faces.new((tv[3][j], bv[3][j], bv[3][k], tv[3][k]))
+b._paint(list(bm_.verts), 0xffffff)
 b.finish()
 
 # 3. reef_sponge (soft organic tube sponge)

@@ -81,11 +81,38 @@ for sx in (-1, 1):
     b.ball(0.05, 0xffffff, sx*0.12, 0.0, 0.04, ry=sx*-0.3, sx=0.8, sy=0.22, sz=1.35, seg=5, rings=3)
 b.finish()
 
-# 3. reef_coral (rounded organic coral mound, white for material tinting)
+
+def _tube3(b, p0, p1, r0, r1, sides, c0, c1=None, cap1=True):
+    """Tapered tube between two points given in Three.js coords (y up)."""
+    from mathutils import Vector as V
+    P = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    a = P @ V(p0)
+    c = P @ V(p1)
+    d = c - a
+    L = d.length or 1.0
+    rot = d.to_track_quat('Z', 'Y')
+    n0 = len(b.bm.verts)
+    res = bmesh.ops.create_cone(b.bm, cap_ends=True, cap_tris=True, segments=sides, radius1=r0, radius2=r1, depth=L)
+    vs = res['verts']
+    bmesh.ops.transform(b.bm, matrix=Matrix.Translation((a + c) / 2) @ rot.to_matrix().to_4x4(), verts=vs)
+    b._paint(vs, c0)
+    if c1 is not None and c1 != c0:
+        cc = hex_col(c1)
+        for f in b.bm.faces:
+            if all(v in set(vs) for v in f.verts):
+                for l in f.loops:
+                    if (l.vert.co - c).length < (l.vert.co - a).length:
+                        l[b.col_layer] = cc
+
+# 3. reef_coral (Porites boulder bommie: lumpy rounded mound with small lobes and short knobbly columns, white for material tinting)
 b = Builder("reef_coral")
-b.ball(0.42, 0xffffff, 0, 0.02, 0, sx=1.08, sy=0.88, sz=1.04, seg=6, rings=4)
-b.ball(0.24, 0xffffff, 0.22, 0.18, 0.1, seg=5, rings=3)
-b.ball(0.22, 0xffffff, -0.2, 0.16, -0.12, seg=5, rings=3)
+b.ball(0.40, 0xffffff, 0, -0.02, 0, sx=1.1, sy=0.8, sz=1.05, seg=8, rings=5)
+for (r, x, y, z, sx, sy, sz) in [(0.20, 0.25, 0.12, 0.08, 1.0, 0.8, 1.0),
+                                (0.18, -0.24, 0.10, -0.12, 1.0, 0.8, 1.0),
+                                (0.16, -0.04, 0.24, 0.18, 1.0, 0.75, 1.0),
+                                (0.14, 0.06, 0.20, -0.24, 1.0, 0.75, 1.0),
+                                (0.12, 0.14, 0.26, 0.02, 0.9, 0.8, 0.9)]:
+    b.ball(r, 0xffffff, x, y, z, sx, sy, sz, seg=6, rings=3)
 b.finish()
 
 # 4. reef_kelp (curved tapering kelp frond)

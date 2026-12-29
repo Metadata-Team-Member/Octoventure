@@ -287,7 +287,7 @@ export class Reef {
       frond.position.set(g.x + Math.cos(a) * 7.5, 0, g.z + Math.sin(a) * 7.5);
       frond.userData.lift = 0.15;
       this.arches.add(frond);
-      const sand = new THREE.Mesh(coralGeo, sandMat);
+      const sand = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 5), sandMat);
       sand.position.set(g.x + Math.cos(a + 1.1) * 8.2, 0, g.z + Math.sin(a + 1.1) * 8.2);
       sand.scale.set(2.6, 0.16, 1.15);
       sand.rotation.y = a;

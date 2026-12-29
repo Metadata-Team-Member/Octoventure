@@ -777,7 +777,7 @@ export function addHavenDecor(village, world, plan) {
     const hasGlb = !!coralhavenSlot(type)?.base;
     const items = type === 'AnemoneClump' ? layout.coral[type].concat(layout.gardens) : layout.coral[type];
     const tail = type === 'AnemoneClump' ? 1 : 0;
-    const mat = (type === 'SeaFan' || type === 'SeagrassTuft') ? sway : solid;
+    const mat = (type === 'SeaFan' || type === 'SeagrassTuft' || type === 'AnemoneClump') ? sway : solid;
     const mesh = makeInstances(village, geoFor(type), mat, items.length + tail);
     mesh.name = type;
     writeItems(mesh, items, dummy, 0, tail);
