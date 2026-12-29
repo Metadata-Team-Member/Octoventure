@@ -249,7 +249,7 @@ def mountain_height_and_color(x, z, border_h_fn, meta):
 
 
 def mountain_vertex_color(x, z, h, slope, curv, d, cirque_k, south_taper):
-    # Foothill alpine grass -> dusty scree -> dark slate cliff -> bright snow cap
+    # Foothill alpine grass -> dry scree -> dark slate cliff -> bright snow cap
     foothill_c = hex_srgb(0x879976)
     scree_c = hex_srgb(0xa098b0)
     rock_lit = hex_srgb(0x7282a0)
@@ -455,11 +455,41 @@ def optimize_glb(path):
         f.write(new_bin)
 
 
+def grid_slope_curvature(hs, nx, nz, dx, dz, ix, iz):
+    stride = nx + 1
+    left, right = max(0, ix - 1), min(nx, ix + 1)
+    up, down = max(0, iz - 1), min(nz, iz + 1)
+    hl = hs[iz * stride + left]
+    hr = hs[iz * stride + right]
+    hu = hs[up * stride + ix]
+    hd = hs[down * stride + ix]
+    gx = (hr - hl) / ((right - left) * dx)
+    gz = (hd - hu) / ((down - up) * dz)
+    h = hs[iz * stride + ix]
+    curv = (2.0 * h - hl - hr) / dx + (2.0 * h - hu - hd) / dz
+    return math.hypot(gx, gz), curv
+
+
+def make_lod_object(name, nx, nz, factor, xs, zs, hs, cols, mat):
+    ids = [
+        iz * (nx + 1) + ix
+        for iz in range(0, nz + 1, factor)
+        for ix in range(0, nx + 1, factor)
+    ]
+    return make_grid_object(
+        name, nx // factor, nz // factor,
+        [xs[i] for i in ids], [zs[i] for i in ids],
+        [hs[i] for i in ids], [cols[i] for i in ids], mat,
+    )
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument("--heights", default="/tmp/octo_heightfield")
-    ap.add_argument("--out", required=True)
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    default_out = os.path.join(repo_root, "src", "assets", "models", "landscape.glb")
+    ap.add_argument("--out", default=default_out, help="Output GLB path (default: src/assets/models/landscape.glb)")
     args = ap.parse_args(argv)
 
     with open(os.path.join(args.heights, "meta.json"), "r", encoding="utf-8") as f:
@@ -498,3 +528,174 @@ def main():
         with open(base + ".b.u8", "rb") as f:
             bb = f.read()
         with open(base + ".t.u8", "rb") as f:
+            tb = f.read()
+
+        xs = [0.0] * cnt
+        zs = [0.0] * cnt
+        for iz in range(stride):
+            for ix in range(stride):
+                i = iz * stride + ix
+                x = x0 + ix * step
+                z = z0 + iz * step
+                xs[i] = x
+                zs[i] = z
+                h = hs[i]
+                hs[i] = h + land_sculpt_delta(
+                    x, z, h, mb[i] / 255.0,
+                    biome_names[bb[i]], type_names[tb[i]], meta,
+                )
+        tile_data[(tx, tz)] = {
+            "info": t, "xs": xs, "zs": zs, "hs": hs,
+            "cb": cb, "bb": bb, "tb": tb,
+        }
+
+    # Stitch finer tile edges to their coarser neighbours so different resolutions meet without cracks.
+    original = {key: list(td["hs"]) for key, td in tile_data.items()}
+    for key, td in tile_data.items():
+        t = td["info"]
+        tx, tz, step, n = t["tx"], t["tz"], t["step"], t["n"]
+        stride = n + 1
+        hs = td["hs"]
+        for dx, dz in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nk = (tx + dx, tz + dz)
+            if nk not in tile_data:
+                continue
+            nt = tile_data[nk]["info"]
+            if nt["step"] <= step:
+                continue
+            ratio = int(round(nt["step"] / step))
+            nh = original[nk]
+            ns = nt["n"] + 1
+            for k in range(n + 1):
+                if dx:
+                    ix = 0 if dx < 0 else n
+                    iz = k
+                    nix = nt["n"] if dx < 0 else 0
+                else:
+                    ix = k
+                    iz = 0 if dz < 0 else n
+                    niz = nt["n"] if dz < 0 else 0
+
+                def neighbour(j):
+                    if dx:
+                        return nh[j * ns + nix]
+                    return nh[niz * ns + j]
+
+                lo = k // ratio
+                rem = k % ratio
+                if rem == 0:
+                    value = neighbour(lo)
+                else:
+                    value = lerp(neighbour(lo), neighbour(lo + 1), rem / ratio)
+                hs[iz * stride + ix] = value
+
+    for key, td in sorted(tile_data.items()):
+        t = td["info"]
+        tx, tz, step, n = t["tx"], t["tz"], t["step"], t["n"]
+        stride = n + 1
+        xs, zs, hs = td["xs"], td["zs"], td["hs"]
+        cb, bb, tb = td["cb"], td["bb"], td["tb"]
+        cols = []
+        for iz in range(stride):
+            for ix in range(stride):
+                i = iz * stride + ix
+                slope, curv = grid_slope_curvature(hs, n, n, step, step, ix, iz)
+                base_rgb = tuple(cb[i * 3 + c] / 255.0 for c in range(3))
+                cols.append(shade_land_color(
+                    xs[i], zs[i], hs[i], slope, curv, base_rgb,
+                    biome_names[bb[i]], type_names[tb[i]], meta,
+                ))
+        td["cols"] = cols
+        make_grid_object(f"land_{tx}_{tz}", n, n, xs, zs, hs, cols, mat)
+        if step == 5:
+            make_lod_object(f"land_lod_{tx}_{tz}", n, n, 4, xs, zs, hs, cols, mat)
+
+    x_max = x_min + nx_tiles * tile_size
+    z_max = z_min + nz_tiles * tile_size
+
+    def border_h_fn(x, z):
+        # Keep the upper edges just inside the last tile.
+        x = clamp(x, x_min, x_max - 0.01)
+        z = clamp(z, z_min, z_max - 0.01)
+        tx = int((x - x_min) // tile_size)
+        tz = int((z - z_min) // tile_size)
+        td = tile_data[(tx, tz)]
+        t = td["info"]
+        n, step = t["n"], t["step"]
+        fx = clamp((x - t["x0"]) / step, 0.0, float(n))
+        fz = clamp((z - t["z0"]) / step, 0.0, float(n))
+        ix = min(int(fx), n - 1)
+        iz = min(int(fz), n - 1)
+        u, v = fx - ix, fz - iz
+        stride = n + 1
+        hs = td["hs"]
+        i = iz * stride + ix
+        a, b = hs[i], hs[i + 1]
+        d, e = hs[i + stride], hs[i + stride + 1]
+        if u + v <= 1.0:
+            return a + u * (b - a) + v * (d - a)
+        return e + (1.0 - u) * (d - e) + (1.0 - v) * (b - e)
+
+    sectors = []
+    for side in ("w", "e"):
+        for s in range(5):
+            sx = -1320.0 if side == "w" else 880.0
+            sz = -900.0 + s * 390.0
+            sectors.append((f"{side}{s}", sx, sz, 440.0, 390.0, 20, 26))
+    for s in range(6):
+        sectors.append((f"n{s}", -1320.0 + s * 440.0, -1320.0, 440.0, 440.0, 26, 20))
+
+    cache = {}
+
+    def mountain_at(x, z):
+        key = (x, z)
+        if key not in cache:
+            cache[key] = mountain_height_and_color(x, z, border_h_fn, meta)
+        return cache[key]
+
+    for sid, sx, sz, width, depth, nx, nz in sectors:
+        # Each sector has a full grid and a half-resolution distant grid.
+        for lod in (False, True):
+            gx, gz = (nx // 2, nz // 2) if lod else (nx, nz)
+            dx, dz = width / gx, depth / gz
+            xs, zs, hs, params = [], [], [], []
+            for iz in range(gz + 1):
+                for ix in range(gx + 1):
+                    x = sx + ix * dx
+                    z = sz + iz * dz
+                    h, d, cirque_k, south_taper = mountain_at(x, z)
+                    xs.append(x)
+                    zs.append(z)
+                    hs.append(h)
+                    params.append((d, cirque_k, south_taper))
+            cols = []
+            for iz in range(gz + 1):
+                for ix in range(gx + 1):
+                    i = iz * (gx + 1) + ix
+                    slope, curv = grid_slope_curvature(hs, gx, gz, dx, dz, ix, iz)
+                    d, cirque_k, south_taper = params[i]
+                    cols.append(mountain_vertex_color(
+                        xs[i], zs[i], hs[i], slope, curv, d, cirque_k, south_taper,
+                    ))
+            name = f"mtn_lod_{sid}" if lod else f"mtn_{sid}"
+            make_grid_object(name, gx, gz, xs, zs, hs, cols, mat)
+
+    out_dir = os.path.dirname(os.path.abspath(args.out))
+    os.makedirs(out_dir, exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=args.out,
+        export_format="GLB",
+        export_yup=True,
+        export_normals=False,
+        export_texcoords=False,
+        export_materials="NONE",
+        export_vertex_color="ACTIVE",
+        export_animations=False,
+        export_extras=False,
+    )
+    optimize_glb(args.out)
+    print(f"Exported {len(bpy.data.objects)} landscape objects to {args.out}")
+
+
+if __name__ == "__main__":
+    main()

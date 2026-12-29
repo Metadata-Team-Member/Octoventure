@@ -676,7 +676,7 @@ def render_preview(arm, look_at=None):
     vs.gamma = 1.0
 
     # Workbench is reliable headless. Standard view (set above) keeps the
-    # red cheerful; AgX was muting it to a dusty brown.
+    # red cheerful; AgX was muting it to a dull brown.
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.render.resolution_x = 600
     scene.render.resolution_y = 600
