@@ -13,6 +13,7 @@ import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
 import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN } from './bands.js';
 import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls } from './ewokCaveSpots.js';
+import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
 
 const ss = smoothstep;
 void WALL;
@@ -457,6 +458,10 @@ export class WorldData {
   }
   /** terrain height including carved puddles, streams and levelled house lots (analytic; the mesh samples this at its vertices) */
   rawHeightAt(x, z) {
+    if (this.banded && this.seed === CONFIG.worldSeed && hasBlenderLandscape() && !(typeof process !== 'undefined' && process.env?.OCTO_NO_BAKED_LANDSCAPE)) {
+      const bh = blenderLandscapeHeightAt(x, z);
+      if (bh !== null) return bh;
+    }
     const base = this.baseHeight(x, z);
     const list = this.carveHash.at(x, z);
     let h = base, wMax = 0;

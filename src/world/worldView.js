@@ -25,6 +25,7 @@ import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin 
 import { EDGE, HAVEN, SHORE_Z } from './bands.js';
 import { createWindmillBoabMesh, boabSwayU } from './windmillBoabModel.js';
 import { blenderPuddle } from './puddleModel.js';
+import { blenderLandscapeData } from './landscapeModel.js';
 
 export const FOG_COLOR = 0xcfe6f2;
 export const CHUNK = 100;
@@ -266,7 +267,8 @@ export class WorldView {
     this._buildRiver();
     this._buildShoreFoam();
     this._buildLandmarks();
-    if (world.banded) { this._buildRanges(); this._buildFins(); this._buildSmoke(); }
+    this._buildBlenderLandscape();
+    if (world.banded) { this._buildFins(); this._buildSmoke(); }
     this._buildProps();
     this._buildRain();
     this._buildClouds();
@@ -474,7 +476,6 @@ export class WorldView {
     const [cx, cz] = this._chunkCentre(ix, iz);
     grp.userData = { cx, cz, items: [] };
     const add = (mesh, far = 0) => { mesh.userData.far = far; grp.add(mesh); grp.userData.items.push(mesh); return mesh; };
-    grp.add(this._terrainChunk(x0, z0));
     const b = this.buckets.get(key) || {};
     const sh = this.shadows;
     if (b.tree) {
@@ -655,92 +656,6 @@ export class WorldView {
     if (wm) { wm.material = this.puddleWaterMat; wm.renderOrder = 2; add(wm, this.mobile ? MOBILE_PROP_FAR : 0); }
   }
 
-  _terrainChunk(x0, z0) {
-    const w = this.world, cell = CONFIG.terrainCell, half = w.half;
-    const n = Math.round(CHUNK / cell), stride = n + 1;
-    const pos = new Float32Array(stride * stride * 3), col = new Float32Array(stride * stride * 3);
-    const shoreA = new Float32Array(stride * stride);
-    const tcol = this.tcol;
-    const bed = this._bedC ??= new THREE.Color(0x1c5c70);
-    const lip = this._lipC ??= new THREE.Color(0xe7cb8c);
-    const c = new THREE.Color();
-    for (let iz = 0; iz <= n; iz++) {
-      for (let ix = 0; ix <= n; ix++) {
-        const x = x0 + ix * cell, z = z0 + iz * cell;
-        const hh = w.gridH(Math.round((x + half) / cell), Math.round((z + half) / cell));
-        const i = iz * stride + ix;
-        pos[i * 3] = x; pos[i * 3 + 1] = hh; pos[i * 3 + 2] = z;
-        const type = w.typeAt(x, z);
-        c.copy(tcol[type] ?? tcol.grass);
-        const v = 0.9 + 0.2 * w.n.noise2(x * 0.35, z * 0.35) + 0.06 * w.n.noise2(x * 0.05 + 3, z * 0.05);
-        c.multiplyScalar(v);
-        if (type === 'pasture' || type === 'plough' || type === 'lawn' || type === 'grass') {
-          const mix = 0.5 + 0.5 * w.n.fbm(x * 0.012 + 2, z * 0.012 - 3, 2);
-          const mate = type === 'plough' || type === 'grass' ? tcol.pasture : tcol.plough;
-          c.lerp(mate, mix * 0.16);
-        }
-        for (const q of w.waterHash.at(x, z)) if (q.kind === 'sprinkler' && Math.hypot(x - q.x, z - q.z) < q.r) c.multiplyScalar(0.8);
-        if (w.creekDist(x, z) < 20 && hh > -1.2 && w.tAt(x, z) < 1.05) {
-          const span = w.creekSpan(x, z);
-          if (span) {
-            const edge = span.r * 0.92;
-            if (span.d < edge) c.lerp(bed, 0.7);
-            else if (span.d < span.r + 1.2) {
-              const k = 1 - (span.d - edge) / (span.r + 1.2 - edge);
-              c.lerp(lip, clamp(k, 0, 1) * 0.8);
-            }
-          }
-        }
-        shoreA[i] = ss(0.9, 0.99, w.tAt(x, z)) * ((type === 'rock' || type === 'headland') ? 0.28 : 1);
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-      }
-    }
-    const idx = new Uint16Array(n * n * 6);
-    let k = 0;
-    for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
-      const a = iz * stride + ix, b = a + 1, d = a + stride, e2 = d + 1;
-      idx[k++] = a; idx[k++] = d; idx[k++] = b;
-      idx[k++] = b; idx[k++] = d; idx[k++] = e2;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aShore', new THREE.BufferAttribute(shoreA, 1));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    // one-cell apron so a shared chunk edge sees the same neighbours on both sides
-    const apron = 1, N = n + apron * 2, S = N + 1;
-    const apos = new Float32Array(S * S * 3);
-    for (let iz = 0; iz <= N; iz++) for (let ix = 0; ix <= N; ix++) {
-      const x = x0 + (ix - apron) * cell, z = z0 + (iz - apron) * cell;
-      const hh = w.gridH(Math.round((x + half) / cell), Math.round((z + half) / cell));
-      const ai = iz * S + ix;
-      apos[ai * 3] = x; apos[ai * 3 + 1] = hh; apos[ai * 3 + 2] = z;
-    }
-    const aidx = new Uint16Array(N * N * 6);
-    let ak = 0;
-    for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-      const a = iz * S + ix, b = a + 1, d = a + S, e2 = d + 1;
-      aidx[ak++] = a; aidx[ak++] = d; aidx[ak++] = b;
-      aidx[ak++] = b; aidx[ak++] = d; aidx[ak++] = e2;
-    }
-    const ageo = new THREE.BufferGeometry();
-    ageo.setAttribute('position', new THREE.BufferAttribute(apos, 3));
-    ageo.setIndex(new THREE.BufferAttribute(aidx, 1));
-    ageo.computeVertexNormals();
-    const an = ageo.getAttribute('normal').array;
-    const nor = new Float32Array(stride * stride * 3);
-    for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) {
-      const i = iz * stride + ix, ai = (iz + apron) * S + (ix + apron);
-      nor[i * 3] = an[ai * 3]; nor[i * 3 + 1] = an[ai * 3 + 1]; nor[i * 3 + 2] = an[ai * 3 + 2];
-    }
-    ageo.dispose();
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, this.terrainMat);
-    mesh.receiveShadow = this.shadows;
-    return mesh;
-  }
-
   /** stream chunks near the player (budgeted) and cull what is out of range */
   _streamAndCull(dt, px, pz, force) {
     const h = this.world.half, R = this.visRadius;
@@ -791,6 +706,28 @@ export class WorldView {
       }
     }
     this.stats.chunksVisible = vis;
+    if (this.landTiles) {
+      const landR2 = (R + 165) * (R + 165);
+      const lodD = (this.mobile ? 210 : 280);
+      for (let i = 0; i < this.landTiles.length; i++) {
+        const m = this.landTiles[i], u = m.userData;
+        const d2 = (u.cx - px) * (u.cx - px) + (u.cz - pz) * (u.cz - pz);
+        if (this._havenHid && u.cz < SHORE_Z + 40) { m.visible = false; continue; }
+        const on = d2 < landR2;
+        m.visible = on;
+        if (on && u.lod) m.geometry = u.lod[d2 > lodD * lodD ? 1 : 0];
+      }
+    }
+    if (this.mtnSectors) {
+      const mtnLod2 = (this.mobile ? 950 : 1200) ** 2;
+      for (let i = 0; i < this.mtnSectors.length; i++) {
+        const m = this.mtnSectors[i], u = m.userData;
+        if (u.lod) {
+          const d2 = (u.cx - px) * (u.cx - px) + (u.cz - pz) * (u.cz - pz);
+          m.geometry = u.lod[d2 > mtnLod2 ? 1 : 0];
+        }
+      }
+    }
   }
 
   /** Deep in Coralhaven the land is already lost in the water fog, so don't draw it. */
@@ -807,6 +744,13 @@ export class WorldView {
       if (this.landmarkGroup) this.landmarkGroup.visible = true;
       if (this._havenHid) {
         this._havenHid = false;
+        if (this.landTiles) {
+          const landR2 = (this.visRadius + 165) * (this.visRadius + 165);
+          for (let i = 0; i < this.landTiles.length; i++) {
+            const m = this.landTiles[i], u = m.userData;
+            m.visible = (u.cx - px) * (u.cx - px) + (u.cz - pz) * (u.cz - pz) < landR2;
+          }
+        }
         const R2 = this.visRadius * this.visRadius;
         for (const grp of this.chunks.values()) {
           const u = grp.userData;
@@ -822,6 +766,11 @@ export class WorldView {
     for (const grp of this.chunks.values()) {
       // also hide shore-band chunks (beach, dunes, headland trees) that sit above the underwater horizon
       if (grp.userData.cz < SHORE_Z + 60) grp.visible = false;
+    }
+    if (this.landTiles) {
+      for (let i = 0; i < this.landTiles.length; i++) {
+        if (this.landTiles[i].userData.cz < SHORE_Z + 40) this.landTiles[i].visible = false;
+      }
     }
   }
 
@@ -1111,74 +1060,68 @@ export class WorldView {
     this.root.add(g);
   }
 
-  // ------------------------------------------------------------ banded world: rounded toon ranges (one merged draw, own colours, no shadows)
-  _buildRanges() {
-    const w = this.world, peaks = [];
-    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const row = (d, step, hLo, hHi, rLo, rHi, snow) => {
-      const push = (x, z) => {
-        const hh = hLo + rnd() * (hHi - hLo);
-        peaks.push({ x, z, h: hh, rad: rLo + rnd() * (rHi - rLo), style: Math.floor(rnd() * 4), lav: rnd(), snow: !!(snow && hh > (hLo + hHi) * 0.48), yaw: rnd() * 6.28, aspect: 0.7 + rnd() * 0.5 });
-      };
-      for (let z = EDGE.north - d; z < EDGE.sea + 140; z += step * (0.7 + rnd() * 0.6)) {
-        push(EDGE.west - d + (rnd() - 0.5) * 50, z + (rnd() - 0.5) * 28);
-        push(EDGE.east + d + (rnd() - 0.5) * 50, z + (rnd() - 0.5) * 28);
+  // ------------------------------------------------------------ Blender-sculpted landscape tiles & alpine mountain ranges
+  _buildBlenderLandscape() {
+    const data = blenderLandscapeData();
+    if (!data) return;
+    const w = this.world;
+    const isCanonical = w.banded && w.seed === CONFIG.worldSeed;
+
+    const attachShore = (srcGeo) => {
+      const g = srcGeo.clone();
+      const pos = g.attributes.position;
+      const shoreA = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        if (!isCanonical) pos.setY(i, w.heightAt(x, z));
+        const type = w.typeAt(x, z);
+        shoreA[i] = ss(0.9, 0.99, w.tAt(x, z)) * ((type === 'rock' || type === 'headland') ? 0.28 : 1);
       }
-      for (let x = EDGE.west - d + step; x < EDGE.east + d - step / 2; x += step * (0.7 + rnd() * 0.6)) push(x + (rnd() - 0.5) * 40, EDGE.north - d + (rnd() - 0.5) * 36);
-    };
-    row(145, 120, 46, 88, 58, 96, false);
-    row(255, 150, 96, 160, 88, 136, true);
-    row(390, 180, 140, 230, 112, 180, true);
-    const geos = [0.5, 0.85, 1.2, 1.7].map((exp) => {
-      const prof = [];
-      for (let i = 0; i <= 7; i++) {
-        const t = i / 7;
-        prof.push(new THREE.Vector2(Math.max(0.02, Math.pow(Math.cos(t * Math.PI * 0.5), exp)), t));
-      }
-      const g = new THREE.LatheGeometry(prof, 8);
-      g.computeVertexNormals();
+      if (!isCanonical) { pos.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
+      g.setAttribute('aShore', new THREE.BufferAttribute(shoreA, 1));
+      this.track(g);
       return g;
-    });
-    let vc = 0, ic = 0;
-    for (const p of peaks) { const g = geos[p.style]; vc += g.attributes.position.count; ic += g.index.count; }
-    const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), col = new Float32Array(vc * 3), idx = new Uint32Array(ic);
-    const rockA = new THREE.Color(0x6d7b96), rockB = new THREE.Color(0xb4a6c9), snowC = new THREE.Color(0xf4f1f8), tmp = new THREE.Color();
-    const m4 = new THREE.Matrix4(), n3 = new THREE.Matrix3(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-    let vo = 0, io = 0;
-    for (const p of peaks) {
-      const g = geos[p.style], gp = g.attributes.position, gn = g.attributes.normal, gi = g.index;
-      const y0 = Math.min(w.heightAt(clamp(p.x, -w.half * 2, w.half * 2), p.z), 26) - p.h * 0.16;
-      e.set(0, p.yaw, 0); q.setFromEuler(e);
-      m4.compose(v.set(p.x, y0, p.z), q, s.set(p.rad, p.h, p.rad * p.aspect));
-      n3.getNormalMatrix(m4);
-      const base = vo;
-      for (let i = 0; i < gp.count; i++) {
-        v.fromBufferAttribute(gp, i).applyMatrix4(m4);
-        pos[(base + i) * 3] = v.x; pos[(base + i) * 3 + 1] = v.y; pos[(base + i) * 3 + 2] = v.z;
-        const ny = gn.getY(i);
-        v.fromBufferAttribute(gn, i).applyMatrix3(n3).normalize();
-        nor[(base + i) * 3] = v.x; nor[(base + i) * 3 + 1] = v.y; nor[(base + i) * 3 + 2] = v.z;
-        const y = gp.getY(i);
-        tmp.copy(rockA).lerp(rockB, p.lav).multiplyScalar(0.62 + 0.42 * y);
-        if (p.snow && y > 0.74 + 0.06 * Math.sin(gp.getX(i) * 9 + ny)) tmp.copy(snowC);
-        col[(base + i) * 3] = tmp.r; col[(base + i) * 3 + 1] = tmp.g; col[(base + i) * 3 + 2] = tmp.b;
-      }
-      for (let i = 0; i < gi.count; i++) idx[io++] = gi.getX(i) + base;
-      vo += gp.count;
+    };
+
+    const landGrp = new THREE.Group();
+    landGrp.name = 'blender-landscape';
+    this.landTiles = [];
+    for (let i = 0; i < data.tiles.length; i++) {
+      const t = data.tiles[i];
+      if (!t) continue;
+      const geo = attachShore(t.geo);
+      const lodGeo = t.lodGeo ? attachShore(t.lodGeo) : null;
+      const mesh = new THREE.Mesh(geo, this.terrainMat);
+      mesh.name = 'land_' + t.tx + '_' + t.tz;
+      mesh.receiveShadow = this.shadows;
+      mesh.castShadow = false;
+      mesh.frustumCulled = true;
+      mesh.userData = { cx: t.cx, cz: t.cz, lod: lodGeo ? [geo, lodGeo] : null };
+      landGrp.add(mesh);
+      this.landTiles.push(mesh);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeBoundingSphere();
-    this.track(geo);
-    for (const g of geos) g.dispose();
-    this.rangeMat = this.track(toonMat({ vertexColors: true, roughness: 0.94, fog: false, color: 0xffffff }));
-    const mesh = new THREE.Mesh(geo, this.rangeMat);
-    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
-    this.ranges = mesh;
-    this.root.add(mesh);
+    this.landGroup = landGrp;
+    this.root.add(landGrp);
+
+    if (w.banded && data.mountains.length) {
+      this.rangeMat = this.track(toonMat({ vertexColors: true, roughness: 0.94, fog: false, color: 0xffffff }));
+      const mtnGrp = new THREE.Group();
+      mtnGrp.name = 'blender-mountains';
+      this.mtnSectors = [];
+      for (let i = 0; i < data.mountains.length; i++) {
+        const sec = data.mountains[i];
+        const mesh = new THREE.Mesh(sec.geo, this.rangeMat);
+        mesh.name = 'mtn_' + sec.name;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = true;
+        mesh.userData = { cx: sec.cx, cz: sec.cz, lod: sec.lodGeo ? [sec.geo, sec.lodGeo] : null };
+        mtnGrp.add(mesh);
+        this.mtnSectors.push(mesh);
+      }
+      this.ranges = mtnGrp;
+      this.root.add(mtnGrp);
+    }
   }
 
   // ------------------------------------------------------------ banded world: grey shark fins patrolling beyond the reef (they never come in)
