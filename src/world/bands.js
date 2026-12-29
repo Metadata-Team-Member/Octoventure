@@ -19,6 +19,39 @@ export const EDGE = { west: -690, east: 690, north: -690, sea: 860 };
 /** how far past the inner edge the octopus may go before the wall (on the foothill slope) */
 export const WALL = 26;
 
+/**
+ * Soft walking wall at the foot of the sculpted mountains.
+ * EDGE and WALL still shape terrain, biomes and props. This rectangle is only
+ * for movement, saved positions and waypoints. The sea edge stays at 860.
+ */
+export const WALK_BOUNDS = { west: -878, east: 878, north: -878, sea: 860 };
+
+/** Inset of the walking rectangle. Used to keep a whole cloud inside the map. */
+export function walkBox(inset = 0) {
+  return {
+    west: WALK_BOUNDS.west + inset,
+    east: WALK_BOUNDS.east - inset,
+    north: WALK_BOUNDS.north + inset,
+    sea: WALK_BOUNDS.sea - inset,
+  };
+}
+
+/** Clamp a point into the walking rectangle. `hit` is true when it moved. */
+export function clampToWalk(x, z, inset = 0) {
+  const b = walkBox(inset);
+  const cx = x < b.west ? b.west : x > b.east ? b.east : x;
+  const cz = z < b.north ? b.north : z > b.sea ? b.sea : z;
+  return { x: cx, z: cz, hit: cx !== x || cz !== z };
+}
+
+/** Wasteland, including the northern foothills. No puddles live here. */
+export function isDryWasteland(w, x, z) {
+  if (!w || !w.banded) return false;
+  if (typeof w.bandAt === 'function' && w.bandAt(x, z) === BAND.waste) return true;
+  if (typeof w.biomeAt === 'function' && w.biomeAt(x, z) === 'wasteland') return true;
+  return false;
+}
+
 /** rounded rocky islets out past the reef, and the big red rock (Uluru-like) in the outback: both are part of the terrain */
 export const ISLETS = [{ x: -430, z: 612, r: 30, top: 2.2 }, { x: -205, z: 684, r: 20, top: 1.6 }, { x: 250, z: 650, r: 26, top: 2.0 }, { x: 520, z: 602, r: 22, top: 1.8 }];
 export const ROCK = { x: 430, z: -385, rx: 55, rz: 26, h: 20 };
