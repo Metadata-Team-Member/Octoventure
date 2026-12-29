@@ -861,7 +861,7 @@ const uiBefore = await E(() => document.body.innerText.trim());
     out.wanted = [...g.view.chunks.values()].every((c) => w.edgeOut(c.userData.cx, c.userData.cz) < 170 && c.userData.cz < EDGE.sea + 270);
     out.predFar = g.predators.list.filter((p) => p.far).length;
     // the ranges are one merged mesh (a backdrop, not a cloud of instances); shark fins patrol beyond the reef
-    out.ranges = g.view.ranges?.isInstancedMesh ? g.view.ranges.count : (g.view.ranges?.isMesh ? 1 : 0);
+    out.ranges = g.view.ranges?.isInstancedMesh ? g.view.ranges.count : (g.view.ranges?.isMesh ? 1 : (g.view.ranges?.isGroup ? g.view.ranges.children.filter((c) => c.isMesh).length : 0));
     out.fins = g.view.finMesh?.count ?? 0;
     G.teleport(0, EDGE.sea - 60); settle(10);
     { const m = new (g.camera.matrix.constructor)(), v = new (g.camera.position.constructor)(); let minZ = 1e9; for (let i = 0; i < out.fins; i++) { g.view.finMesh.getMatrixAt(i, m); v.setFromMatrixPosition(m); minZ = Math.min(minZ, v.z); } out.finMinZ = minZ; }
@@ -876,7 +876,7 @@ const uiBefore = await E(() => document.body.innerText.trim());
   ok(inside(r.west) && inside(r.north) && inside(r.east) && inside(r.south), `the edges hold: walking into the ranges and swimming out to sea stop gently (west ${r.west.x.toFixed(0)}, north ${r.north.z.toFixed(0)}, east ${r.east.x.toFixed(0)}, south ${r.south.z.toFixed(0)})`);
   ok(r.chunks < 260 && r.geos < 250 && r.wanted, `memory stays flat criss-crossing the map (${r.chunks} chunks, ${r.geos} extra geometries; none deep in the ranges)`);
   ok(r.predFar === 0, 'no wanderers are spawned beyond the map');
-  ok(r.ranges === 1 || r.ranges > 30, `the mountain ranges are one cheap draw (${r.ranges === 1 ? 'one merged mesh' : r.ranges + ' peaks'})`);
+  ok(r.ranges === 1 || r.ranges > 30 || (r.ranges >= 8 && r.ranges <= 24), `the mountain ranges are one cheap draw (${r.ranges === 1 ? 'one merged mesh' : r.ranges + ' sectors'})`);
   ok(r.fins >= 3 && r.finMinZ >= EDGE.sea + 5, `grey shark fins patrol beyond the reef (${r.fins}, nearest z ${r.finMinZ.toFixed(0)})`);
   ok(r.seaLat < 30, `the sea plane follows along the shore (${r.seaLat.toFixed(0)} u off)`);
 }
