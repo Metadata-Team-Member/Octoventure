@@ -237,20 +237,75 @@ def seagrass(b):
         blade(b, 1.4 + (i % 3) * 0.3, 0.12, 0.3, (math.cos(a) * 0.1, 0, math.sin(a) * 0.1), a, base, tip, 2)
 
 
+def _tube3(b, pts, radii, sides, cols, cap_end=True):
+    """Tapered tube through pts (Three.js coords) with a colour per point."""
+    rings = []
+    n = len(pts)
+    a0 = [pts[-1][k] - pts[0][k] for k in range(3)]
+    L0 = math.sqrt(sum(v * v for v in a0)) or 1.0
+    a0 = [v / L0 for v in a0]
+    up = (1, 0, 0) if abs(a0[0]) < 0.9 else (0, 0, 1)
+    for i, c in enumerate(pts):
+        if i == 0:
+            ax = [pts[1][k] - c[k] for k in range(3)]
+        elif i == n - 1:
+            ax = [c[k] - pts[i - 1][k] for k in range(3)]
+        else:
+            ax = [pts[i + 1][k] - pts[i - 1][k] for k in range(3)]
+        L = math.sqrt(sum(v * v for v in ax)) or 1.0
+        ax = [v / L for v in ax]
+        # one fixed reference axis for every ring, so consecutive rings never twist apart
+        u = [up[1] * ax[2] - up[2] * ax[1], up[2] * ax[0] - up[0] * ax[2], up[0] * ax[1] - up[1] * ax[0]]
+        lu = math.sqrt(sum(v * v for v in u)) or 1.0
+        u = [v / lu for v in u]
+        w = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]]
+        r = radii[i]
+        rings.append([tuple(c[k] + (u[k] * math.cos(TAU * j / sides) + w[k] * math.sin(TAU * j / sides)) * r for k in range(3)) for j in range(sides)])
+    for i in range(n - 1):
+        A, B = rings[i], rings[i + 1]
+        for j in range(sides):
+            k = (j + 1) % sides
+            b.face([A[j], B[j], B[k], A[k]], [cols[i], cols[i + 1], cols[i + 1], cols[i]])
+    if cap_end:
+        b.face(rings[-1], [cols[-1]] * sides)
+
+
 def coral(b):
-    grey, white = hex_rgb(0xCCCCCC), WHITE
-    octa(b, (0, 0.12, 0), (0.32, 0.176, 0.32), hex_rgb(0xDDDDDD), hex_rgb(0xDDDDDD))
-    for i in range(5):
-        a = i * 1.26
-        L = 0.8 + (i % 2) * 0.4
-        rr = (math.sin(a) * 0.45, 0, -math.cos(a) * 0.45)
-        c = (math.cos(a) * 0.3, 0.75, math.sin(a) * 0.3)
-        d = rot((0, L / 2 + 0.12, 0), *rr)
-        p0 = (c[0] - d[0], c[1] - d[1], c[2] - d[2])
-        p1 = (c[0] + d[0], c[1] + d[1], c[2] + d[2])
-        tube(b, p0, p1, 0.12, 0.1, 4, grey, white)
-        octa(b, p1, (0.12, 0.12, 0.12), white, white)   # bulbous tip
-        octa(b, p0, (0.12, 0.1, 0.12), grey, grey)
+    """Outdoor reef coral: a staghorn (Acropora) colony. Four tapering branches rise from a
+    low base and fork once; short radial branchlets stud the branches and the tips are pale."""
+    base, body, tip = hex_rgb(0xB8B8B8), hex_rgb(0xD6D6D6), WHITE
+    # low encrusting base
+    octa(b, (0, 0.06, 0), (0.40, 0.09, 0.40), base, body)
+
+    def norm(v):
+        L = math.sqrt(sum(c * c for c in v)) or 1.0
+        return [c / L for c in v]
+
+    def add(p, d, L):
+        return tuple(p[k] + d[k] * L for k in range(3))
+
+    S = 1.42
+    arms = [(0.55, 0.2, 1.0), (-0.5, 0.35, 0.95), (0.0, -0.6, 1.0), (-0.1, 0.05, 1.25)]
+    for n, (dx, dz, up) in enumerate(arms):
+        d = norm((dx, up, dz))
+        p0 = (dx * 0.12 * S, 0.04, dz * 0.12 * S)
+        L = (0.62 if n < 3 else 0.70) * S
+        pm = add(p0, d, L * 0.5)
+        d2 = norm((d[0] * 0.8, d[1] + 0.25, d[2] * 0.8))
+        p1 = add(pm, d2, L * 0.5)
+        _tube3(b, [p0, pm, p1], [0.085 * S, 0.065 * S, 0.05 * S], 3, [base, body, body])
+        # radial branchlets
+        s = 1 if n % 2 else -1
+        side = norm((-d2[2] * s + 0.2, 0.45, d2[0] * s))
+        q0 = add(pm, d2, L * 0.2)
+        _tube3(b, [q0, add(q0, side, 0.13 * S)], [0.035 * S, 0.018 * S], 3, [body, tip])
+        # fork into two daughter branches with pale axial tips
+        side = norm((-d2[2], 0.0, d2[0]))
+        for s in (-1, 1):
+            fd = norm((d2[0] + side[0] * 0.95 * s, d2[1] + 0.30, d2[2] + side[2] * 0.95 * s))
+            q1 = add(p1, fd, (0.30 + 0.04 * ((n + s) % 2)) * S)
+            qm = add(p1, fd, 0.17 * S)
+            _tube3(b, [p1, qm, q1], [0.046 * S, 0.034 * S, 0.016 * S], 3, [body, body, tip])
 
 
 KINDS = {"rock": rock, "grass": grass, "reed": reed, "weed": weed, "seagrass": seagrass, "coral": coral}

@@ -162,11 +162,19 @@ def sponge(b):
         tube(b, (x, 0, z), (x, h, z), r*1.1, r*0.85, 5, c0, c1, False, True)
 
 def coral(b):
-    c0, c1 = hex_rgb(0xc95252), hex_rgb(0xf49888)
-    octa(b, (0, 0.05, 0), (0.09, 0.06, 0.09), c0, c1)
-    for i in range(4):
-        a = i * 1.55 + 0.3; h = 0.26 + (i%2)*0.09
-        tube(b, (0, 0.04, 0), (math.cos(a)*0.10, h, math.sin(a)*0.10), 0.032, 0.022, 4, c0, c1, False, True)
+    # small staghorn fragment: a low base, three tapering branches that fork once, pale tips
+    c0, c1, tip = hex_rgb(0xb84848), hex_rgb(0xe07870), hex_rgb(0xf8c8bc)
+    octa(b, (0, 0.04, 0), (0.09, 0.05, 0.09), c0, c1)
+    for i in range(3):
+        a = i * 2.1 + 0.3
+        dx, dz = math.cos(a), math.sin(a)
+        mid = (dx * 0.05, 0.17, dz * 0.05)
+        top = (dx * 0.09, 0.28 + (i % 2) * 0.04, dz * 0.09)
+        tube(b, (0, 0.03, 0), mid, 0.034, 0.026, 4, c0, c1, False, False)
+        tube(b, mid, top, 0.026, 0.014, 4, c1, c1, False, True)
+        for s in (-1, 1):
+            f = (top[0] + s * dz * 0.09 + dx * 0.035, top[1] + 0.07, top[2] - s * dx * 0.09 + dz * 0.035)
+            tube(b, top, f, 0.015, 0.006, 3, c1, tip, False, True)
 
 def shellhalf(b):
     bowl(b, 0.20, 0.55, hex_rgb(0xf0dcc8), hex_rgb(0xf6b8b0), hex_rgb(0xd9b99b))

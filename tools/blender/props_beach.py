@@ -154,14 +154,63 @@ b.ball(0.6,  0x9a9488, -1.6, 2.7, 0.1,  1.0, 1.0,  1.0, seg=6, rings=3)
 b.ball(0.6,  0x948e82,  1.6, 2.7, -0.1, 1.0, 1.0,  1.0, seg=6, rings=3)
 b.finish()
 
-# 11. coralhead
+
+def _tube3(b, p0, p1, r0, r1, sides, c0, c1=None, cap1=True):
+    """Tapered tube between two points given in Three.js coords (y up)."""
+    from mathutils import Vector as V
+    P = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    a = P @ V(p0)
+    c = P @ V(p1)
+    d = c - a
+    L = d.length or 1.0
+    rot = d.to_track_quat('Z', 'Y')
+    n0 = len(b.bm.verts)
+    res = bmesh.ops.create_cone(b.bm, cap_ends=True, cap_tris=True, segments=sides, radius1=r0, radius2=r1, depth=L)
+    vs = res['verts']
+    bmesh.ops.transform(b.bm, matrix=Matrix.Translation((a + c) / 2) @ rot.to_matrix().to_4x4(), verts=vs)
+    b._paint(vs, c0)
+    if c1 is not None and c1 != c0:
+        cc = hex_col(c1)
+        for f in b.bm.faces:
+            if all(v in set(vs) for v in f.verts):
+                for l in f.loops:
+                    if (l.vert.co - c).length < (l.vert.co - a).length:
+                        l[b.col_layer] = cc
+
+# 11. coralhead (reef coral head: Porites boulder base with a staghorn thicket, finger-coral lobes, a brain dome,
+#     a leather-coral cap, a mushroom-coral disc and a slender sea whip)
 b = Builder("coralhead")
-b.ball(0.9,  0xff8a7a,  0,    0.55,  0,    1.25, 0.7, 1.2, seg=7, rings=4)
-b.ball(0.62, 0xffc24a,  0.75, 1.05,  0.2,  1.0,  1.0, 1.0, seg=6, rings=4)
-b.ball(0.56, 0xb07ae0, -0.7,  0.95, -0.3,  1.0,  1.0, 1.0, seg=6, rings=4)
-b.ball(0.46, 0xff9ec4,  0.1,  1.45,  0.45, 1.0,  1.0, 1.0, seg=6, rings=3)
-b.ball(0.4,  0xffa04a, -0.2,  1.3,  -0.55, 1.0,  1.0, 1.0, seg=6, rings=3)
+b.ball(0.9,  0xd98a72,  0,    0.35,  0,    1.3, 0.5, 1.2, seg=7, rings=4)
+b.ball(0.5,  0xc47a66, -0.55, 0.45, -0.35, 1.0, 0.8, 1.0, seg=6, rings=3)
+# brain dome (massive coral) on the left, with a lighter crown
+b.ball(0.5,  0xe0b85a, -0.62, 0.72, 0.28, 1.05, 0.72, 1.0, seg=7, rings=4)
+b.ball(0.34, 0xf2d27a, -0.62, 0.98, 0.28, 1.0, 0.45, 0.95, seg=6, rings=3)
+# finger coral (Porites cylindrica) cluster on the right: blunt upright fingers
+for (x, z, h, rr) in [(0.72, 0.18, 0.62, 0.13), (0.95, -0.05, 0.48, 0.11), (0.58, -0.18, 0.42, 0.11),
+                      (0.82, 0.42, 0.4, 0.1), (1.05, 0.22, 0.34, 0.09)]:
+    _tube3(b, (x, 0.45, z), (x + 0.05, 0.45 + h, z - 0.03), rr, rr * 0.85, 4, 0xb07ae0, 0xd2a8f0)
+# staghorn (Acropora) thicket in the middle: tapering branches that fork, pale tips
+for (x, z, dx, dz, h) in [(0.0, 0.05, 0.25, 0.1, 1.05), (-0.15, -0.2, -0.2, -0.3, 0.9), (0.18, -0.25, 0.3, -0.35, 0.95)]:
+    top = (x + dx, 0.5 + h, z + dz)
+    mid = (x + dx * 0.45, 0.5 + h * 0.5, z + dz * 0.45)
+    _tube3(b, (x, 0.45, z), mid, 0.12, 0.085, 4, 0xff8a7a, 0xffa58f)
+    _tube3(b, mid, top, 0.085, 0.04, 4, 0xffa58f, 0xffd2c4)
+    for s in (-1, 1):
+        f = (top[0] + s * 0.26 - dz * 0.3, top[1] + 0.36, top[2] + s * 0.12 + dx * 0.3)
+        _tube3(b, top, f, 0.055, 0.022, 3, 0xffa58f, 0xffe0d4)
+# leather coral (Sarcophyton) at the front: a short stout stalk under a thin, wavy-edged fleshy cap
+_tube3(b, (0.05, 0.42, 0.62), (0.02, 0.66, 0.66), 0.15, 0.19, 5, 0xd8b27a, 0xe6c894)
+b.ball(0.36, 0xe9c27e, 0.02, 0.68, 0.66, sx=1.0, sy=0.16, sz=0.9, seg=8, rings=3)
+b.ball(0.30, 0xf3d79a, 0.02, 0.71, 0.66, sx=1.0, sy=0.10, sz=0.9, seg=8, rings=2)
+# mushroom coral (Fungia) lying on the base at the front right: a low oval disc
+b.ball(0.24, 0x8fd0b8, 0.62, 0.50, 0.62, sx=1.25, sy=0.22, sz=0.85, seg=7, rings=3)
+b.ball(0.08, 0xb8e6d4, 0.62, 0.55, 0.62, sx=1.6, sy=0.25, sz=0.6, seg=5, rings=2)
+# sea whip (gorgonian): one long, thin, gently curving rod rising behind the staghorn
+whip = [(-0.95, 0.40, -0.30), (-1.02, 0.95, -0.36), (-0.98, 1.50, -0.46), (-0.86, 2.00, -0.52)]
+for i in range(3):
+    _tube3(b, whip[i], whip[i + 1], 0.042 - i * 0.009, 0.033 - i * 0.009, 3, 0xe0607a, 0xf08aa0)
 b.finish()
+
 
 out = os.path.join(os.getcwd(), "src/assets/models/props_beach.glb")
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_materials='EXPORT', export_attributes=True, export_yup=True)
