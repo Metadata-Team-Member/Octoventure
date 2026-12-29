@@ -22,7 +22,7 @@ import { HUE_KINDS, LANDMARK_KINDS } from './props.js';
 import { buildGeoLib } from './geoLib.js';
 import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
-import { EDGE, HAVEN, SHORE_Z } from './bands.js';
+import { EDGE, HAVEN, SHORE_Z, walkBox, isDryWasteland } from './bands.js';
 import { createWindmillBoabMesh, boabSwayU } from './windmillBoabModel.js';
 import { blenderPuddle } from './puddleModel.js';
 import { blenderLandscapeData } from './landscapeModel.js';
@@ -320,13 +320,40 @@ export class WorldView {
     applyBend(this.grassMat);                     // t256u: tufts sway in the wind and part around the camera line instead of only dithering   // occluders dither away between the camera and the octopus
     this.terrainMat = this.track(toonMat({ vertexColors: true, roughness: 0.95, metalness: 0 }));   // smooth (was flat-shaded facets)
     this._uSea = { value: 0 };
-    addPatch(this.terrainMat, 'shore1', (sh) => {
+    this._uTime = { value: 0 };
+    this._uDay = { value: 1 };
+    this._uMobile = { value: this.mobile ? 1 : 0 };
+    this._uSand = { value: new THREE.Color(0xd8bf91) };
+    this._uDamp = { value: new THREE.Color(0x8c7252) };
+    this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
+    this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
+    addPatch(this.terrainMat, 'shore2', (sh) => {
       sh.uniforms.uSea = this._uSea;
+      sh.uniforms.uTime = this._uTime;
+      sh.uniforms.uDay = this._uDay;
+      sh.uniforms.uMobile = this._uMobile;
+      sh.uniforms.uSand = this._uSand;
+      sh.uniforms.uDamp = this._uDamp;
+      sh.uniforms.uHaven = this._uHaven;
+      sh.uniforms.uChannel = this._uChannel;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aShore;\nvarying float vShore;\nvarying float vGround;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShore = aShore;\n  vGround = position.y;');
+        .replace('#include <common>', '#include <common>\nattribute float aShore;\nvarying float vShore;\nvarying float vGround;\nvarying vec2 vGroundXZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShore = aShore;\n  vGround = position.y;\n  vGroundXZ = position.xz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uSea;\nvarying float vShore;\nvarying float vGround;')
+        .replace('#include <common>', `#include <common>
+uniform float uSea;
+uniform float uTime;
+uniform float uDay;
+uniform float uMobile;
+uniform vec3 uSand;
+uniform vec3 uDamp;
+uniform vec4 uHaven;
+uniform vec3 uChannel;
+varying float vShore;
+varying float vGround;
+varying vec2 vGroundXZ;
+float gHavenMask;
+vec3 gHavenSand;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
             float depth = uSea - vGround;
@@ -338,11 +365,47 @@ export class WorldView {
             float k2 = smoothstep(1.05, 4.2, depth);
             vec3 bed = mix(mix(pale, turq, k1), deepC, k2);
             float under = coast * smoothstep(-0.05, 0.45, depth);
-            diffuseColor.rgb = mix(diffuseColor.rgb, bed, under * 0.86);
+            vec2 hp = vGroundXZ - uHaven.xy;
+            float radial = length(hp);
+            float nse = sin(vGroundXZ.x * 0.07 + 1.7) * sin(vGroundXZ.y * 0.05);
+            float bowl = 1.0 - smoothstep(uHaven.z, uHaven.w + nse * 6.0, radial);
+            float across = 1.0 - smoothstep(uChannel.x * 0.55, uChannel.x * 1.25, abs(hp.x));
+            float z0 = uChannel.y - uChannel.z;
+            float along = smoothstep(z0 - 8.0, z0 + 12.0, vGroundXZ.y) * (1.0 - smoothstep(uHaven.y - 4.0, uHaven.y + 14.0, vGroundXZ.y));
+            float mask = clamp(max(bowl, across * along), 0.0, 1.0);
+            float wetMask = mask * smoothstep(0.0, 0.35, depth);
+            gHavenMask = wetMask;
+            vec3 sand = uSand;
+            vec2 p = vGroundXZ;
+            float dist = distance(cameraPosition.xz, p);
+            float detail = uMobile > 0.5 ? 0.28 : (1.0 - smoothstep(16.0, 48.0, dist));
+            float rip = sin(dot(p, vec2(0.8, 0.6)) * 4.2 + 1.6 * sin(p.x * 0.21 + uTime * 0.15) + 1.2 * sin(p.y * 0.17 - uTime * 0.11));
+            float ripN = rip * 0.5 + 0.5;
+            float shade = mix(0.75, 1.06, smoothstep(0.0, 1.0, ripN));
+            sand *= mix(1.0, shade, mix(0.35, 1.0, detail));
+            float grain = fract(sin(dot(floor(p * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+            sand *= mix(1.0, 0.9 + 0.16 * grain, detail);
+            float speck = step(0.992, fract(sin(dot(floor(p * 5.5), vec2(27.1, 91.7))) * 31415.9));
+            sand = mix(sand, sand * 0.42, speck * detail);
+            float field = sin(p.x * 0.085 + 1.7) * sin(p.y * 0.073 - 0.4) * 0.65 + sin(p.x * 0.041 - p.y * 0.033) * 0.35;
+            float dampM = smoothstep(0.16, 0.46, field * 0.5 + 0.5);
+            float rimD = smoothstep(0.08, 0.2, field * 0.5 + 0.5) * (1.0 - smoothstep(0.42, 0.62, field * 0.5 + 0.5));
+            vec3 dampCol = mix(uDamp, uDamp * 1.22 + uSand * 0.15, clamp(rimD * 1.6, 0.0, 1.0));
+            sand = mix(sand, dampCol, dampM);
+            float c1 = sin(p.x * 1.7 + p.y * 0.4 + uTime * 0.35);
+            float c2 = sin(p.x * 0.45 - p.y * 1.6 - uTime * 0.28);
+            float cau = pow(max(c1, 0.0), 8.0) + pow(max(c2, 0.0), 8.0);
+            if (uMobile > 0.5) cau *= 0.4;
+            sand += vec3(0.11, 0.13, 0.12) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
+            gHavenSand = sand;
+            vec3 lit = mix(diffuseColor.rgb, bed, under * 0.86 * (1.0 - wetMask));
+            diffuseColor.rgb = mix(lit, sand, wetMask);
             float above = -depth;
-            float wet = coast * (1.0 - smoothstep(0.0, 1.5, above)) * smoothstep(-0.2, 0.15, above);
+            float wet = coast * (1.0 - wetMask) * (1.0 - smoothstep(0.0, 1.5, above)) * smoothstep(-0.2, 0.15, above);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.30, 0.18), wet * 0.62);
-          }`);
+          }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += gHavenSand * gHavenMask * (0.10 + 0.08 * uDay);`);
     });
     this.waterMat = this.track(toonMat({ color: 0x4aa8dc, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.lib = buildGeoLib();
@@ -464,7 +527,7 @@ export class WorldView {
   _chunkWanted(ix, iz) {
     const w = this.world; if (!w.banded) return true;
     const [cx, cz] = this._chunkCentre(ix, iz);
-    return w.edgeOut(cx, cz) < 170 && cz < EDGE.sea + 270;
+    return w.edgeOut(cx, cz) < 270 && cz < EDGE.sea + 270;
   }
 
   _buildChunk(ix, iz) {
@@ -570,10 +633,11 @@ export class WorldView {
     }
     if (b.water) {
       const colors = { puddle: 0x4aa8dc, pond: 0x2f8fc8, tidepool: 0x57c2d6, stream: 0x5ab6e6, drip: 0x58b0e0, trough: 0x5aa6c8, dam: 0x3d86a8, estuary: 0x4fa3c0, birdbath: 0x6cc0ea, bowl: 0x6cc0ea, aircon: 0x58b0e0, hose: 0x58b0e0, swamp: 0x3f7f78, creek: 0x4ea6d6 };
-      const modelled = this.puddleGeo ? b.water.w.filter((o) => MODELLED_POOLS.has(o.kind) && o.carve) : [];
-      const flatStorm = this.puddleGeo ? b.water.w.filter((o) => MODELLED_POOLS.has(o.kind) && !o.carve) : [];
+      const waters = b.water.w.filter((o) => !o.dryGone && o.kind !== 'sludge' && (o.ribbon || o.kind === 'stream' || !isDryWasteland(this.world, o.x, o.z)));
+      const modelled = this.puddleGeo ? waters.filter((o) => MODELLED_POOLS.has(o.kind) && o.carve) : [];
+      const flatStorm = this.puddleGeo ? waters.filter((o) => MODELLED_POOLS.has(o.kind) && !o.carve) : [];
       const modelledSet = new Set([...modelled, ...flatStorm]);
-      const list = b.water.w.filter((o) => o.kind !== 'sludge' && !o.ribbon && !modelledSet.has(o)), sludge = b.water.w.filter((o) => o.kind === 'sludge');
+      const list = waters.filter((o) => o.kind !== 'sludge' && !o.ribbon && !modelledSet.has(o)), sludge = waters.filter((o) => o.kind === 'sludge');
       if (sludge.length) {                       // purple / mustard sludge: its own opaque-ish material so the colour is not tinted blue like water
         const sm = new THREE.InstancedMesh(this.geo.water, this.sludgeMat, sludge.length);
         sludge.forEach((o, i) => { const d = waterDisc(this.world, o); discMatrix(d, o.x, o.z, d.r, d.r, (o.x * 7.1 + o.z) % 6.28, _m); sm.setMatrixAt(i, _m); sm.setColorAt(i, _c.set(o.alt ? 0xd9b23a : 0x8d55c6)); });
@@ -711,11 +775,13 @@ export class WorldView {
       const lodD = (this.mobile ? 210 : 280);
       for (let i = 0; i < this.landTiles.length; i++) {
         const m = this.landTiles[i], u = m.userData;
-        const d2 = (u.cx - px) * (u.cx - px) + (u.cz - pz) * (u.cz - pz);
+        const dx = u.cx - px, dz = u.cz - pz;
+        const d2 = dx * dx + dz * dz;
+        const nearTile = Math.abs(dx) < 110 && Math.abs(dz) < 110;
         if (this._havenHid && u.cz < SHORE_Z + 40) { m.visible = false; continue; }
-        const on = d2 < landR2;
+        const on = d2 < landR2 || nearTile;
         m.visible = on;
-        if (on && u.lod) m.geometry = u.lod[d2 > lodD * lodD ? 1 : 0];
+        if (on && u.lod) m.geometry = u.lod[(nearTile || d2 <= lodD * lodD) ? 0 : 1];
       }
     }
     if (this.mtnSectors) {
@@ -772,6 +838,14 @@ export class WorldView {
         if (this.landTiles[i].userData.cz < SHORE_Z + 40) this.landTiles[i].visible = false;
       }
     }
+  }
+
+  /** True when the camera is in Coralhaven's bowl or swim channel. */
+  _havenSkyHide(x, z) {
+    const H = HAVEN;
+    const dx = x - H.x, dz = z - H.z;
+    if (dx * dx + dz * dz < H.rimR * H.rimR) return true;
+    return Math.abs(x - H.x) < H.channelHalf + 6 && z > H.channelZ - 40 && z < H.z + 10;
   }
 
   // ------------------------------------------------------------ flowing river (visual; the discs still carve and hydrate)
@@ -1346,7 +1420,15 @@ export class WorldView {
     this.skyCloudMesh.frustumCulled = false;
     this.skyCloudMesh.count = 16;
     const r = (a, b) => a + Math.random() * (b - a);
-    for (let i = 0; i < 16; i++) this.skyClouds.push({ x: r(-600, 600), y: r(110, 160), z: r(-600, 600), rot: r(0, 6), s: r(0.8, 1.8) });
+    const box = this.world.banded ? walkBox(43) : null;
+    for (let i = 0; i < 16; i++) {
+      let x = r(-600, 600), z = r(-600, 600);
+      if (box) {
+        x = box.west + r(0, 1) * (box.east - box.west);
+        z = box.north + r(0, 1) * (box.sea - box.north);
+      }
+      this.skyClouds.push({ x, y: r(110, 160), z, rot: r(0, 6), s: r(0.8, 1.8) });
+    }
     this.root.add(this.skyCloudMesh);
     this._syncSkyClouds();
   }
@@ -1421,7 +1503,9 @@ export class WorldView {
     if (this.tempStorm) {
       for (const g of this.tempStorm) g.n = 0;
       for (let i = 0; i < T.length; i++) {
-        const q = T[i], r = Math.max(0.001, q.r * q.grow);
+        const q = T[i];
+        if (isDryWasteland(w, q.x, q.z)) continue;
+        const r = Math.max(0.001, q.r * q.grow);
         q._fit ??= fitDisc(w, q.x, q.z, q.r);
         discMatrix(q._fit, q.x, q.z, r, r, q.x * 3.1, M);
         const g = this.tempStorm[puddleVariant(q)];
@@ -1486,6 +1570,8 @@ export class WorldView {
     this.sea.material.opacity = 0.72;
     this.sea.position.y = w.seaLevel;
     if (this._uSea) this._uSea.value = w.seaLevel;
+    if (this._uTime) this._uTime.value = t;
+    if (this._uDay) this._uDay.value = 1 - (w.night || 0);
     if (this.riverFlowTex) this.riverFlowTex.offset.x = -t * 0.42;
     if (this.meltSpark && this.meltHead) {
       const h = this.meltHead, arr = this.meltSpark.geometry.attributes.position.array;
@@ -1587,30 +1673,62 @@ export class WorldView {
     }
     this.sprayPoints.geometry.attributes.position.needsUpdate = true;
 
-    // rain clouds
+    // rain clouds: pack only the ones inside the map and near enough to see
     const R = this.rainN, rp = this.rainPoints.geometry.attributes.position.array;
+    const px = playerPos ? playerPos.x : (w.start?.x || 0);
+    const pz = playerPos ? playerPos.z : (w.start?.z || 0);
+    const vis = (this.visRadius || 400) + 100;
+    const vis2 = vis * vis;
+    const rainBox = w.banded ? walkBox(14) : null;
+    let ci = 0, di = 0;
     for (let c = 0; c < w.rain.length; c++) {
       const cl = w.rain[c];
+      if (rainBox && (cl.x < rainBox.west - 0.5 || cl.x > rainBox.east + 0.5 || cl.z < rainBox.north - 0.5 || cl.z > rainBox.sea + 0.5)) continue;
+      const dx = cl.x - px, dz = cl.z - pz;
+      if (dx * dx + dz * dz > vis2) continue;
       const gy = w.baseHeight(cl.x, cl.z);
       const top = gy + 22;
       _m.compose(_v.set(cl.x, top + 2, cl.z), _q.identity(), _s.set(1, 1, 1));
-      this.cloudMesh.setMatrixAt(c, _m);
+      this.cloudMesh.setMatrixAt(ci, _m);
+      ci++;
       for (let i = 0; i < R; i++) {
         const f = (this.rainSeeds[i * 3] + t * (0.9 + this.rainSeeds[i * 3 + 1] * 0.5)) % 1;
         const a = this.rainSeeds[i * 3 + 1] * 6.283 * 7, rr = Math.sqrt(this.rainSeeds[i * 3 + 2]) * cl.r * 1.05;
-        const idx = (c * R + i) * 3;
+        const idx = di * 3;
+        di++;
         rp[idx] = cl.x + Math.cos(a) * rr; rp[idx + 1] = top - f * (top - gy); rp[idx + 2] = cl.z + Math.sin(a) * rr;
       }
     }
-    this.rainPoints.geometry.attributes.position.needsUpdate = true;
-    if (w.rain.length) this.cloudMesh.instanceMatrix.needsUpdate = true;
+    this.cloudMesh.count = ci;
+    this.cloudMesh.visible = ci > 0;
+    if (ci) this.cloudMesh.instanceMatrix.needsUpdate = true;
+    this.rainPoints.visible = di > 0;
+    if (di) this.rainPoints.geometry.attributes.position.needsUpdate = true;
+    this.rainPoints.geometry.setDrawRange(0, di);
 
-    // sky clouds (one instanced draw; the deck drifts and wraps around the player)
-    if (playerPos) {
+    // sky clouds stay inside the walking map (non-banded worlds still wrap around the player)
+    const hideSky = !!(camera && w.banded && camera.position.y < w.seaLevel - 0.05 && this._havenSkyHide(camera.position.x, camera.position.z));
+    if (hideSky) {
+      this.skyCloudMesh.visible = false;
+    } else if (playerPos) {
+      this.skyCloudMesh.visible = true;
+      const skyBox = w.banded ? walkBox(43) : null;
       for (const m of this.skyClouds) {
         m.x += dt * 2.5;
-        if (m.x - playerPos.x > 700) m.x -= 1400; else if (m.x - playerPos.x < -700) m.x += 1400;
-        if (m.z - playerPos.z > 700) m.z -= 1400; else if (m.z - playerPos.z < -700) m.z += 1400;
+        if (skyBox) {
+          if (m.x > skyBox.east) {
+            m.x = skyBox.west;
+            if (Math.abs(m.x - playerPos.x) < 90) m.z = playerPos.z > 0 ? skyBox.north + 12 : skyBox.sea - 12;
+          } else if (m.x < skyBox.west) {
+            m.x = skyBox.east;
+            if (Math.abs(m.x - playerPos.x) < 90) m.z = playerPos.z > 0 ? skyBox.north + 12 : skyBox.sea - 12;
+          }
+          if (m.z > skyBox.sea) m.z = skyBox.north + 8;
+          else if (m.z < skyBox.north) m.z = skyBox.sea - 8;
+        } else {
+          if (m.x - playerPos.x > 700) m.x -= 1400; else if (m.x - playerPos.x < -700) m.x += 1400;
+          if (m.z - playerPos.z > 700) m.z -= 1400; else if (m.z - playerPos.z < -700) m.z += 1400;
+        }
       }
       this._syncSkyClouds();
     }

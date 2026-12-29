@@ -20,6 +20,18 @@ const PAL = {
 const SUN_DAY = C(0xfff1d6), SUN_LOW = C(0xff9a55), MOON = C(0x8fa8ff);
 const HEMI_SKY_DAY = C(0xcfe8ff), HEMI_SKY_NIGHT = C(0x3a4a86), HEMI_GR_DAY = C(0x8d8466), HEMI_GR_NIGHT = C(0x1a2030);
 const UNDER = C(0x1b6f8f), UNDER_DEEP = C(0x0b3550), HAVEN_FOG = C(0x1aa0b0);
+
+/** 1 inside Coralhaven's bowl and swim channel, 0 on the open coast. */
+function havenFogMask(x, z) {
+  const dx = x - HAVEN.x, dz = z - HAVEN.z;
+  const radial = Math.hypot(dx, dz);
+  const n = Math.sin(x * 0.07 + 1.7) * Math.sin(z * 0.05) * 5;
+  const bowl = 1 - ss(HAVEN.floorR, HAVEN.rimR + n, radial);
+  const lat = 1 - ss(HAVEN.channelHalf, HAVEN.channelHalf + 8, Math.abs(x - HAVEN.x));
+  const z0 = HAVEN.channelZ - 36;
+  const along = ss(z0 - 6, z0 + 10, z) * (1 - ss(HAVEN.z - 4, HAVEN.z + 12, z));
+  return Math.max(0, Math.min(1, Math.max(bowl, lat * along)));
+}
 /** dusk sky, one colour per biome, so the hour reads differently inland, on the sand and out at sea */
 const DUSK = {
   suburb: C(0xf0b48a), town: C(0xd8b4c4), farm: C(0xf2c06a), bush: C(0xe09058),
@@ -172,8 +184,11 @@ export class Atmosphere {
     g.skyMat.uniforms.mid.value.copy(this.mid).lerp(fogCol, u);
     g.skyMat.uniforms.horizon.value.copy(fogCol);
     const far = lerp(CONFIG.graphics.fogFar, 150, env.dark) * lerp(1, 0.75, night) * lerp(1, 0.9, env.heat) * this.bFog * (1 - 0.12 * (this.harsh ?? 0));
-    g.scene.fog.near = lerp(lerp(CONFIG.graphics.fogNear, 30, env.dark), 1.5, u);
-    g.scene.fog.far = lerp(far, 55, u);
+    const hMask = u > 0.01 ? havenFogMask(camera.position.x, camera.position.z) : 0;
+    const nearTarget = lerp(1.5, 8, hMask);
+    const farTarget = lerp(55, 80, hMask);
+    g.scene.fog.near = lerp(lerp(CONFIG.graphics.fogNear, 30, env.dark), nearTarget, u);
+    g.scene.fog.far = lerp(far, farTarget, u);
 
     // ---- sun / moon / lights -------------------------------------------------------------
     const a = (env.t - 0.25) * Math.PI * 2;
