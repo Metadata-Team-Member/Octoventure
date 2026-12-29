@@ -13,6 +13,7 @@ import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
 import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN, WALK_BOUNDS, clampToWalk, walkBox, isDryWasteland } from './bands.js';
 import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls, caveLocal } from './ewokCaveSpots.js';
+import { SEA_CAVE_SPECS, resolveSeaCaveWalls } from './seaCaveSpots.js';
 import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
 import { planVillage } from './villagePlan.js';
 
@@ -95,6 +96,7 @@ export class WorldData {
     this.seaLevel = 0;       // tide: the Environment moves this a little (+-0.5) over time
     this.houses = [];
     this.ewokCaves = [];
+    this.seaCaves = SEA_CAVE_SPECS;
     this.pads = [];          // {x,z,H,hx,z0,z1,blend} flat lots under houses, blended at the edge
     this.taps = [];          // visual props for drips / seeps / sprinklers / aircon
     this.sprinklers = [];
@@ -578,7 +580,7 @@ export class WorldData {
   }
   /** shallow sea / wet shoreline where the octopus can wade (fast + hydrating) */
   isShallow(x, z) { return this.tAt(x, z) > 0.95 && this.heightAt(x, z) < 0.12 + this.seaLevel; }
-  isSea(x, z) { return this.heightAt(x, z) < this.seaLevel - 0.25 && this.tAt(x, z) > 0.95; }
+  isSea(x, z) { return !!this.seaCaveWaterAt?.(x, z) || (this.heightAt(x, z) < this.seaLevel - 0.25 && this.tAt(x, z) > 0.95); }
   /** metres of water above the sea floor here (0 on land) */
   seaDepth(x, z) { return this.tAt(x, z) > 0.95 ? Math.max(0, this.seaLevel - this.heightAt(x, z)) : 0; }
 
@@ -802,6 +804,8 @@ export class WorldData {
 
   // ---------------- water ----------------------------------------------------------
   waterAt(x, z) {
+    const scw = this.seaCaveWaterAt?.(x, z);
+    if (scw) return scw;
     // static sources
     const list = this.waterHash.at(x, z);
     let best = null;
@@ -1397,9 +1401,10 @@ export class WorldData {
       }
     }
     const prevX = out.prevX, prevZ = out.prevZ;
-    const inCave = resolveCaveWalls(this.ewokCaves, out.x, out.z, rad, out);
+    const inEwokCave = resolveCaveWalls(this.ewokCaves, out.x, out.z, rad, out);
     if (prevX !== undefined) delete out.prevX;
     if (prevZ !== undefined) delete out.prevZ;
+    const inCave = inEwokCave || resolveSeaCaveWalls(this.seaCaves, out.x, out.z, rad, out);
     if (this.banded && !inCave) {     // the soft wall up in the foothills and past the outer reef (no damage, no UI: it simply holds)
       const ox = out.x, oz = out.z, hit = out.hit;
       this.clampToBounds(ox, oz, out);
