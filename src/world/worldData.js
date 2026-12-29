@@ -13,6 +13,7 @@ import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
 import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN } from './bands.js';
 import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls } from './ewokCaveSpots.js';
+import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
 
 const ss = smoothstep;
 void WALL;
@@ -108,6 +109,9 @@ export class WorldData {
     this._placeStart();
     this._placeWater();
     this._placeEwokCaves();
+    // Lay the world out on the analytic terrain (the same heights tools/blender/export_world_heights.mjs baked the
+    // landscape from), so every house lot, water carve and prop lands exactly where the Blender mesh expects it.
+    this._placingOnAnalytic = true;
     this.freezeTerrain();                 // everything below is placed on the exact terrain mesh
     // On the steep snow slope, overlapping stream discs pull the carved bed away from the smoothed water height.
     // Seat the visible headwater ribbon just above the drawn bed so it neither floats nor sinks in.
@@ -119,6 +123,14 @@ export class WorldData {
     // gatherables (crabs, kelp, pebbles ...): their own random stream, so adding / tuning them never moves anything else
     const gr = mulberry32((seed ^ 0x6a7e51) >>> 0), e = 30;
     this.gather = scatterGather(this, gr, { rect: { x0: -this.half + e, x1: this.half - e, z0: -this.half + e, z1: this.half - e }, K: this.areaScale, decor: this.decor, waters: this.waters, prefix: 'o' });
+    // Layout done: from here on the ground is the Blender landscape mesh (seed 45). Drop the cached analytic grid so
+    // heightAt reads the sculpted surface that is drawn.
+    this._placingOnAnalytic = false;
+    if (this._grid) { this._grid = new Map(); this._tk = NaN; this._tt = null; }
+    for (const p of this.creek) {
+      if (!p.melt || p.H == null) continue;
+      p.H = this.heightAt(p.x, p.z) + 0.08;
+    }
   }
 
   // ---------------- coordinates ----------------------------------------------------
@@ -464,6 +476,10 @@ export class WorldData {
   }
   /** terrain height including carved puddles, streams and levelled house lots (analytic; the mesh samples this at its vertices) */
   rawHeightAt(x, z) {
+    if (!this._placingOnAnalytic && this.banded && this.seed === CONFIG.worldSeed && hasBlenderLandscape() && !(typeof process !== 'undefined' && process.env?.OCTO_NO_BAKED_LANDSCAPE)) {
+      const bh = blenderLandscapeHeightAt(x, z);
+      if (bh !== null) return bh;
+    }
     const base = this.baseHeight(x, z);
     const list = this.carveHash.at(x, z);
     let h = base, wMax = 0;
