@@ -382,6 +382,7 @@ export class Octopus {
       const base = this.sz * (sprint ? O.sprintSpeed : O.walkSpeed) * (water ? O.waterSpeedMult * swimMul * openMul * armourMul : T.speed * groundMul) * (this.camoWanted ? C.moveSpeedMult : 1) * (this.hiddenIn ? 0.6 : 1) * boostMul;
       this.moveMult = (this.buff.jar > 0 ? 0.45 : 1) * (this.buff.shield > 0 && this.shieldClosed < 0.5 ? 0.88 : 1);
       let targetSpeed = canMove ? Math.min(1, mag) * base * this.moveMult * (this.devSpeed === 4 ? 4 : 1) : 0;
+      if (this._rampHold) targetSpeed *= 0.45;
       if ((this.burstT || 0) > 0) {
         this.burstT = Math.max(0, this.burstT - dt);
         targetSpeed = Math.max(targetSpeed, base * 1.9 * this.moveMult * (this.devSpeed === 4 ? 4 : 1));
@@ -398,6 +399,8 @@ export class Octopus {
         hit.y = this.y;
         hit.walkRocks = true;
         hit.squeeze = !!this.squeezeHeld;
+        hit.prevX = this.x;
+        hit.prevZ = this.z;
         const r = world.resolve(nx, nz, 0.7 * this.sz, hit);
         nx = r.x; nz = r.z;
         // Fence post climbing: pushing into a fence near a post climbs up the post onto the top rail (no leaping over fences)
@@ -678,6 +681,8 @@ export class Octopus {
     if (!ok) { this.pushT = 0; return; }
     const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
     hit.y = this.y;
+    hit.prevX = this.x;
+    hit.prevZ = this.z;
     const r = world.resolve(ex, ez, 0.7 * this.sz, hit);
     if (r.hit) { this.pushT = -0.8; return; }                   // something solid on the far side: not a way across
     const h = col.h || 1.2;
@@ -701,6 +706,8 @@ export class Octopus {
         const a = Math.random() * 6.28;
         const hit = this._hit || (this._hit = { x: 0, z: 0, y: 0, hit: false });
         hit.y = this.y;
+        hit.prevX = this.x;
+        hit.prevZ = this.z;
         const r = world.resolve(this.x + Math.cos(a) * 7, this.z + Math.sin(a) * 7, 0.7 * this.sz, hit);
         this.x = r.x; this.z = r.z; this.carried = null; this.invuln = 1.6; this.carryY = null; this.shake = 0.6;
         if (by.release) by.release();

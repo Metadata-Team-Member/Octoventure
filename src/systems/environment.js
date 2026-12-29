@@ -8,6 +8,7 @@
 // =====================================================================
 import { CONFIG } from '../config.js';
 import { mulberry32, clamp, smoothstep as ss, damp } from '../util/rng.js';
+import { isDryWasteland } from '../world/bands.js';
 
 export const WEATHER = {
   clear:    { heat: 0, rain: 0, dark: 0 },
@@ -107,11 +108,21 @@ export class Environment {
     w.raining = this.raining;
   }
 
-  /** storms: leave temporary puddles around `p`, then let them age / shrink away */
+/** storms: leave temporary puddles around `p`, then let them age / shrink away */
   updatePuddles(dt, p) {
     const w = this.world, E = CONFIG.env;
+    const drySpot = (x, z, r) => {
+      if (isDryWasteland(w, x, z)) return true;
+      const rad = (r || 1) * 1.5;
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI * 0.25;
+        if (isDryWasteland(w, x + Math.cos(a) * rad, z + Math.sin(a) * rad)) return true;
+      }
+      return false;
+    };
     for (let i = w.temp.length - 1; i >= 0; i--) {
       const q = w.temp[i];
+      if (drySpot(q.x, q.z, q.r)) { w.temp.splice(i, 1); continue; }
       q.age += dt;
       const left = q.life - q.age;
       q.grow = clamp(q.age / 4, 0, 1) * clamp(left / 20, 0, 1);
@@ -128,7 +139,9 @@ export class Environment {
         if (this.rnd() < w.harshAt(x, z) * 0.7) continue;           // far inland the storms leave fewer puddles
         const h = w.heightAt(x, z);
         if (h < 0.5 || w.tAt(x, z) > 0.95 || w._blocked(x, z, 0.5)) continue;
-        w.temp.push({ kind: 'storm', x, z, r: 1.6 + this.rnd() * 1.8, H: h, age: 0, life: E.puddleLife + this.rnd() * 60, grow: 0 });
+        const r = 1.6 + this.rnd() * 1.8;
+        if (drySpot(x, z, r)) continue;
+        w.temp.push({ kind: 'storm', x, z, r, H: h, age: 0, life: E.puddleLife + this.rnd() * 60, grow: 0 });
       }
     }
   }

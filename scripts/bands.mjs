@@ -2,10 +2,11 @@
 // v9 -> v10 save migration, landmarks sit on the ground, and predators get denser (and sharper-eyed) going north.
 import assert from 'node:assert/strict';
 import { WorldData } from '../src/world/worldData.js';
-import { BANDS, BAND_IDS, EDGE, AGGRO, planLife, bandArea, SHORE_Z, HAVEN } from '../src/world/bands.js';
+import { BANDS, BAND_IDS, EDGE, AGGRO, planLife, bandArea, SHORE_Z, HAVEN, WALK_BOUNDS, isDryWasteland } from '../src/world/bands.js';
 import { BIOMES, bandZw } from '../src/world/biomes.js';
 import { CONFIG } from '../src/config.js';
 import { readSaveText, SAVE_VERSION } from '../src/systems/save.js';
+import { Environment } from '../src/systems/environment.js';
 import { mulberry32 } from '../src/util/rng.js';
 import { buildGeoLib } from '../src/world/geoLib.js';
 import { seat, instanceSpec, geoHeight } from '../src/world/placement.js';
@@ -58,7 +59,17 @@ ok(dom(-200, -420) === 'mudflat' && dom(400, -330) === 'desert', 'mud flats on t
 ok(BIOMES.every((b) => { const s = w.findBiomeSpot(b); return s && w.biomeAt(s.x, s.z) === b; }), 'every biome can be found');
 ok(w.landmarks.some((l) => l.kind === 'factory') && w.smoke?.length === 2 && w.landmarks.some((l) => l.kind === 'octoshell') && w.oasis, 'the shell, the factory with smoking stacks and the oasis exist');
 ok(!w.props.some((p) => /castle|keep|turret|rampart|battlement/.test(p.kind)), 'no castle props');
-ok(w.waters.filter((q) => q.kind === 'sludge').length >= 10 && w.waters.filter((q) => q.kind === 'sludge').every((q) => w.bandAt(q.x, q.z) === 5 && (q.alt === 0 || q.alt === 1)), 'sludge pools only in the wasteland, purple or yellow');
+const sludge = w.waters.filter((q) => q.kind === 'sludge');
+const stray = w.waters.filter((q) => !q.ribbon && q.kind !== 'stream' && isDryWasteland(w, q.x, q.z));
+ok(sludge.length === 0 && stray.length === 0, `the wasteland has no sludge and no puddles (${sludge.length} sludge, ${stray.length} discs)`);
+{
+  const env = new Environment(w);
+  env.rain = 1;
+  w.temp.push({ kind: 'storm', x: 0, z: -700, r: 2, H: 2, age: 0, life: 40, grow: 1 });
+  for (let i = 0; i < 240; i++) env.updatePuddles(0.4, { x: 0, z: -700 });
+  ok(!w.temp.some((q) => isDryWasteland(w, q.x, q.z)), 'storms over the wasteland leave no temporary puddles');
+  w.temp.length = 0;
+}
 ok(w.gather.filter((g) => g.kind === 'beetle').every((g) => ['bush', 'riverbank'].includes(dom(g.x, g.z))), 'beetles stay in the bush and by the river');
 
 // ---- the start: in the sea, a few strokes from the big shell
@@ -81,7 +92,7 @@ for (let i = 0; i < 40; i++) {
 const out = {};
 for (const [x, z] of [[-2000, 0], [2000, 0], [0, -2000], [0, 3000], [-900, -900], [900, 900], [EDGE.west - 30, 100]]) {
   const r = w.resolve(x, z, 0.3, out);
-  ok(r.x >= EDGE.west - 26.01 && r.x <= EDGE.east + 26.01 && r.z >= EDGE.north - 26.01 && r.z <= EDGE.sea + 0.01, `(${x}, ${z}) is held inside the map (${r.x.toFixed(0)}, ${r.z.toFixed(0)})`);
+  ok(r.x >= WALK_BOUNDS.west - 0.01 && r.x <= WALK_BOUNDS.east + 0.01 && r.z >= WALK_BOUNDS.north - 0.01 && r.z <= WALK_BOUNDS.sea + 0.01, `(${x}, ${z}) is held inside the walking map (${r.x.toFixed(0)}, ${r.z.toFixed(0)})`);
 }
 ok(w.heightAt(0, EDGE.north - 120) > 25 && w.heightAt(EDGE.west - 120, 0) > 25, 'the ranges rise beyond the edges');
 ok(w.regions.ensure(0, 0, 5000) === 0, 'no far tiles');
@@ -97,7 +108,7 @@ ok(w.regions.ensure(0, 0, 5000) === 0, 'no far tiles');
   ok(SAVE_VERSION === 17 && m && m.v === 17 && m.fresh && m.octo.x === null, 'a v9 save migrates to the current save with no old position');
   ok(m.inv.counts.kelp === 3 && m.inv.counts.pebble === 1 && m.lv.xp === 450 && m.lv.b.join() === 'wander,sea' && m.journal.seen.includes('ant') && m.shells.n === 4 && m.babies.length === 3, 'items, levels, badges, journal and tallies are kept');
   const W2 = new WorldData(CONFIG.worldSeed); W2.setSpawn(3000, -9000);
-  ok(W2.start.x <= EDGE.east + 26 && W2.start.z >= EDGE.north - 26, 'a far-away saved position is moved back inside the map');
+  ok(W2.start.x === WALK_BOUNDS.east && W2.start.z === WALK_BOUNDS.north, 'a far-away saved position is moved back inside the map');
 }
 
 // ---- nothing floats: the new landmarks and props sit on the ground

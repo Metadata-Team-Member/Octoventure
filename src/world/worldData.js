@@ -11,9 +11,10 @@ import { mulberry32, clamp, lerp, smoothstep } from '../util/rng.js';
 import { BiomeField, B, BIOMES, COAST_KINDS, bandZw } from './biomes.js';
 import { placeAreas } from './areas.js';
 import { scatterGather } from './gather.js';
-import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN } from './bands.js';
-import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls } from './ewokCaveSpots.js';
+import { SHORE_Z, SPAN, EDGE, WALL, bandOfZ, ISLETS, ROCK, HAVEN, WALK_BOUNDS, clampToWalk, walkBox, isDryWasteland } from './bands.js';
+import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls, caveLocal } from './ewokCaveSpots.js';
 import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
+import { planVillage } from './villagePlan.js';
 
 const ss = smoothstep;
 void WALL;
@@ -33,6 +34,12 @@ export class Hash {
     }
   }
   at(x, z) { return this.map.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell))) || EMPTY; }
+  /** remove one item from every cell that holds it */
+  drop(item) {
+    for (const a of this.map.values()) {
+      for (let i = a.length - 1; i >= 0; i--) if (a[i] === item) a.splice(i, 1);
+    }
+  }
 }
 const EMPTY = [];
 
@@ -131,6 +138,12 @@ export class WorldData {
       if (!p.melt || p.H == null) continue;
       p.H = this.heightAt(p.x, p.z) + 0.08;
     }
+    if (this.banded) {
+      this._stripDryWasteland();
+      this._clearCaveApproaches();
+      this._seatHavenGather();
+      this._keepRainInMap();
+    }
   }
 
   // ---------------- coordinates ----------------------------------------------------
@@ -179,13 +192,15 @@ export class WorldData {
   }
   /** metres past the inner edge of the land (west, east and north ranges); negative inside */
   edgeOut(x, z) { return Math.max(EDGE.west - x, x - EDGE.east, EDGE.north - z); }
-  /** the soft wall: where the octopus (or anything that walks) may be. Past WALL metres up the foothills, or past the outer sea, it is held back. */
+  /** the soft wall: where the octopus (or anything that walks) may be. The foothills open out to the sculpted mountains. */
   clampToBounds(x, z, out = { x, z, hit: false }) {
     out.x = x; out.z = z; out.hit = false;
     if (!this.banded) return out;
-    const lo = EDGE.west - WALL, hi = EDGE.east + WALL, top = EDGE.north - WALL;
-    if (out.x < lo) { out.x = lo; out.hit = true; } else if (out.x > hi) { out.x = hi; out.hit = true; }
-    if (out.z < top) { out.z = top; out.hit = true; } else if (out.z > EDGE.sea) { out.z = EDGE.sea; out.hit = true; }
+    const b = WALK_BOUNDS;
+    if (out.x < b.west) { out.x = b.west; out.hit = true; }
+    else if (out.x > b.east) { out.x = b.east; out.hit = true; }
+    if (out.z < b.north) { out.z = b.north; out.hit = true; }
+    else if (out.z > b.sea) { out.z = b.sea; out.hit = true; }
     return out;
   }
   /** the big shell in the shallows where every game begins (the future Octo house) */
@@ -775,6 +790,7 @@ export class WorldData {
     const list = this.carveHash.at(x, z);
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
+      if (c.dryGone || c.kind === 'sludge') continue;
       if (Math.hypot(x - c.x, z - c.z) < c.r * 1.35) {
         if (t === 'sand' || t === 'dune' || t === 'dunegrass' || t === 'wet') return 'wet';
         if (t === 'rock' || t === 'headland' || t === 'road' || t === 'paving' || t === 'gravel') return t;
@@ -810,13 +826,39 @@ export class WorldData {
     return null;
   }
   update(dt, anchor) {
-    // rain clouds drift freely. With no map edge they are kept around the octopus: one that wanders too far away is
-    // re-seeded on the far side of it (and fewer clouds form far inland, where the land is drier).
+    // Rain clouds stay inside the walking map. One that drifts too far from the octopus is
+    // re-seeded on the far side, still inside the rectangle. The world random stream is not touched.
+    const box = this.banded ? walkBox(14) : null;
     for (const c of this.rain) {
       c.x += c.vx * dt; c.z += c.vz * dt;
+      if (box) {
+        if (c.x < box.west) { c.x = box.west; c.vx = Math.abs(c.vx) || 0.2; }
+        else if (c.x > box.east) { c.x = box.east; c.vx = -(Math.abs(c.vx) || 0.2); }
+        if (c.z < box.north) { c.z = box.north; c.vz = Math.abs(c.vz) || 0.2; }
+        else if (c.z > box.sea) { c.z = box.sea; c.vz = -(Math.abs(c.vz) || 0.2); }
+      }
       if (anchor && Math.hypot(c.x - anchor.x, c.z - anchor.z) > 900) {
-        const a = Math.atan2(c.z - anchor.z, c.x - anchor.x) + Math.PI + (Math.random() - 0.5) * 1.2, d = 700 + Math.random() * 150;
-        c.x = anchor.x + Math.cos(a) * d; c.z = anchor.z + Math.sin(a) * d;
+        const base = Math.atan2(anchor.z - c.z, anchor.x - c.x);
+        let placed = false;
+        for (let k = 0; k < 5; k++) {
+          const a = base + (k - 2) * 0.55;
+          const d = 220 + k * 70;
+          let x = anchor.x + Math.cos(a) * d;
+          let z = anchor.z + Math.sin(a) * d;
+          if (box) {
+            const p = clampToWalk(x, z, 14);
+            const shifted = Math.hypot(p.x - x, p.z - z);
+            if (shifted > 40 && k < 4) continue;
+            x = p.x; z = p.z;
+          }
+          c.x = x; c.z = z;
+          placed = true;
+          break;
+        }
+        if (!placed && box) {
+          const p = clampToWalk(anchor.x, anchor.z, 14);
+          c.x = p.x; c.z = p.z;
+        }
       }
     }
   }
@@ -1195,6 +1237,124 @@ export class WorldData {
     return out;
   }
 
+  /** rain clouds created by the seeded layout are pulled inside the map without new random numbers */
+  _keepRainInMap() {
+    if (!this.banded) return;
+    for (const c of this.rain) {
+      const p = clampToWalk(c.x, c.z, 14);
+      c.x = p.x; c.z = p.z;
+    }
+  }
+
+  /**
+   * Drop sludge and any other non-river water in the dry wasteland.
+   * Carves stay, so the ground shape does not move. The discs themselves are gone.
+   */
+  _stripDryWasteland() {
+    if (!this.banded) return;
+    const keep = [];
+    for (const w of this.waters) {
+      const river = w.kind === 'stream' || w.ribbon;
+      const dry = w.kind === 'sludge' || (!river && isDryWasteland(this, w.x, w.z));
+      if (!dry) { keep.push(w); continue; }
+      w.dryGone = true;
+      this.waterHash.drop(w);
+      this.centreHash.drop(w);
+    }
+    this.waters = keep;
+  }
+
+  /** Trees and rocks sitting on the centre line in front of a cave mouth, removed after layout. */
+  _clearCaveApproaches() {
+    if (!this.ewokCaves?.length || !this.decor) return;
+    const kill = [];
+    const consider = (obj) => {
+      if (!obj) return;
+      for (let i = 0; i < this.ewokCaves.length; i++) {
+        const loc = caveLocal(this.ewokCaves[i], obj.x, obj.z);
+        if (loc.depth <= -5 && loc.depth >= -22 && Math.abs(loc.lat) <= 3.2) { kill.push(obj); return; }
+      }
+    };
+    for (const t of this.decor.trees || []) consider(t);
+    for (const r of this.decor.rocks || []) consider(r);
+    if (!kill.length) return;
+    const set = new Set(kill);
+    this.decor.trees = (this.decor.trees || []).filter((t) => !set.has(t));
+    this.decor.rocks = (this.decor.rocks || []).filter((t) => !set.has(t));
+    this.props = this.props.filter((p) => !set.has(p));
+    const cols = [];
+    for (const obj of kill) {
+      for (const col of this.colliders) {
+        if (col.kind !== 'tree' && col.kind !== 'rock') continue;
+        if (Math.hypot(col.x - obj.x, col.z - obj.z) < 1.6) cols.push(col);
+      }
+    }
+    if (!cols.length) return;
+    const cset = new Set(cols);
+    this.colliders = this.colliders.filter((c) => !cset.has(c));
+    for (const col of cset) this.colHash.drop(col);
+  }
+
+  _havenBlocked(plan, x, z) {
+    if ((x - HAVEN.x) ** 2 + (z - HAVEN.z) ** 2 > HAVEN.floorR * HAVEN.floorR) return true;
+    if (Math.hypot(x - plan.x, z - plan.z) < 6.2) return true;
+    for (const t of plan.terraces || []) {
+      if (Math.abs(x - t.x) < (t.hw || 2) + 1 && Math.abs(z - t.z) < (t.hd || 2) + 1) return true;
+    }
+    const spots = [];
+    for (const key of ['homes', 'stalls', 'pillars', 'lanterns', 'pearls']) {
+      for (const s of plan[key] || []) spots.push(s);
+    }
+    for (const key of ['hall', 'chest', 'vendor', 'armourer', 'bench', 'plot', 'spawn', 'arch', 'gate', 'ability']) {
+      if (plan[key]) spots.push(plan[key]);
+    }
+    for (const s of spots) {
+      if (s && Number.isFinite(s.x) && Math.hypot(x - s.x, z - s.z) < 3) return true;
+    }
+    if (plan.range?.sign && Math.hypot(x - plan.range.sign.x, z - plan.range.sign.z) < 3) return true;
+    return this._blocked(x, z, 0.4);
+  }
+
+  _havenFree(plan, x, z, salt) {
+    let h = 2166136261;
+    for (let i = 0; i < salt.length; i++) h = Math.imul(h ^ salt.charCodeAt(i), 16777619) >>> 0;
+    for (let ring = 0; ring < 18; ring++) {
+      const n = 6 + ring * 4;
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (h & 7)) / n) * Math.PI * 2;
+        const px = x + Math.cos(a) * ring * 1.6;
+        const pz = z + Math.sin(a) * ring * 1.6;
+        if ((px - HAVEN.x) ** 2 + (pz - HAVEN.z) ** 2 > (HAVEN.floorR - 2) ** 2) continue;
+        if (!this._havenBlocked(plan, px, pz)) return { x: px, z: pz };
+      }
+    }
+    return { x, z };
+  }
+
+  /** Shell Sweet Home materials on the Coralhaven floor. Appended so existing gather ids stay put. */
+  _seatHavenGather() {
+    if (!this.banded) return;
+    const fixed = [
+      { id: 'o_haven_shell_0', kind: 'shellhalf', x: 4, z: 747, s: 1.3, rot: 0.4 },
+      { id: 'o_haven_pebble_0', kind: 'pebble', x: -12, z: 748, s: 1.1, rot: 1.1 },
+      { id: 'o_haven_pebble_1', kind: 'pebble', x: 17, z: 785, s: 1.1, rot: 2.2 },
+      { id: 'o_haven_pebble_2', kind: 'pebble', x: -9, z: 788, s: 1.1, rot: 0.7 },
+    ];
+    const canonical = this.seed === (this.cfg.worldSeed ?? 45);
+    let plan = null;
+    for (const it of fixed) {
+      let x = it.x, z = it.z;
+      if (!canonical) {
+        plan = plan || planVillage(this);
+        if (this._havenBlocked(plan, x, z)) {
+          const p = this._havenFree(plan, x, z, it.id);
+          x = p.x; z = p.z;
+        }
+      }
+      this.gather.push({ id: it.id, kind: it.kind, x, z, y: this.heightAt(x, z), rot: it.rot, s: it.s, haven: true });
+    }
+  }
+
   /** Find a fence collider near (x, z) (used for post climbing and continuous rail walking). */
   fencesNear(x, z) {
     const list = this.colHash.at(x, z);
@@ -1236,7 +1396,10 @@ export class WorldData {
         }
       }
     }
+    const prevX = out.prevX, prevZ = out.prevZ;
     const inCave = resolveCaveWalls(this.ewokCaves, out.x, out.z, rad, out);
+    if (prevX !== undefined) delete out.prevX;
+    if (prevZ !== undefined) delete out.prevZ;
     if (this.banded && !inCave) {     // the soft wall up in the foothills and past the outer reef (no damage, no UI: it simply holds)
       const ox = out.x, oz = out.z, hit = out.hit;
       this.clampToBounds(ox, oz, out);

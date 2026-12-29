@@ -13,6 +13,7 @@ import { dotTexture, haloTexture } from '../world/worldView.js';
 import { CONFIG } from '../config.js';
 import { babyOctopusTemplate } from '../world/babyOctopusModel.js';
 import { clamp, smoothstep as ss } from '../util/rng.js';
+import { isDryWasteland } from '../world/bands.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
@@ -280,13 +281,18 @@ class BabyRescue {
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.col.dotMat.opacity = clamp(1 - (t - 3.8) / 1.4, 0, 1);
-    // puddle fades in under the dissolving baby, then hands over to a real temporary puddle
-    const pf = ss(3.4, 5.0, t);
-    this.puddle.scale.setScalar(0.01 + pf * 1.9); this.puddle.material.opacity = 0.8 * pf;
+    const dry = isDryWasteland(this.col.world, b.x, b.z);
+    if (dry) this.puddle.visible = false;
+    else {
+      const pf = ss(3.4, 5.0, t);
+      this.puddle.scale.setScalar(0.01 + pf * 1.9); this.puddle.material.opacity = 0.8 * pf;
+    }
     if (t > 4.9 && !this.madePuddle) {
       this.madePuddle = true;
-      const w = this.col.world;
-      w.temp.push({ kind: 'storm', x: b.x, z: b.z, r: 1.9, H: b.y, age: 4, life: 190, grow: 0 });
+      if (!dry) {
+        const w = this.col.world;
+        w.temp.push({ kind: 'storm', x: b.x, z: b.z, r: 1.9, H: b.y, age: 4, life: 190, grow: 0 });
+      }
     }
     return true;
   }

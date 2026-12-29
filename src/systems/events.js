@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { blenderExtra } from '../world/extrasModel.js';
 import { CONFIG } from '../config.js';
-import { BAND } from '../world/bands.js';
+import { BAND, isDryWasteland } from '../world/bands.js';
 
 export const EVENT_IDS = ['lowtide', 'bloom', 'meteors'];
 const SET = new Set(EVENT_IDS);
@@ -164,7 +164,7 @@ export class WorldEvents {
       const rad = i === 0 ? 0.7 : 3.2 + i * 1.4;
       const px = x + Math.cos(a) * rad;
       const pz = z + Math.sin(a) * rad;
-      if (world.bandAt(px, pz) !== BAND.shore) { out.push(null); continue; }
+      if (world.bandAt(px, pz) !== BAND.shore || isDryWasteland(world, px, pz)) { out.push(null); continue; }
       const finds = ['shell', 'pearl', 'rare'];
       out.push({ x: px, z: pz, find: finds[i % 3] });
     }

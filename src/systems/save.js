@@ -13,6 +13,7 @@ import { CONFIG } from '../config.js';
 import { Levels } from './levels.js';
 import { Journal } from './journal.js';
 import { cleanMissions } from './missions.js';
+import { WALK_BOUNDS } from '../world/bands.js';
 import { isDecorId } from './placeables.js';
 import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
 import { cleanPowers, clampRangeBest } from './powers.js';
@@ -171,10 +172,15 @@ function cleanGuide(raw) {
 }
 function cleanWaypoint(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const half = CONFIG.worldSize / 2;
   const x = raw.x, z = raw.z;
   if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return null;
-  return { x: Math.min(half, Math.max(-half, x)), z: Math.min(half, Math.max(-half, z)) };
+  const b = WALK_BOUNDS;
+  const wp = {
+    x: Math.min(b.east, Math.max(b.west, x)),
+    z: Math.min(b.sea, Math.max(b.north, z)),
+  };
+  if (raw.dip === true) wp.dip = true;
+  return wp;
 }
 function cleanEwokCaves(a) {
   const out = [];

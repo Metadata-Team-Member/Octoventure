@@ -5,7 +5,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import {
-  TUNNEL_LEN, CHEST_DEPTH, CAVE_REWARD_PEARLS,
+  TUNNEL_LEN, TUNNEL_HALF_W, CHEST_DEPTH, CAVE_REWARD_PEARLS,
   caveLocal, caveWorld, caveContaining, caveDeckAt,
 } from '../world/ewokCaveSpots.js';
 import { loadEwokCaveAsset, instantiateEwokCave } from '../world/ewokCaveModel.js';
@@ -66,7 +66,7 @@ export class EwokCaves {
         const inst = instantiateEwokCave(asset);
         inst.caveGroup.position.set(c.x, c.floorY, c.z);
         inst.caveGroup.rotation.y = c.rot;
-        inst.ewokGroup.position.set(c.ewokLocalX, 0, c.ewokLocalZ);
+        this._seatEwok(c, inst.ewokGroup);
         inst.chestLid.rotation.x = -1.08 * c.lidOpen;
         this.root.add(inst.caveGroup);
         c.inst = inst;
@@ -98,9 +98,22 @@ export class EwokCaves {
     return caveDeckAt(this.caves, x, z, w ? (px, pz) => w.heightAt(px, pz) : null);
   }
 
-  /** Return the cave if (x, z) is inside its tunnel, else null. */
+  /** Return the cave if (x, z) is inside its walkable tunnel, else null. */
   inside(x, z) {
-    return caveContaining(this.caves, x, z, 0.25, 2.0);
+    return caveContaining(this.caves, x, z, 0.2, TUNNEL_HALF_W + 0.25);
+  }
+
+  /** World height under the Ewok, as a local Y on the cave group. */
+  _ewokLocalY(c) {
+    const p = caveWorld(c, -c.ewokLocalZ, -c.ewokLocalX);
+    const deck = this.deckAt(p.x, p.z);
+    const gy = deck != null ? deck : this.game.world.heightAt(p.x, p.z);
+    return gy - c.floorY;
+  }
+
+  _seatEwok(c, ewokGroup) {
+    if (!ewokGroup) return;
+    ewokGroup.position.set(c.ewokLocalX, this._ewokLocalY(c), c.ewokLocalZ);
   }
 
   /** Return an unopened cave chest within `range` metres of (x, z), or null. */
@@ -116,8 +129,11 @@ export class EwokCaves {
 
   /** Try opening a nearby chest (called on walk-up or pressing E). */
   tryOpenChest(o, range = CHEST_PROMPT_DIST) {
+    if (!o?.alive) return false;
+    const here = this.inside(o.x, o.z);
+    if (!here) return false;
     const c = this.nearChest(o.x, o.z, range);
-    if (!c) return false;
+    if (!c || c.id !== here.id) return false;
     this.opened.add(c.id);
     const g = this.game;
     g.pearls = clampPearls((g.pearls || 0) + CAVE_REWARD_PEARLS);
@@ -182,6 +198,11 @@ export class EwokCaves {
     for (let i = 0; i < this.caves.length; i++) {
       const c = this.caves[i];
       const distToMouth = Math.hypot(o.x - c.x, o.z - c.z);
+      if (c.inst?.caveGroup) {
+        const show = distToMouth < 350;
+        c.inst.caveGroup.visible = show;
+        if (!show) continue;
+      }
 
       // State transitions
       if (c.ewokState === 'inside' && distToMouth <= EWOK_TRIGGER_DIST) {
@@ -240,7 +261,7 @@ export class EwokCaves {
 
       if (c.inst) {
         const { ewokGroup, chestLid, parts } = c.inst;
-        ewokGroup.position.set(c.ewokLocalX, 0, c.ewokLocalZ);
+        ewokGroup.position.set(c.ewokLocalX, this._ewokLocalY(c), c.ewokLocalZ);
         ewokGroup.rotation.y = c.ewokYaw;
 
         if (walking) {

@@ -850,15 +850,15 @@ const uiBefore = await E(() => document.body.innerText.trim());
     out.regions = w.regions.list.length;
     // the edges hold: walk west into the ranges, north into the ranges, and swim south past the shark fins
     const walk = (x, z, dx, dz, sec) => { G.teleport(x, z); settle(4); g.input.yaw = Math.atan2(-dx, -dz); o.heading = Math.atan2(dx, dz); G.pressKey('KeyW'); for (let i = 0; i < sec * 20; i++) { o.health = 100; G.advance(0.05); } G.releaseKey('KeyW'); settle(2); return { x: o.x, z: o.z, alive: o.alive, finite: Number.isFinite(o.x + o.y + o.z) }; };
-    out.west = walk(EDGE.west + 40, -100, -1, 0, 25);
-    out.north = walk(200, EDGE.north + 40, 0, -1, 25);
-    out.east = walk(EDGE.east - 40, 100, 1, 0, 25);
+    out.west = walk(-830, -100, -1, 0, 36);
+    out.north = walk(200, -830, 0, -1, 36);
+    out.east = walk(830, 100, 1, 0, 36);
     out.south = walk(-200, EDGE.sea - 40, 0, 1, 30);
     // memory stays flat as we criss-cross the map, and nothing is built deep in the ranges or far out to sea
     const geos0 = g.renderer.info.memory.geometries;
     for (const [x, z] of [[-600, 400], [600, 400], [600, -600], [-600, -600], [0, 0], [-300, 200], [300, -300], [0, 700]]) { G.teleport(x, z); settle(30); }
     out.chunks = g.view.chunks.size; out.geos = g.renderer.info.memory.geometries - geos0; out.regions2 = w.regions.list.length;
-    out.wanted = [...g.view.chunks.values()].every((c) => w.edgeOut(c.userData.cx, c.userData.cz) < 170 && c.userData.cz < EDGE.sea + 270);
+    out.wanted = [...g.view.chunks.values()].every((c) => w.edgeOut(c.userData.cx, c.userData.cz) < 270 && c.userData.cz < EDGE.sea + 270);
     out.predFar = g.predators.list.filter((p) => p.far).length;
     // the ranges are one merged mesh (a backdrop, not a cloud of instances); shark fins patrol beyond the reef
     out.ranges = g.view.ranges?.isInstancedMesh ? g.view.ranges.count : (g.view.ranges?.isMesh ? 1 : (g.view.ranges?.isGroup ? g.view.ranges.children.filter((c) => c.isMesh).length : 0));
@@ -872,8 +872,10 @@ const uiBefore = await E(() => document.body.innerText.trim());
   });
   ok(r.lossFar > r.lossStart * 1.3 && r.band === 5, `the wasteland dries the octopus faster than home (${r.lossStart.toFixed(2)} -> ${r.lossFar.toFixed(2)} per 3 s; harsh ${r.harsh.toFixed(2)})`);
   ok(r.regions === 0 && r.regions2 === 0, 'the banded world makes no far tiles');
-  const inside = (p) => p.alive && p.finite && p.x >= EDGE.west - 27 && p.x <= EDGE.east + 27 && p.z >= EDGE.north - 27 && p.z <= EDGE.sea + 0.5;
-  ok(inside(r.west) && inside(r.north) && inside(r.east) && inside(r.south), `the edges hold: walking into the ranges and swimming out to sea stop gently (west ${r.west.x.toFixed(0)}, north ${r.north.z.toFixed(0)}, east ${r.east.x.toFixed(0)}, south ${r.south.z.toFixed(0)})`);
+  ok(r.west.alive && r.west.finite && r.west.x <= -860 && r.west.x >= -878.6, `the west foothills open to the mountain foot (west ${r.west.x.toFixed(1)})`);
+  ok(r.east.alive && r.east.finite && r.east.x >= 860 && r.east.x <= 878.6, `the east foothills open to the mountain foot (east ${r.east.x.toFixed(1)})`);
+  ok(r.north.alive && r.north.finite && r.north.z <= -860 && r.north.z >= -878.6, `the north foothills open to the mountain foot (north ${r.north.z.toFixed(1)})`);
+  ok(r.south.alive && r.south.finite && r.south.z <= EDGE.sea + 0.5 && r.south.z >= EDGE.sea - 2, `the sea edge still holds (south ${r.south.z.toFixed(1)})`);
   ok(r.chunks < 260 && r.geos < 250 && r.wanted, `memory stays flat criss-crossing the map (${r.chunks} chunks, ${r.geos} extra geometries; none deep in the ranges)`);
   ok(r.predFar === 0, 'no wanderers are spawned beyond the map');
   ok(r.ranges === 1 || r.ranges > 30 || (r.ranges >= 8 && r.ranges <= 24), `the mountain ranges are one cheap draw (${r.ranges === 1 ? 'one merged mesh' : r.ranges + ' sectors'})`);
