@@ -11,6 +11,7 @@ import { blenderExtra } from '../world/extrasModel.js';
 import * as THREE from 'three';
 import { toonMat, outline, outlineMat } from '../world/toon.js';
 import { planPlaces, carveMaze, mazeDress, mazeOpen, dailyKind, MAZE_CELL, planTower, towerFloor, nextPetIdle } from '../world/places.js';
+import { preloadLighthouseRamp, cloneLighthouseRamp } from '../world/lighthouseRampModel.js';
 import { merge, at as placeGeo } from '../world/models.js';
 import { CONFIG } from '../config.js';
 import { babyOctopusTemplate } from '../world/babyOctopusModel.js';
@@ -457,6 +458,10 @@ export class Places {
 
   // ---------------------------------------------------------------- interiors
   clearRoom() {
+    this._rampVisit = (this._rampVisit || 0) + 1;
+    this.rampSections = null;
+    this.rampGroup = null;
+    if (this.game?.octopus) this.game.octopus._rampHold = false;
     const dump = [];
     this.roomRoot.traverse((o) => { if (o.isMesh && o.userData.own) dump.push(o); });
     for (let i = 0; i < dump.length; i++) { /* shared materials and geometry */ }
@@ -525,7 +530,8 @@ export class Places {
     if (da < 0 && da + Math.PI * 2 <= span + 0.05) da += Math.PI * 2;
     let clamped = da;
     if (clamped < 0.04) clamped = 0.04;
-    if (clamped > span - 0.04) clamped = span - 0.04;
+    const limit = Math.min(span - 0.04, span * this.rampOpen());
+    if (clamped > limit) clamped = Math.max(0.04, limit);
     const inner = 3.25 + rad, outer = p.R + 0.78 - rad;
     let d = Math.hypot(x - p.cx, z - p.cz);
     if (d < inner) d = inner;
@@ -589,41 +595,50 @@ export class Places {
     if (home.baby && !this.game.progress.rescued.has('home-' + home.id)) this.makeBaby(home);
   }
 
+  rampOpen() {
+    if (this.game?.reduced) return 1;
+    const t = this._rampT || 0;
+    if (t >= 1.2) return 1;
+    let open = 1 / 7;
+    for (let i = 1; i < 7; i++) {
+      if ((t - i * 0.09) / 0.4 >= 0.98) open = (i + 1) / 7;
+      else break;
+    }
+    return open;
+  }
+  _poseRamp() {
+    const sections = this.rampSections || [];
+    const reduced = !!this.game?.reduced;
+    for (let i = 0; i < sections.length; i++) {
+      const s = sections[i];
+      if (reduced || i === 0) { s.position.y = 0; s.visible = true; continue; }
+      const local = ((this._rampT || 0) - i * 0.09) / 0.4;
+      const e = local <= 0 ? 0 : local >= 1 ? 1 : local * local * (3 - 2 * local);
+      s.visible = local > 0;
+      s.position.y = -1.5 * (1 - e);
+    }
+  }
   buildTower(plan) {
     this.clearRoom();
+    const visit = this._rampVisit;
     this.roomRoot.position.y = 0;
-    const stamp = this._stamp || (this._stamp = new THREE.Object3D());
-    const n = plan.steps.length;
-    const treads = new THREE.InstancedMesh(boxG(), this.mat(0xd9cbb4), n);
-    const rails = new THREE.InstancedMesh(boxG(), this.mat(0x6b4a33), n);
-    const posts = new THREE.InstancedMesh(cyl(), this.mat(0x6b4a33), n);
-    let pi = 0;
-    for (let i = 0; i < n; i++) {
-      const s = plan.steps[i];
-      const ox = Math.cos(s.a) * 0.52, oz = Math.sin(s.a) * 0.52;
-      stamp.position.set(s.x, s.y, s.z);
-      stamp.rotation.set(0, -s.a, 0);
-      stamp.scale.set(0.9, 0.12, 1.15);
-      stamp.updateMatrix();
-      treads.setMatrixAt(i, stamp.matrix);
-      stamp.position.set(s.x + ox, s.y + 0.46, s.z + oz);
-      stamp.scale.set(0.05, 0.05, 0.95);
-      stamp.updateMatrix();
-      rails.setMatrixAt(i, stamp.matrix);
-      if (i % 4 === 0) {
-        stamp.position.set(s.x + ox, s.y + 0.4, s.z + oz);
-        stamp.rotation.set(0, 0, 0);
-        stamp.scale.set(0.08, 0.8, 0.08);
-        stamp.updateMatrix();
-        posts.setMatrixAt(pi++, stamp.matrix);
-      }
-    }
-    posts.count = pi;
-    for (const mesh of [treads, rails, posts]) {
-      mesh.frustumCulled = false;
-      mesh.instanceMatrix.needsUpdate = true;
-      this.addMesh(mesh);
-    }
+    this._rampT = 0;
+    const grp = new THREE.Group();
+    grp.name = 'lighthouse_ramp';
+    grp.position.set(plan.cx, plan.base, plan.cz);
+    grp.rotation.y = -plan.gapA;
+    this.roomRoot.add(grp);
+    this.rampGroup = grp;
+    this.rampSections = [];
+    const attach = (sections) => {
+      if (!this.tower || this._rampVisit !== visit || !this.rampGroup) return;
+      for (const s of sections) this.rampGroup.add(s);
+      this.rampSections = sections;
+      this._poseRamp();
+    };
+    const ready = cloneLighthouseRamp();
+    if (ready) attach(ready);
+    else preloadLighthouseRamp()?.then((ok) => { if (ok) { const made = cloneLighthouseRamp(); if (made) attach(made); } });
     const top = plan.top;
     const land = new THREE.Mesh(disc(), this.mat(0xe7e0d4));
     land.rotation.x = -Math.PI / 2;
@@ -1117,6 +1132,7 @@ export class Places {
     this.phaseT = 0;
     this.pending = { kind: 'tower', plan };
     this.locking = true;
+    preloadLighthouseRamp();
   }
 
   tryLeave() {
@@ -1137,6 +1153,7 @@ export class Places {
     }
     const tw = this.towerPlanOf();
     if (tw && o.alive && !o.tunnel && !o.carried) {
+      if ((o.x - tw.cx) ** 2 + (o.z - tw.cz) ** 2 < 60 * 60) preloadLighthouseRamp();
       const g = tw.gap;
       const near = (o.x - g.x) ** 2 + (o.z - g.z) ** 2 < 0.62 * 0.62;
       if (!near) this.towerArmed = true;
@@ -1254,6 +1271,11 @@ export class Places {
   updateTower(dt, o) {
     const plan = this.towerPlan;
     if (!plan) return;
+    this._rampT = (this._rampT || 0) + dt;
+    const hold = this._rampT < 0.5 && !this.game?.reduced;
+    o._rampHold = hold;
+    if (hold) o.speed *= 0.45;
+    this._poseRamp();
     const s0 = plan.steps[0];
     const near = (o.x - s0.x) ** 2 + (o.z - s0.z) ** 2 < 0.72 * 0.72;
     if (!near) this.towerArmed = true;
