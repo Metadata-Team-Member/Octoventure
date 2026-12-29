@@ -291,6 +291,7 @@ export function validateSave(o) {
     armour: cleanArmour(o.armour),
     pearlGot: cleanPearlGot(o.pearlGot),
     ...(Array.isArray(o.ewokCaves) ? { ewokCaves: cleanEwokCaves(o.ewokCaves) } : {}),
+    ...(Array.isArray(o.seaCaves) ? { seaCaves: cleanEwokCaves(o.seaCaves) } : {}),
     abilities: cleanPowers(o.abilities),
     rangeBest: clampRangeBest(o.rangeBest),
     plotDecor: cleanPlotDecor(o.plotDecor),
@@ -343,6 +344,7 @@ export function snapshot(game) {
     armour: cleanArmour(game.armour),
     pearlGot: cleanPearlGot(game.pearlGot),
     ewokCaves: cleanEwokCaves(game.ewokCaves?.toJSON()),
+    seaCaves: cleanEwokCaves(game.seaCaves?.toJSON()),
     abilities: cleanPowers(game.powers),
     rangeBest: clampRangeBest(game.rangeBest),
     plotDecor: cleanPlotDecor(game.plotDecor),
@@ -375,6 +377,7 @@ export function applySave(game, s) {
   game.armour = s.armour;
   game.pearlGot = s.pearlGot.slice();
   game.ewokCaves?.loadOpened?.(s.ewokCaves || []);
+  game.seaCaves?.loadClaimed?.(s.seaCaves || []);
   game.powers = s.abilities;
   game.rangeBest = s.rangeBest;
   game.plotDecor = s.plotDecor;

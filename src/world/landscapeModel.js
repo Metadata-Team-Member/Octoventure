@@ -63,9 +63,12 @@ function extractHeightGrid(geo, x0, z0, step, n) {
   const heights = new Float32Array(stride * stride);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const ix = Math.round((pos.getX(i) - x0) / step);
-    const iz = Math.round((pos.getZ(i) - z0) / step);
-    if (ix >= 0 && ix <= n && iz >= 0 && iz <= n) {
+    const px = pos.getX(i), pz = pos.getZ(i);
+    const ix = Math.round((px - x0) / step);
+    const iz = Math.round((pz - z0) / step);
+    if (ix >= 0 && ix <= n && iz >= 0 && iz <= n &&
+        Math.abs(px - (x0 + ix * step)) < 0.05 &&
+        Math.abs(pz - (z0 + iz * step)) < 0.05) {
       heights[iz * stride + ix] = pos.getY(i);
     }
   }

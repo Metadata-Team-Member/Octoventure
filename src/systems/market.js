@@ -14,10 +14,14 @@ export const MARKET_GOODS = [
   { id: 'shell_polish', name: 'Shell polish', kind: 'upgrade', cost: { shellhalf: 3, kelp: 2 }, desc: 'Collected shells hide you a touch better.' },
 ];
 
-const BY_ID = Object.fromEntries(MARKET_GOODS.map((g) => [g.id, g]));
+export const SPECIAL_GOODS = [
+  { id: 'grotto_crystal', name: 'Grotto Crystal', kind: 'keepsake', cost: null, desc: 'A glowing sea-cave crystal from the Western Grotto. Pearls cannot buy one.' },
+  { id: 'crystal_charm', name: 'Crystal Charm', kind: 'charm', cost: null, desc: 'A glowing sea-crystal charm from the Eastern Grotto. Pearls cannot buy one.' },
+];
+const BY_ID = Object.fromEntries([...MARKET_GOODS, ...SPECIAL_GOODS].map((g) => [g.id, g]));
 export const MARKET_IDS = MARKET_GOODS.map((g) => g.id);
-const GOOD = new Set(MARKET_IDS);
-const CHARMS = new Set(MARKET_GOODS.filter((g) => g.kind === 'charm').map((g) => g.id));
+const GOOD = new Set([...MARKET_IDS, ...SPECIAL_GOODS.map((g) => g.id)]);
+const CHARMS = new Set([...MARKET_GOODS, ...SPECIAL_GOODS].filter((g) => g.kind === 'charm').map((g) => g.id));
 
 export function goodById(id) { return BY_ID[id] || null; }
 
@@ -35,7 +39,7 @@ function payOk(inv, cost) {
 
 export function canTrade(inv, stalls, goodId) {
   const g = goodById(goodId);
-  if (!g || !inv || !stalls) return false;
+  if (!g || !g.cost || !inv || !stalls) return false;
   if (g.kind !== 'consumable' && stalls.owned.includes(g.id)) return false;
   return payOk(inv, g.cost);
 }

@@ -50,6 +50,7 @@ import { Haul } from './systems/haul.js';
 import { Toys } from './systems/toys.js';
 import { Nooks } from './systems/nooks.js';
 import { EwokCaves } from './systems/ewokCaves.js';
+import { SeaCaves } from './world/seaCaves.js';
 import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
@@ -449,7 +450,7 @@ void main(){
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
     const hadWorld = this.hadWorld;
-    if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.ewokCaves?.dispose(); this.ewokCaves = null; this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
+    if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.ewokCaves?.dispose(); this.ewokCaves = null; this.seaCaves?.dispose(); this.seaCaves = null; this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
     const dbg = this.params.get('seed') ? Number(this.params.get('seed')) : CONFIG.seed;
     const s = seed ?? dbg ?? CONFIG.worldSeed;
@@ -559,7 +560,11 @@ void main(){
     this.toys?.reset(this.world);
     this.nooks?.reset(this.world);
     this.ewokCaves = new EwokCaves(this);
-    if (this.world) this.world.deckAt = (x, z) => this.ewokCaves?.deckAt(x, z) ?? this.nooks?.deckAt(x, z) ?? jettyDeckAt(this.world, x, z, this.octopus?.y);
+    this.seaCaves = new SeaCaves(this);
+    if (this.world) {
+      this.world.deckAt = (x, z) => this.seaCaves?.deckAt(x, z) ?? this.ewokCaves?.deckAt(x, z) ?? this.nooks?.deckAt(x, z) ?? jettyDeckAt(this.world, x, z, this.octopus?.y);
+      this.world.seaCaveWaterAt = (x, z) => this.seaCaves?.waterAt(x, z) ?? null;
+    }
     this.clinkN = 0;
     this.clinkWhy = '';
     this.placeTightGap();
@@ -770,6 +775,7 @@ void main(){
       else if (this.village?.rangeNear(o.x, o.z, 3.2)) { this.startRange(); justOpened = true; }
       else if (this.village?.abilityNear(o.x, o.z, 3.2)) { this.openAbility(); justOpened = true; }
       else if (this.village?.benchNear(o.x, o.z, 3.2)) { this.openPlotDecor(); justOpened = true; }
+      else if (this.seaCaves?.tryClaimReward(o, 3.6)) { justOpened = true; }
       else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
@@ -938,6 +944,7 @@ void main(){
     if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
     if (playing && !this.places?.indoor) this.rares?.update(dt, o);
     if (!this.places?.indoor) this.ewokCaves?.update(dt, o);
+    if (!this.places?.indoor) this.seaCaves?.update(dt, o);
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
     if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
     if (!this.places?.indoor) {
@@ -972,10 +979,10 @@ void main(){
     this.updateWayScreen();
     const tower = !!this.places?.tower;
     const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
-    this.view.update(dt, viewAt, this.camera);
-    if (this.places?.indoor && !tower && this.view) this.view.root.visible = false;
+    if (!this.seaCaves?.indoor) this.view.update(dt, viewAt, this.camera);
+    if ((this.places?.indoor && !tower || this.seaCaves?.indoor) && this.view) this.view.root.visible = false;
     this.updateCamera(dt);
-    this.updateAtmosphere(dt);
+    if (!this.seaCaves?.indoor) this.updateAtmosphere(dt);
     this.hud.update(o);
     this.playHud?.update(dt);
     this.tideClock?.update(this.env, this.clockHidden());
@@ -1374,7 +1381,7 @@ void main(){
     // swimming at depth: the camera drops down beside the octopus so the water is visible around it
     const dv = o.dive || 0;
     const want = _camWant.set(tx + off.x, ty + C.height * 0.4 * k + off.y * (1 - dv * 0.8) - dv * 0.5 * k, tz + off.z);
-    const caveFloorY = (!this.places?.indoor && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null;
+    const caveFloorY = (!this.places?.indoor && this.seaCaves?.cameraClamp(o, want, k)) ?? ((!this.places?.indoor && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null);
     if (caveFloorY == null) {
       const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
       if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
