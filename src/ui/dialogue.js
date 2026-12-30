@@ -1,5 +1,6 @@
 // Soft-toon dialogue card. Shape and text together, never colour alone.
 import { view } from '../systems/dialogue.js';
+import { icon } from './icons.js';
 
 
 // One distinct shape per biome band, so the speaker badge reads without colour.
@@ -56,6 +57,36 @@ export class DialogueUI {
       if (v.primary) { this.primary.textContent = v.primary.label; this.primary.dataset.act = v.primary.act; }
     }
     if (this.next) this.next.hidden = !v.next;
+    this.paintRewards(v);
+  }
+  paintRewards(v) {
+    if (!this.lineEl) return;
+    let box = this.rewardEl;
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'dlg-rewards';
+      box.hidden = true;
+      this.lineEl.insertAdjacentElement('afterend', box);
+      this.rewardEl = box;
+    }
+    const rows = v.rewards || [];
+    if (!v.rewardTitle || !rows.length) { box.hidden = true; box.textContent = ''; return; }
+    box.hidden = false;
+    box.textContent = '';
+    const title = document.createElement('p');
+    title.className = 'dlg-reward-title';
+    title.textContent = v.rewardTitle;
+    box.append(title);
+    for (const en of rows) {
+      const row = document.createElement('div');
+      row.className = 'dlg-reward';
+      const mark = document.createElement('i');
+      mark.innerHTML = icon(en.icon);
+      const label = document.createElement('span');
+      label.textContent = en.label;
+      row.append(mark, label);
+      box.append(row);
+    }
   }
   hide() { if (this.root) this.root.hidden = true; }
 }

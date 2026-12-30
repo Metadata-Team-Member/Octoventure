@@ -167,6 +167,8 @@ export class Guide {
         where = nxt ? stepWhere(nxt) : null;
       }
       const p = where ? g.placeOf(where) : null;
+      if (where === 'craft:glowmix') return null;
+      if (typeof where === 'string' && where.startsWith('ingredient:') && !p) return null;
       if (p) return p;
     }
     const met = g.missions?.met || [];

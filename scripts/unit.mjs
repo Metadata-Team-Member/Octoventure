@@ -563,7 +563,7 @@ for (const seed of [1, 42, 2026]) {
     env: { t: 0.62, abs: 900, kind: 'rain', target: 'storm', timer: 55, heat: 0, rain: 0.8, dark: 0.3 },
     lv: { xp: 200, b: ['wander', 'baby1'], st: { cells: 30, biomes: ['bush', 'farm'], sea: false, babies: 2, gathered: 12, crafted: 1, madeAll: false, shells: 3, nightSwim: false, rainDance: 4, storm: false, escapes: 1, kills: 2, bigKill: 1, grotto: false, home: false, rare: [], pollen: [], homes: [], maze: false, mazewet: false, pois: [], rainbow: false, secret: false } },
     journal: { seen: [], tab: 'bag' },
-    missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null },
+    missions: { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null, nextFrom: null },
     home: { owned: [], charm: null },
     events: { seen: [] },
     guide: { landmarks: [], photos: 0 },

@@ -355,7 +355,10 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
     const tip = document.querySelector('.sat-tip');
     window.__game.game.satchel.hideTip();
     const panel = document.querySelector('#satchel .sat-panel').innerText.replace(/\d+/g, '').trim();
-    const stray = panel.replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, ' ');
+    const stray = panel
+      .replace(/\d+/g, '')
+      .replace(/blue pollen|ghost fungi|glow mix|rainbow dust|brush a blue flower|rainforest|wearing|rewards when you hand in|rewards|received/gi, ' ')
+      .replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, ' ');
     const labelled = ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => panel.includes(w)) && /\bEmpty\b/.test(panel);
     return { n: el && el.textContent, words: /[a-z]{3,}/i.test(stray), panel, stray, labelled, tipOn: !tip.hidden };
   });
@@ -447,7 +450,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
     const paused = getComputedStyle(root.querySelector('.por-lid')).animationPlayState;
     root.hidden = false;
     return {
-      lv: p.querySelector('.sat-level')?.textContent,
+      lv: root.querySelector('.sat-identity .sat-level')?.textContent,
       eyes: !!p.querySelector('.por-eye'),
       arms: p.querySelectorAll('.por-arms path').length,
       rings: p.querySelectorAll('.por-rings .dot').length,
@@ -457,6 +460,33 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   ok(port.lv === '4' && port.eyes && port.arms === 8 && port.rings >= 3, `the octopus portrait shows the current level (${port.lv}, ${port.arms} arms, ${port.rings} rings)`);
   ok(port.full.err < 1.5 && port.low.err < 1.5 && port.low.sat < port.full.sat * 0.55, `portrait matches the octopus and greys as health falls (full sat ${port.full.sat.toFixed(0)}, low ${port.low.sat.toFixed(0)})`);
   ok(port.paused === 'paused', 'the portrait blink pauses while the satchel is closed');
+  for (const [w, h] of [[1280, 720], [390, 844], [360, 640], [844, 390]]) {
+    await page.setViewport({ width: w, height: h });
+    for (const level of [1, 9, 10]) {
+      const fit = await E((level) => {
+        const G = window.__game;
+        G.setLevel(level);
+        G.game.openSatchel();
+        G.game.satchel.renderPortrait();
+        const badge = document.querySelector('#satchel .sat-level');
+        const portrait = document.querySelector('#satchel .sat-portrait');
+        const br = badge.getBoundingClientRect();
+        const pr = portrait.getBoundingClientRect();
+        const overlap = br.width > 0 && !(br.right <= pr.left + 1 || br.left >= pr.right - 1 || br.bottom <= pr.top + 1 || br.top >= pr.bottom - 1);
+        return {
+          text: badge.textContent,
+          label: badge.getAttribute('aria-label'),
+          inside: portrait.contains(badge),
+          overlap,
+          wide: br.width >= (level >= 10 ? 24 : 20),
+          tall: br.height >= 20,
+        };
+      }, level);
+      ok(fit.text === String(level) && fit.label === 'Level ' + level && !fit.inside && !fit.overlap && fit.wide && fit.tall, `level ${level} badge sits beside the portrait at ${w}×${h}`);
+    }
+  }
+  await page.setViewport({ width: 1440, height: 900 });
+  await E(() => window.__game.setLevel(4));
   await E(() => window.__game.setTab('journal'));
   await sleep(100);
   const j = await E(() => {

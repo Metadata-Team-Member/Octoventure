@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { WorldData } from './world/worldData.js';
 import { WorldView, FOG_COLOR } from './world/worldView.js';
-import { setFade } from './world/fade.js';
+import { setFade, FADE } from './world/fade.js';
 import { Octopus } from './entities/octopus.js';
 import { PredatorManager } from './entities/predators.js';
 import { NpcManager } from './entities/npcs.js';
@@ -23,7 +23,7 @@ import { Flowers } from './systems/flowers.js';
 import { Effects } from './systems/effects.js';
 import { Gatherer } from './systems/gather.js';
 import { Abilities } from './systems/abilities.js';
-import { Inventory, FX, POLLEN, POLLEN_COLOR, loreOf } from './systems/items.js';
+import { Inventory, FX, POLLEN, POLLEN_COLOR, loreOf, pollenOf } from './systems/items.js';
 import { Satchel } from './ui/satchel.js';
 import { DialogueUI } from './ui/dialogue.js';
 import { Clock } from './ui/clock.js';
@@ -55,6 +55,7 @@ import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
 import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext } from './systems/missions.js';
+import { rewardEntries } from './systems/rewardInfo.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
@@ -1390,11 +1391,18 @@ void main(){
     }
     if (!this.camInit || snap) { this.camPos.copy(want); this.camInit = true; }
     else this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
+    if (caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camPos, k);
     this.camera.position.copy(this.camPos);
     if (o.shake > 0.01) { const sk = o.shake * o.shake * 0.5 * k; this.camera.position.x += (Math.random() - 0.5) * sk; this.camera.position.y += (Math.random() - 0.5) * sk; this.camera.position.z += (Math.random() - 0.5) * sk; }
+    if (o.thump > 0.01) this.camera.position.y -= o.thump * 0.35 * k * (Math.sin(performance.now() * 0.06) > 0 ? 1 : 0.4);
+    if (!this.debugCam && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
+    if (!this.debugCam) this.camPos.copy(this.camera.position);
+    const inSeaCam = caveFloorY != null;
+    const near = inSeaCam ? 0.08 : 0.22;
+    if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
+    FADE.uOn.value = inSeaCam ? 0 : 1;
     setFade(this.camera.position, _fadeT.set(tx, ty, tz), k);
-    if (o.thump > 0.01) this.camera.position.y -= o.thump * 0.35 * k * (Math.sin(performance.now() * 0.06) > 0 ? 1 : 0.4);   // footsteps of something big nearby jolt the view
-    if (this.debugCam) { const d = this.debugCam; this.camera.position.set(d.x, d.y, d.z); this.camera.lookAt(d.lx, d.ly, d.lz); }       // dev screenshots only (G.setDebugCam)
+    if (this.debugCam) { const d = this.debugCam; this.camera.position.set(d.x, d.y, d.z); this.camera.lookAt(d.lx, d.ly, d.lz); }
     else this.camera.lookAt(tx, ty + 0.2 * k, tz);
     this.sky.position.copy(this.camera.position);
     // sun & shadow follow the octopus
@@ -1585,7 +1593,13 @@ void main(){
     for (const it of reward.items || []) if (it?.id) this.inv?.add(it.id, it.n || 1);
     this.applyMissionPerks();
     if ((reward.trophies || []).includes('Six Tides Legend')) { this.shimmer?.burst('level'); this.npcs?.rainbowBurst?.(); }
-    for (const t of reward.trophies || []) this.notice('Trophy: ' + t, 'trophy');
+    const m = missionById(reward.id);
+    this.playHud?.rewardToast?.({
+      heading: 'Mission complete!',
+      subtitle: m?.title || '',
+      entries: rewardEntries(reward),
+      icon: 'trophy',
+    });
     this.saveSoon?.('mission');
   }
   openTalk(npcId) {
@@ -1933,7 +1947,38 @@ void main(){
       }
       return best ? { x: best.x, z: best.z, dip: true } : null;
     }
+    if (where === 'ingredient:fungi' || where === 'ingredient:pb') return this._ingredientPlace(where);
     return null;
+  }
+  _ingredientPlace(where) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const fungiN = this.inv?.count?.('fungi') || 0;
+    const pbN = this.inv?.count?.('pb') || 0;
+    const gotN = this.gather?.collected?.size || 0;
+    const sig = where + ':' + fungiN + ':' + pbN + ':' + gotN;
+    if (this._ingSig === sig && now - (this._ingAt || 0) < 1000) return this._ingPt || null;
+    const o = this.octopus;
+    let best = null, bd = Infinity;
+    if (where === 'ingredient:fungi') {
+      const got = this.gather?.collected;
+      for (const g of this.world.gather || []) {
+        if (g.kind !== 'fungi' || g.got || got?.has?.(g.id)) continue;
+        const d = o ? (g.x - o.x) ** 2 + (g.z - o.z) ** 2 : 0;
+        if (d < bd) { bd = d; best = g; }
+      }
+    } else {
+      const t = this.flowers?.t || 0;
+      for (const f of this.world.decor?.flowers || []) {
+        if (pollenOf(f.color ?? 0xffe066) !== 'pb') continue;
+        if ((f.polAt ?? 0) > t) continue;
+        const d = o ? (f.x - o.x) ** 2 + (f.z - o.z) ** 2 : 0;
+        if (d < bd) { bd = d; best = f; }
+      }
+    }
+    this._ingSig = sig;
+    this._ingAt = now;
+    this._ingPt = best ? { x: best.x, z: best.z, dip: true } : null;
+    return this._ingPt;
   }
   placeWaypoint(x, z, opt = {}) {
     const w = this.world;

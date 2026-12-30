@@ -15,7 +15,7 @@ export const NPCS = [
 
 export const NPC_IDS = NPCS.map((n) => n.id);
 
-const ORDER = {
+export const ORDER = {
   sea: ['ocean_first_den', 'ocean_night_glow', 'ocean_baby_tide'],
   shore: ['shore_shell_shield', 'shore_gull_sneak', 'shore_lighthouse_view'],
   town: ['town_pet_flap', 'town_hedge_dash', 'town_pollen_brew'],
@@ -269,6 +269,19 @@ export function stepStatus(state, id, ctx) {
     row.current = !found && !row.done;
     if (row.current) found = true;
   }
+  if (id === 'waste_glow_alchemy' && st === 'active') {
+    const craft = rows.find((r) => r.kind === 'craft' && !r.done);
+    if (craft) {
+      const fungi = invCount(ctx, 'fungi');
+      const pb = invCount(ctx, 'pb');
+      if (fungi < 1) craft.where = 'ingredient:fungi';
+      else if (pb < 1) craft.where = 'ingredient:pb';
+      else craft.where = 'craft:glowmix';
+      craft.hint = (fungi >= 1 && pb >= 1)
+        ? 'Open your Satchel and craft Glow mix'
+        : `Ghost fungi ${Math.min(1, fungi)}/1, Blue pollen ${Math.min(1, pb)}/1`;
+    }
+  }
   return rows;
 }
 
@@ -368,7 +381,7 @@ export function missionById(id) { return BY_ID[id] || null; }
 export function npcById(id) { return NPCS.find((n) => n.id === id) || null; }
 
 export function emptyMissions() {
-  return { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null };
+  return { met: [], states: {}, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null, nextFrom: null };
 }
 
 const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -438,6 +451,7 @@ export function cleanMissions(raw) {
   } else {
     e.nextNpc = typeof raw.nextNpc === 'string' && NPC_IDS.includes(raw.nextNpc) ? raw.nextNpc : null;
   }
+  e.nextFrom = typeof raw.nextFrom === 'string' && NPC_IDS.includes(raw.nextFrom) ? raw.nextFrom : null;
   if (e.nextNpc && !hasOffer(e, e.nextNpc)) {
     const again = nextGiver(e, e.nextNpc);
     e.nextNpc = again && hasOffer(e, again) ? again : null;
@@ -530,6 +544,7 @@ export function accept(state, id) {
     p.flags.leg = 'bush';
   }
   state.nextNpc = null;
+  state.nextFrom = null;
   return true;
 }
 
@@ -541,7 +556,8 @@ export function turnIn(state, id) {
   if (state.pinned === id) state.pinned = null;
   for (const p of m.reward.perks) if (!state.perks.includes(p)) state.perks.push(p);
   for (const t of m.reward.trophies) if (!state.trophies.includes(t)) state.trophies.push(t);
-  state.nextNpc = nextGiver(state, m.turn || m.npc);
+  state.nextFrom = m.turn || m.npc;
+  state.nextNpc = nextGiver(state, state.nextFrom);
   return { id, xp: m.reward.xp, items: m.reward.items.slice(), perks: m.reward.perks.slice(), trophies: m.reward.trophies.slice() };
 }
 
@@ -562,21 +578,20 @@ function hasOffer(state, npc) {
   return false;
 }
 
-/** The next octopus with a tale the player can take, starting after `fromNpc`. */
+/** The next octopus with a tale, staying with fromNpc while they still have one. */
 export function nextGiver(state, fromNpc) {
   if (!state) return null;
-  const finaleLeft = isUnlocked(state, 'finale_octo_council')
-    && state.states.finale_octo_council !== 'completed'
-    && canAccept(state, 'finale_octo_council');
-  if (finaleLeft && fromNpc !== 'sea') return 'sea';
+  const localLeft = (npc) => (ORDER[npc] || []).some((id) => canAccept(state, id));
+  if (fromNpc && localLeft(fromNpc)) return fromNpc;
+  if (fromNpc === 'town' && canAccept(state, 'chain_reef_relay')) return 'town';
+  if (fromNpc === 'sea' && canAccept(state, 'finale_octo_council')) return 'sea';
+  if (canAccept(state, 'finale_octo_council')) return 'sea';
   const idx = NPC_IDS.indexOf(fromNpc);
   const start = idx < 0 ? 0 : idx + 1;
   for (let k = 0; k < NPC_IDS.length; k++) {
     const npc = NPC_IDS[(start + k) % NPC_IDS.length];
-    if (npc === fromNpc) continue;
     if (hasOffer(state, npc)) return npc;
   }
-  if (fromNpc && hasOffer(state, fromNpc)) return fromNpc;
   return null;
 }
 
@@ -586,6 +601,7 @@ export function activeNext(state) {
   if (!NPC_IDS.includes(state.nextNpc) || !hasOffer(state, state.nextNpc)) {
     const again = nextGiver(state, state.nextNpc);
     state.nextNpc = again && hasOffer(state, again) ? again : null;
+    if (!state.nextNpc) state.nextFrom = null;
   }
   return state.nextNpc;
 }

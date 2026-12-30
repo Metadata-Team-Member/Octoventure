@@ -3,6 +3,7 @@
 import { loreOf } from '../systems/items.js';
 import { missionById, progressLabel, stepStatus, visibleSteps, stepText, stepWhere, trackedId, activeNext, npcById } from '../systems/missions.js';
 import { cooldownOf } from '../systems/powers.js';
+import { icon } from './icons.js';
 
 const ABILITIES = [
   { id: 'camo', name: 'Camo', kind: 'ability' },
@@ -93,6 +94,20 @@ export class PlayHud {
       .ring { width: 11px; height: 11px; border: 2px solid #f2fbff; border-radius: 50%; box-shadow: inset 0 0 0 2px #3d8fe0; }
       .toasts { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; }
       .toast { margin-top: 6px; border-radius: 12px; padding: 7px 12px; font: 700 13px/1.3 system-ui, sans-serif; display: flex; align-items: center; gap: 8px; }
+      .toast.reward-card { pointer-events: auto; width: min(360px, calc(100vw - 24px)); flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; border: 1.5px solid #f2fbff; background: linear-gradient(180deg, #0e3c46, #092630); color: #f2fbff; border-radius: 14px; position: relative; overflow: hidden; }
+      .toast.reward-card.pop-in { animation: rewardPop 0.25s ease; }
+      @keyframes rewardPop { from { transform: scale(0.9); } to { transform: scale(1); } }
+      .reward-card h4 { margin: 0; font: 700 15px/1.25 system-ui, sans-serif; }
+      .reward-card .subline, .reward-card .desc { margin: 0; font: 600 12px/1.35 system-ui, sans-serif; }
+      .reward-card .row { display: flex; align-items: center; gap: 6px; font: 700 13px/1.25 system-ui, sans-serif; }
+      .reward-card i.ico { width: 18px; height: 18px; flex: none; display: block; }
+      .reward-card svg { width: 100%; height: 100%; display: block; }
+      .sparkle { position: absolute; width: 7px; height: 7px; border: 1.5px solid #f2fbff; pointer-events: none; opacity: 0; }
+      .sparkle.diamond { transform: rotate(45deg); }
+      .sparkle.dot { border-radius: 50%; }
+      .sparkle.on { animation: sparkle 0.7s ease forwards; }
+      @keyframes sparkle { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .toast.reward-card.pop-in, .sparkle.on { animation: none; } }
       .pops { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; }
       .pop { border-radius: 999px; padding: 4px 10px; font: 800 13px/1 system-ui, sans-serif; animation: rise 1.1s ease forwards; }
       .spark { position: absolute; left: 50%; bottom: 28%; width: 18px; height: 18px; margin-left: -9px; border: 2px solid #f2fbff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(127,216,255,0.35); opacity: 0; }
@@ -142,6 +157,7 @@ export class PlayHud {
         .quick small { font-size: 9.5px; max-width: 40px; }
         .legend { display: none !important; }
         .toasts { top: 176px; width: min(220px, 80vw); }
+        :host(.reward-on) .toasts { top: max(72px, env(safe-area-inset-top)); width: min(360px, calc(100vw - 24px)); }
         .range-score { top: 154px; left: auto; right: 8px; }
         .powers { top: 176px; left: 8px; }
       }
@@ -161,6 +177,7 @@ export class PlayHud {
         :host(.mobile) .quick kbd { font-size: 10px; }
         :host(.mobile) .quick small { font-size: 9.5px; max-width: 40px; }
         :host(.mobile) .toasts { top: 8px; width: min(260px, 42vw); }
+        :host(.reward-on) .toasts { top: max(8px, env(safe-area-inset-top)); width: min(320px, 46vw); }
         :host(.mobile) .powers { top: 110px; left: 8px; }
       }
     </style>
@@ -194,7 +211,7 @@ export class PlayHud {
       <span><i class="shell"></i>Home</span>
       <span><i class="ring"></i>Nana Pearl</span>
     </div>
-    <div class="toasts"></div>
+    <div class="toasts" role="status" aria-live="polite"></div>
     <div class="pops"></div>
     <div class="spark"></div>
     <div class="way" hidden><i></i><b></b></div>
@@ -244,9 +261,130 @@ export class PlayHud {
 
   toast(text, kind = 'note', quiet = false) {
     if (!text) return;
-    this.toasts.push({ text: String(text), kind });
-    if (this.toasts.length > 8) this.toasts.shift();
+    this.toasts.push({ text: String(text), kind, reward: false });
+    this._trimOrdinary();
     if (!quiet && !this.game?.reduced) this.game?.audio?.ding?.();
+  }
+
+  /** Celebratory card. Rewards queue ahead of ordinary notices and are never discarded. */
+  rewardToast({ heading, subtitle, entries, description, icon: glyph } = {}) {
+    const card = {
+      reward: true,
+      heading: heading || '',
+      subtitle: subtitle || '',
+      description: description || '',
+      entries: Array.isArray(entries) ? entries : [],
+      icon: glyph || 'trophy',
+    };
+    if (this.showing && !this.showing.reward) {
+      const back = { text: this.showing.text, kind: this.showing.kind, reward: false };
+      const at = this.toasts.findIndex((t) => !t.reward);
+      if (at < 0) this.toasts.push(back);
+      else this.toasts.splice(at, 0, back);
+      this._trimOrdinary();
+      this._showReward(card);
+      return;
+    }
+    const at = this.toasts.findIndex((t) => !t.reward);
+    if (at < 0) this.toasts.push(card);
+    else this.toasts.splice(at, 0, card);
+    this._trimOrdinary();
+  }
+
+  _trimOrdinary() {
+    while (this.toasts.length > 8) {
+      const i = this.toasts.findIndex((t) => !t.reward);
+      if (i < 0) break;
+      this.toasts.splice(i, 1);
+    }
+  }
+
+  _endShowing() {
+    this.showing = null;
+    if (this.el?.toasts) this.el.toasts.textContent = '';
+    if (this.host) {
+      this.host.style.zIndex = '';
+      this.host.classList.remove('reward-on');
+    }
+  }
+
+  _showQueued(t) {
+    if (t.reward) this._showReward(t);
+    else this._showOrdinary(t);
+  }
+
+  _showOrdinary(t) {
+    this.showing = { t: 2.4, reward: false, text: t.text, kind: t.kind };
+    if (this.host) {
+      this.host.style.zIndex = '';
+      this.host.classList.remove('reward-on');
+    }
+    const mark = t.kind === 'place' ? 'diamond' : t.kind === 'trophy' ? 'shell' : 'ring';
+    this.el.toasts.innerHTML = `<div class="toast" data-kind="${t.kind}"><i class="${mark}"></i><span></span></div>`;
+    const span = this.el.toasts.querySelector('span');
+    if (span) span.textContent = t.text;
+  }
+
+  _showReward(card) {
+    this.showing = { t: 4.5, reward: true, text: card.heading, kind: 'reward' };
+    const box = this.el.toasts;
+    box.textContent = '';
+    const el = document.createElement('div');
+    el.className = 'toast reward-card';
+    const head = document.createElement('div');
+    head.className = 'row';
+    const mark = document.createElement('i');
+    mark.className = 'ico';
+    mark.innerHTML = icon(card.icon || 'trophy');
+    const h = document.createElement('h4');
+    h.textContent = card.heading || '';
+    head.append(mark, h);
+    el.append(head);
+    if (card.subtitle) {
+      const sub = document.createElement('p');
+      sub.className = 'subline';
+      sub.textContent = card.subtitle;
+      el.append(sub);
+    }
+    if (card.description) {
+      const desc = document.createElement('p');
+      desc.className = 'desc';
+      desc.textContent = card.description;
+      el.append(desc);
+    }
+    for (const entry of card.entries || []) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const i = document.createElement('i');
+      i.className = 'ico';
+      i.innerHTML = icon(entry.icon || 'trophy');
+      const s = document.createElement('span');
+      s.textContent = entry.label || '';
+      row.append(i, s);
+      el.append(row);
+    }
+    const reduced = !!this.game?.reduced;
+    if (!reduced) {
+      el.classList.add('pop-in');
+      const spots = [[8, 10, 'diamond'], [82, 8, 'dot'], [48, 4, 'diamond'], [16, 78, 'dot'], [70, 72, 'diamond'], [90, 40, 'dot'], [34, 86, 'diamond']];
+      for (const [x, y, shape] of spots) {
+        const sp = document.createElement('i');
+        sp.className = 'sparkle on ' + shape;
+        sp.style.left = x + '%';
+        sp.style.top = y + '%';
+        el.append(sp);
+      }
+    }
+    const halt = (e) => { e.preventDefault(); e.stopPropagation(); this._endShowing(); };
+    el.addEventListener('pointerdown', halt);
+    el.addEventListener('click', halt);
+    el.addEventListener('touchstart', halt, { passive: false });
+    box.append(el);
+    if (this.host) {
+      this.host.style.zIndex = '7';
+      this.host.classList.add('reward-on');
+    }
+    this.game?.audio?.milestone?.();
   }
 
   pulseSteps(keys) {
@@ -297,12 +435,9 @@ export class PlayHud {
     this.syncRange();
     if (this.showing) {
       this.showing.t -= dt;
-      if (this.showing.t <= 0) { this.showing = null; this.el.toasts.innerHTML = ''; }
+      if (this.showing.t <= 0) this._endShowing();
     } else if (this.toasts.length) {
-      const t = this.toasts.shift();
-      this.showing = { t: 2.4 };
-      const mark = t.kind === 'place' ? 'diamond' : t.kind === 'trophy' ? 'shell' : 'ring';
-      this.el.toasts.innerHTML = `<div class="toast" data-kind="${t.kind}"><i class="${mark}"></i><span>${t.text}</span></div>`;
+      this._showQueued(this.toasts.shift());
     }
     this.pops = this.pops.filter((p) => (p.t -= dt) > 0);
     this.el.pops.innerHTML = this.pops.map((p) => `<div class="pop">${p.text}</div>`).join('');
@@ -406,15 +541,17 @@ export function objectiveView(game) {
   }
   const nxt = activeNext(game.missions);
   const who = nxt && npcById(nxt);
+  const same = !!(who && game.missions?.nextFrom === nxt);
   const id = trackedId(game.missions);
   const m = id && missionById(id);
   const rows = m ? stepStatus(game.missions, id, game.missionCtx?.() || { count: () => 0, made: game.inv?.made }) : [];
   const steps = m ? visibleSteps(rows) : [];
   if (who) {
-    const row = { id: 'next-friend', kind: 'visit', label: 'Go and see ' + who.name, where: 'npc:' + nxt, current: true, done: false, count: 0 };
+    const label = same ? ('Talk to ' + who.name + ' for another mission') : ('Go and see ' + who.name);
+    const row = { id: 'next-friend', kind: 'visit', label, where: 'npc:' + nxt, current: true, done: false, count: 0 };
     return {
-      kicker: 'Next friend',
-      main: 'Go and see ' + who.name,
+      kicker: same ? 'Next mission' : 'Next friend',
+      main: label,
       sub: m ? progressLabel(game.missions, id) : '',
       tide,
       steps: [row, ...steps],
