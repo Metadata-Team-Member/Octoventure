@@ -10,9 +10,9 @@ import * as THREE from 'three';
 import {
   SEA_CAVE_SPECS, GROTTO_CENTER, GROTTO_RX, GROTTO_RZ, TUNNEL_HALF_W, TUNNEL_END_S,
   seaCavePlinthWorld, seaCaveLocal, seaCaveWorld, inspectSeaCave, seaCaveDeckAt,
+  visibleFloorAt, visibleCeilAt, cameraInside,
 } from './seaCaveSpots.js';
 import { loadSeaCaveAsset, instantiateSeaCave } from './seaCaveModel.js';
-import { clamp } from '../util/rng.js';
 
 const LOAD_DIST    = 72.0;   // build interior lazily within 72 m
 const UNLOAD_DIST  = 92.0;   // remove interior once > 92 m away
@@ -117,16 +117,23 @@ export class SeaCaves {
     const g = this.game;
     if (c.rewardKind === 'item') {
       if (g.stalls && !g.stalls.owned.includes(c.rewardId)) g.stalls.owned.push(c.rewardId);
-      g.hud?.toast?.('Found the Grotto Crystal! Kept safely in your Satchel.');
+      g.playHud?.rewardToast?.({
+        heading: 'Found: Grotto Crystal, a rare keepsake',
+        icon: 'grotto_crystal',
+        description: 'A glowing crystal from the Western Grotto, tucked safely into your Satchel.',
+      });
     } else if (c.rewardKind === 'charm') {
       if (g.stalls) {
         if (!g.stalls.owned.includes(c.rewardId)) g.stalls.owned.push(c.rewardId);
-        if (!g.stalls.charm) g.stalls.charm = c.rewardId;
+        g.stalls.charm = c.rewardId;
       }
-      g.hud?.toast?.('Found the Crystal Charm! Pearls cannot buy this — check your Satchel.');
+      g.playHud?.rewardToast?.({
+        heading: 'Found: Crystal Charm, now sparkling around you',
+        icon: 'crystal_charm',
+        description: 'A shimmering charm from the Eastern Grotto. You can put it on or take it off in your Satchel.',
+      });
     }
     g.shimmer?.burst?.('badge');
-    g.audio?.badge?.();
     g.saveNow?.();
   }
 
@@ -289,51 +296,30 @@ export class SeaCaves {
    */
   cameraClamp(o, want, k = 1) {
     const info = inspectSeaCave(this.caves, o.x, o.z);
-    if (!info || info.inApproach) return null;
+    if (!info || info.inApproach || !want) return null;
     const c = info.cave;
-    const wl = seaCaveLocal(c, want.x, want.z);
-    const wInfo = inspectSeaCave([c], want.x, want.z);
-
-    if (info.inGrotto) {
-      const rx = GROTTO_RX - 2.0;
-      const rz = GROTTO_RZ - 1.8;
-      const gdx = wl.lx - GROTTO_CENTER.x;
-      const gdz = wl.lz - GROTTO_CENTER.z;
-      const gfwd = gdx * GROTTO_CENTER.tx + gdz * GROTTO_CENTER.tz;
-      const gside = gdx * GROTTO_CENTER.nx + gdz * GROTTO_CENTER.nz;
-      const ell = Math.hypot(gside / rx, gfwd / rz);
-      if (ell > 1.0) {
-        const nf = gfwd / ell;
-        const ns = gside / ell;
-        const w = seaCaveWorld(c, GROTTO_CENTER.x + GROTTO_CENTER.tx * nf + GROTTO_CENTER.nx * ns, GROTTO_CENTER.z + GROTTO_CENTER.tz * nf + GROTTO_CENTER.nz * ns);
-        want.x = w.x;
-        want.z = w.z;
+    const dir = c.dirX;
+    const loc = (wx, wz) => ({ lx: (wz - c.z) * dir, lz: -(wx - c.x) * dir });
+    const here = loc(want.x, want.z);
+    const floor = visibleFloorAt(here.lx, here.lz);
+    const ceil = visibleCeilAt(here.lx, here.lz);
+    if (want.y < floor + 0.45) want.y = floor + 0.45;
+    if (ceil > floor + 1 && want.y > ceil - 0.45) want.y = ceil - 0.45;
+    const tx = o.x, ty = o.y + 0.9 * (k || 1), tz = o.z;
+    const dx = want.x - tx, dy = want.y - ty, dz = want.z - tz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 1e-4) {
+      const n = Math.min(80, Math.max(1, Math.ceil(len / 0.2)));
+      let lx = tx, ly = ty, lz = tz;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const sx = tx + dx * t, sy = ty + dy * t, sz = tz + dz * t;
+        const p = loc(sx, sz);
+        if (!cameraInside(p.lx, sy, p.lz)) { want.x = lx; want.y = ly; want.z = lz; break; }
+        lx = sx; ly = sy; lz = sz;
       }
-      const maxY = Math.max(2.2, (wInfo?.ceilY ?? info.ceilY) - 0.7);
-      want.y = clamp(want.y, info.floorY + 0.6 * k, maxY);
-      return info.floorY;
     }
-
-    // Inside tunnel: keep camera laterally inside tunnel corridor and below tunnel roof
-    if (info.inTunnel && info.frame) {
-      const flare = Math.max(0, Math.min(1, (info.s - (TUNNEL_END_S - 4)) / 6.5));
-      const maxLat = TUNNEL_HALF_W - 0.55 + flare * 2.8;
-      const wLat = (wl.lx - info.frame.x) * info.frame.nx + (wl.lz - info.frame.z) * info.frame.nz;
-      if (Math.abs(wLat) > maxLat) {
-        const cl = Math.sign(wLat) * maxLat;
-        const wFwd = (wl.lx - info.frame.x) * info.frame.tx + (wl.lz - info.frame.z) * info.frame.tz;
-        const w = seaCaveWorld(
-          c,
-          info.frame.x + info.frame.tx * clamp(wFwd, -5, 5) + info.frame.nx * cl,
-          info.frame.z + info.frame.tz * clamp(wFwd, -5, 5) + info.frame.nz * cl,
-        );
-        want.x = w.x;
-        want.z = w.z;
-      }
-      want.y = clamp(want.y, info.floorY + 0.55 * k, info.ceilY - 0.65);
-      return info.floorY;
-    }
-    return null;
+    return visibleFloorAt(info.lx, info.lz);
   }
 
   dispose() {

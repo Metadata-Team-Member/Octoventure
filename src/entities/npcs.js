@@ -98,6 +98,9 @@ export class NpcManager {
     const root = new THREE.Group();
     const y = standHeightAt(this.game.world, camp.x, camp.z);
     root.position.set(camp.x, y, camp.z);
+    if (camp.door && Number.isFinite(camp.door.x)) {
+      root.rotation.y = Math.atan2(camp.door.x - camp.x, camp.door.z - camp.z);
+    }
     root.add(model);
     const bRug = blenderExtra('npc_rug');
     const rugGeo = bRug ?? new THREE.RingGeometry(0.46, 0.68, 20);

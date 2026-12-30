@@ -1,6 +1,9 @@
 // Sunken village layout. Pure data: no Three.js. Same seed, same village.
 import { HAVEN } from './bands.js';
 
+/** Coralhaven reef rim, metres above local ground. Shelves and colliders share this cap. */
+export const HAVEN_RIM_H = 4.3;
+
 function hash(seed, i) {
   let h = (seed ^ (i * 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d);

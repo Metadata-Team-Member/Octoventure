@@ -5,6 +5,7 @@
 import {
   accept, meet, missionById, npcById, npcPlace, onEvent, pickOffer, statusOf, badgeFor, turnIn,
 } from './missions.js';
+import { rewardEntries } from './rewardInfo.js';
 
 const GREET = {
   sea: 'G\'day, little blue. The reef hears you before I do. On a dark night the reef lights glow.',
@@ -26,21 +27,24 @@ function body(npcId, offer, state) {
   const g = GREET[npcId] || 'Hello there.';
   if (!offer || offer.mode === 'banter') {
     const nxt = state?.nextNpc;
-    const who = nxt && npcById(nxt);
+    const same = nxt && nxt === npcId;
+    const who = nxt && !same && npcById(nxt);
     const extra = who ? ` Now go and see ${who.name} ${npcPlace(nxt)} for your next job. If you can't find them, use Guide me.` : '';
     return `${g} Nothing pressing just now. The water's still yours, and I'll be right here if a tale comes up.${extra}`;
   }
   const m = missionById(offer.id);
   if (offer.mode === 'offer') {
     if (offer.id === 'ocean_first_den') return `${g} Pebbles and a half shell are resting on the sand right here in Coralhaven. Dive down and have a look.`;
+    if (offer.id === 'town_pet_flap') return `${g} ${m.blurb} See the pet flap on the house beside me? Slip through that one and another house, then come back.`;
     if (offer.id === 'chain_reef_relay') return `${g} I've a shell parcel that needs four sets of arms. Wattle, then Ollie, then Nana Pearl. Will you carry it?`;
     if (offer.id === 'finale_octo_council') return `${g} Every elder has a finished story now. Stay for the Council of Six Tides, and we'll light the rings together.`;
+    if (offer.id === 'waste_glow_alchemy') return `${g} Craft Glow mix from one Ghost fungi and one Blue pollen. Find pale Ghost fungi on the rainforest floor in the western bush, south-west of here. Brush past a blue flower to gather Blue pollen.`;
     return `${g} ${m.blurb} I'll keep the kettle of seawater warm.`;
   }
   if (offer.mode === 'turnin') {
     if (offer.id === 'finale_octo_council') return 'You made it, love. All six of us are in the same tide. Turn it in and wear the crown.';
     if (offer.id === 'chain_reef_relay') return 'The parcel\'s home. Nana Pearl signs for it with a grin. Ready when you are.';
-    return `You did it, proper. ${m.title} is ready to come home. I\'ll have the little reward waiting.`;
+    return `You did it, proper. ${m.title} is ready to come home. Here is what you will get.`;
   }
   if (offer.id === 'chain_reef_relay') {
     const leg = state.progress?.chain_reef_relay?.flags?.leg;
@@ -74,7 +78,21 @@ export function view(session, state) {
     badge: st ? badgeFor(st) : null,
     primary,
     next: more,
+    ...rewardView(session),
   };
+}
+
+function rewardView(session) {
+  const mode = session.offer?.mode;
+  if (session.reward && (mode === 'banter' || !mode)) {
+    return { rewardTitle: 'You received', rewards: rewardEntries(session.reward) };
+  }
+  if (!session.offer || mode === 'banter' || mode === 'remind') return { rewardTitle: '', rewards: [] };
+  const rewards = rewardEntries(missionById(session.offer.id)?.reward);
+  if (!rewards.length) return { rewardTitle: '', rewards: [] };
+  if (mode === 'offer') return { rewardTitle: 'Rewards', rewards };
+  if (mode === 'turnin') return { rewardTitle: 'Rewards when you hand in', rewards };
+  return { rewardTitle: '', rewards: [] };
 }
 
 export function act(session, action, state) {
@@ -105,11 +123,16 @@ export function act(session, action, state) {
     session.offer = { id, mode: 'banter' };
     if (reward) {
       const nxt = state.nextNpc;
+      const from = state.nextFrom;
       const who = nxt && npcById(nxt);
-      const follow = who
-        ? `Now go and see ${who.name} ${npcPlace(nxt)} for your next job. If you can't find them, use Guide me.`
-        : 'That is the last of the tales. Thank you, little blue. The coast is yours.';
+      const still = Object.values(state.states || {}).some((s) => s === 'active' || s === 'ready_to_turn_in');
+      let follow;
+      if (nxt && nxt === from) follow = "Talk to me again when you're ready for your next mission.";
+      else if (who) follow = `Now go and see ${who.name} ${npcPlace(nxt)} for your next job. If you can't find them, use Guide me.`;
+      else if (still) follow = 'Finish the missions you already have, little blue. Good luck!';
+      else follow = 'That is the last of the tales. Thank you, little blue. The coast is yours.';
       session.lines = ['There we go. Rings up, everyone. Lovely work!', follow];
+      session.reward = reward;
     } else {
       session.lines = sentences('Hang on, that one isn\'t ready yet.');
     }

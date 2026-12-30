@@ -10,6 +10,9 @@
 //  borders wave, so each band reads as its own place without a ruled line.
 // =====================================================================
 
+import { mulberry32 } from '../util/rng.js';
+import { canLive } from './animalHabitats.js';
+
 /** the shoreline (unwarped) and the start-to-shore span the coast profiles in worldData were tuned for */
 export const SHORE_Z = 460;
 export const SPAN = 720;
@@ -108,37 +111,30 @@ export const BAND_LIFE = {
     { kind: 'cat', b: ['suburb', 'town'], share: 0.2 },
     { kind: 'dog', b: ['suburb', 'farm', 'town'], share: 0.22 },
     { kind: 'human', b: ['suburb', 'town'], share: 0.12 },
-    { kind: 'magpie', b: ['suburb', 'farm', 'town'], share: 0.16, tree: true },
-    { kind: 'gull', b: ['town', 'suburb'], share: 0.08 },
+    { kind: 'magpie', b: ['suburb', 'farm', 'town'], share: 0.24, tree: true },
     { kind: 'fox', b: ['farm'], share: 0.12 },
     { kind: 'eagle', b: ['farm'], share: 0.05 },
     { kind: 'kookaburra', b: ['farm', 'suburb'], share: 0.05, tree: true },
   ] },
   bush: { per: 0.9, mix: [
-    { kind: 'fox', b: ['bush', 'riverbank'], share: 0.22 },
+    { kind: 'fox', b: ['bush', 'riverbank'], share: 0.30 },
     { kind: 'snake', b: ['bush', 'rainforest', 'wetland', 'riverbank'], share: 0.22 },
     { kind: 'kookaburra', b: ['bush', 'riverbank', 'rainforest'], share: 0.16, tree: true },
     { kind: 'magpie', b: ['bush'], share: 0.08, tree: true },
     { kind: 'eagle', b: ['bush', 'riverbank'], share: 0.12 },
     { kind: 'heron', b: ['wetland', 'riverbank'], share: 0.12 },
-    { kind: 'dog', b: ['bush'], share: 0.08 },
   ] },
   outback: { per: 1.2, mix: [
     { kind: 'goanna', b: ['desert'], share: 0.26 },
     { kind: 'snake', b: ['desert', 'mudflat'], share: 0.18 },
     { kind: 'fox', b: ['desert', 'mudflat'], share: 0.18 },
     { kind: 'eagle', b: ['desert', 'mudflat'], share: 0.16 },
-    { kind: 'heron', b: ['mudflat'], share: 0.12 },
-    { kind: 'crab', b: ['mudflat'], share: 0.1 },
+    { kind: 'heron', b: ['mudflat'], share: 0.22 },
   ] },
-  waste: { per: 1.6, mix: [
-    { kind: 'fox', b: ['wasteland'], share: 0.22 },
-    { kind: 'dog', b: ['wasteland'], share: 0.2 },
-    { kind: 'cat', b: ['wasteland'], share: 0.14 },
-    { kind: 'snake', b: ['wasteland'], share: 0.12 },
-    { kind: 'eagle', b: ['wasteland'], share: 0.12 },
-    { kind: 'gull', b: ['wasteland'], share: 0.12 },
-    { kind: 'goanna', b: ['wasteland'], share: 0.08 },
+  waste: { per: 1.0, mix: [
+    { kind: 'dog', b: ['wasteland'], share: 0.25 },
+    { kind: 'snake', b: ['wasteland'], share: 0.25 },
+    { kind: 'goanna', b: ['wasteland'], share: 0.50 },
   ] },
 };
 
@@ -150,14 +146,33 @@ export function bandArea(i) {
 }
 
 /**
- * Plan every resident animal for a world: [{ kind, x, z, band, tree }]. Pure (only uses the world's own random stream and
- * its biome / height queries), so the tests can count densities without a renderer.
+ * Plan every resident animal. Uses its own stream so world generation is not shifted.
+ * Returns [{ kind, x, z, band, tree }].
  */
 export function planLife(world, opts = {}) {
-  const rnd = world.rnd, out = [];
+  const rnd = mulberry32((world.seed ^ 0x6c1f35) >>> 0), out = [];
   const safe = opts.safe ?? 35;
   const trees = world.decor?.trees ?? [];
   const PERCH = new Set(['gum', 'oak', 'paperbark', 'willow', 'banksia']);
+  const trySpot = (bi, kind, biomes, tree, z0, z1) => {
+    if (tree) {
+      if (!trees.length) return null;
+      const tr = trees[Math.floor(rnd() * trees.length)];
+      if (!tr || !PERCH.has(tr.kind) || tr.z < z0 || tr.z > z1) return null;
+      const biome = world.biomeAt(tr.x, tr.z);
+      if (world.bandAt(tr.x, tr.z) !== bi || !biomes.includes(biome) || !canLive(kind, biome)) return null;
+      if (Math.hypot(tr.x - world.start.x, tr.z - world.start.z) < safe + 10) return null;
+      return { x: tr.x, z: tr.z };
+    }
+    const x = EDGE.west + 12 + rnd() * (EDGE.east - EDGE.west - 24), z = z0 + rnd() * (z1 - z0);
+    if (world.bandAt(x, z) !== bi) return null;
+    const biome = world.biomeAt(x, z);
+    if (!biomes.includes(biome) || !canLive(kind, biome)) return null;
+    if (Math.hypot(x - world.start.x, z - world.start.z) < safe) return null;
+    const h = world.heightAt(x, z);
+    if (h < 0.3 || world.waterAt(x, z) || world._blocked(x, z, 1.5)) return null;
+    return { x, z };
+  };
   for (let bi = 1; bi < BANDS.length; bi++) {
     const band = BANDS[bi], life = BAND_LIFE[band.id];
     if (!life) continue;
@@ -167,25 +182,45 @@ export function planLife(world, opts = {}) {
       let r = rnd(), e = life.mix[0];
       for (const m of life.mix) { r -= m.share; if (r <= 0) { e = m; break; } }
       let spot = null;
-      for (let t = 0; t < 200 && !spot; t++) {
-        if (e.tree && trees.length) {
-          const tr = trees[Math.floor(rnd() * trees.length)];
-          if (!tr || !PERCH.has(tr.kind) || tr.z < z0 || tr.z > z1) continue;
-          if (world.bandAt(tr.x, tr.z) !== bi || !e.b.includes(world.biomeAt(tr.x, tr.z))) continue;
-          if (Math.hypot(tr.x - world.start.x, tr.z - world.start.z) < safe + 10) continue;
-          spot = { x: tr.x, z: tr.z };
-          continue;
-        }
-        const x = EDGE.west + 12 + rnd() * (EDGE.east - EDGE.west - 24), z = z0 + rnd() * (z1 - z0);
-        if (world.bandAt(x, z) !== bi) continue;
-        if (!e.b.includes(world.biomeAt(x, z))) continue;
-        if (Math.hypot(x - world.start.x, z - world.start.z) < safe) continue;
-        const h = world.heightAt(x, z);
-        if (h < 0.3 || world.waterAt(x, z) || world._blocked(x, z, 1.5)) continue;
-        spot = { x, z };
-      }
+      for (let t = 0; t < 200 && !spot; t++) spot = trySpot(bi, e.kind, e.b, !!e.tree, z0, z1);
       if (spot) out.push({ kind: e.kind, x: spot.x, z: spot.z, band: bi, tree: !!e.tree });
+    }
+  }
+  const have = (bi, kind) => out.reduce((n, a) => n + (a.band === bi && a.kind === kind ? 1 : 0), 0);
+  const topUp = (bi, kind, need) => {
+    const band = BANDS[bi];
+    const z0 = Math.max(band.z0, EDGE.north + 10), z1 = Math.min(band.z1, SHORE_Z + 4);
+    const biomes = SPECIES_OK[kind] || [];
+    let n = have(bi, kind);
+    for (let t = 0; t < 500 && n < need; t++) {
+      const spot = trySpot(bi, kind, biomes, false, z0, z1);
+      if (!spot) continue;
+      out.push({ kind, x: spot.x, z: spot.z, band: bi, tree: false });
+      n++;
+    }
+  };
+  topUp(1, 'gull', 4);
+  topUp(1, 'crab', 4);
+  topUp(3, 'fox', 4);
+  {
+    const band = BANDS[5];
+    const z0 = Math.max(band.z0, EDGE.north + 10), z1 = Math.min(band.z1, SHORE_Z + 4);
+    let n = have(5, 'goanna') + have(5, 'dog');
+    for (let t = 0; t < 500 && n < 4; t++) {
+      const kind = t % 2 === 0 ? 'goanna' : 'dog';
+      const spot = trySpot(5, kind, SPECIES_OK[kind], false, z0, z1);
+      if (!spot) continue;
+      out.push({ kind, x: spot.x, z: spot.z, band: 5, tree: false });
+      n++;
     }
   }
   return out;
 }
+
+const SPECIES_OK = {
+  gull: ['beach', 'dunes', 'headland', 'estuary'],
+  crab: ['beach', 'headland', 'estuary', 'wetland'],
+  fox: ['farm', 'bush', 'riverbank', 'desert'],
+  goanna: ['bush', 'desert', 'mudflat', 'wasteland'],
+  dog: ['suburb', 'town', 'farm', 'wasteland'],
+};

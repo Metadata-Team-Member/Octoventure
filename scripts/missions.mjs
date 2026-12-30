@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  NPCS, MISSIONS, MISSION_IDS, emptyMissions, statusOf, accept, canAccept, turnIn, onEvent, tick,
+  NPCS, MISSIONS, MISSION_IDS, ORDER, emptyMissions, statusOf, accept, canAccept, turnIn, onEvent, tick,
   badgeFor, npcHasCompleted, biomeDoneCount, progressLabel, nextGiver, cleanMissions,
 } from '../src/systems/missions.js';
 import { begin, view, act } from '../src/systems/dialogue.js';
@@ -321,15 +321,45 @@ function done(s, id) {
   const talk = begin('sea', s);
   ok(talk.offer?.mode === 'turnin', 'Shell Sweet Home is ready to hand to Nana Pearl');
   act(talk, 'turnin', s);
-  ok(s.nextNpc === 'shore' && nextGiver(s, 'sea') === 'shore', 'handing in Shell Sweet Home points at Salty Sam');
-  ok(talk.lines.length === 2 && /Salty Sam/.test(talk.lines[1]) && /on the shore/.test(talk.lines[1]) && !/\(G\)/.test(talk.lines.join(' ')), 'the second page names Salty Sam on the shore and does not hard-code (G)');
-  ok(accept(s, 'shore_shell_shield') && s.nextNpc === null, 'accepting the next tale clears the pointer');
+  ok(s.nextNpc === 'sea' && s.nextFrom === 'sea' && nextGiver(s, 'sea') === 'sea', 'handing in Shell Sweet Home keeps Nana Pearl for the next sea tale');
+  ok(talk.lines.length === 2 && /Talk to me again/.test(talk.lines[1]) && !/Salty Sam/.test(talk.lines[1]), 'the second page stays with Nana, not Salty Sam');
+  ok(accept(s, 'ocean_night_glow') && s.nextNpc === null && s.nextFrom === null, 'accepting the next tale clears the pointer');
   const derived = cleanMissions({ states: { ocean_first_den: 'completed' }, met: ['sea'] });
-  ok(derived.nextNpc === 'shore', 'an old save with a finished tale and nothing active derives the next friend');
+  ok(derived.nextNpc === 'sea', 'an old save with a finished tale and nothing active stays with that octopus');
   const busy = cleanMissions({ states: { ocean_first_den: 'active' }, met: ['sea'] });
   ok(busy.nextNpc === null, 'an old save with a live tale does not invent a friend');
   const kept = cleanMissions({ states: { ocean_first_den: 'completed' }, nextNpc: null, met: ['sea'] });
-  ok(kept.nextNpc === null, 'an explicit null stays null');
+  ok(kept.nextNpc === null && kept.nextFrom === null, 'an explicit null stays null');
+  for (const npc of Object.keys(ORDER)) {
+    const ids = ORDER[npc];
+    const s2 = fresh();
+    s2.states[ids[0]] = 'completed';
+    ok(nextGiver(s2, npc) === npc, `${npc} stays for the second tale`);
+    s2.states[ids[1]] = 'completed';
+    ok(nextGiver(s2, npc) === npc, `${npc} stays for the third tale`);
+    s2.states[ids[2]] = 'completed';
+    const after = nextGiver(s2, npc);
+    if (npc === 'town') ok(after === 'town', 'Baz still has the relay after his three tales');
+    else ok(after !== npc, `${npc} moves on after three tales (${after})`);
+  }
+  const midFinale = fresh();
+  for (const id of ORDER.sea) midFinale.states[id] = 'completed';
+  for (const id of ORDER.shore) midFinale.states[id] = 'completed';
+  for (const id of ORDER.town) midFinale.states[id] = 'completed';
+  for (const id of ORDER.bush) midFinale.states[id] = 'completed';
+  for (const id of ORDER.outback) midFinale.states[id] = 'completed';
+  midFinale.states[ORDER.waste[0]] = 'completed';
+  ok(nextGiver(midFinale, 'waste') === 'waste', 'an unlocked finale does not interrupt a local tale');
+  for (const id of ORDER.waste) midFinale.states[id] = 'completed';
+  ok(nextGiver(midFinale, 'waste') === 'sea', 'after every local tale the finale waits with Nana');
+  const relay = fresh();
+  relay.states.town_pet_flap = 'completed';
+  relay.states.town_hedge_dash = 'completed';
+  relay.states.chain_reef_relay = 'completed';
+  ok(nextGiver(relay, 'sea') === 'sea', 'a relay handed to Nana continues with her remaining tales');
+  const done = fresh();
+  for (const id of MISSION_IDS) done.states[id] = 'completed';
+  ok(nextGiver(done, 'sea') === null, 'nothing remains after every tale');
 }
 
 console.log(`mission checks passed (${checks} assertions).`);

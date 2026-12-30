@@ -14,6 +14,7 @@ import { Levels } from './levels.js';
 import { Journal } from './journal.js';
 import { cleanMissions } from './missions.js';
 import { WALK_BOUNDS } from '../world/bands.js';
+import { SEA_CAVE_SPECS, inspectSeaCave, seaCaveLocal, seaCaveWorld, seaCaveSafe, nearestSeaSafe, seaCaveDeckAt } from '../world/seaCaveSpots.js';
 import { isDecorId } from './placeables.js';
 import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
 import { cleanPowers, clampRangeBest } from './powers.js';
@@ -364,8 +365,19 @@ export function applySave(game, s) {
   const o = game.octopus, w = game.world;
   if (!s.fresh) {
     o.x = s.octo.x; o.z = s.octo.z;
-    if (w.banded) { const c = w.resolve(o.x, o.z, 0.3); if (c.x !== o.x || c.z !== o.z) { o.x = c.x; o.z = c.z; } }   // never outside the ranges or the sea edge
-    o.y = w.heightAt(o.x, o.z); o.heading = s.octo.heading; game.input.yaw = s.octo.heading + Math.PI;
+    if (w.banded) { const c = w.resolve(o.x, o.z, 0.3); if (c.x !== o.x || c.z !== o.z) { o.x = c.x; o.z = c.z; } }
+    const seen = inspectSeaCave(SEA_CAVE_SPECS, o.x, o.z);
+    if (seen && !seen.inApproach) {
+      const loc = seaCaveLocal(seen.cave, o.x, o.z);
+      if (!seaCaveSafe(loc.lx, loc.lz, 0.3)) {
+        const safe = nearestSeaSafe(loc.lx, loc.lz, 0.3);
+        const back = seaCaveWorld(seen.cave, safe.lx, safe.lz);
+        o.x = back.x; o.z = back.z;
+      }
+      const deck = seaCaveDeckAt(SEA_CAVE_SPECS, o.x, o.z, (x, z) => w.heightAt(x, z));
+      o.y = deck != null ? deck : w.heightAt(o.x, o.z);
+    } else o.y = w.heightAt(o.x, o.z);
+    o.heading = s.octo.heading; game.input.yaw = s.octo.heading + Math.PI;
   }
   o.health = s.octo.health; o.energy = s.octo.energy;
   game.runTime = s.run;
@@ -384,6 +396,11 @@ export function applySave(game, s) {
   game.pearlGot = s.pearlGot.slice();
   game.ewokCaves?.loadOpened?.(s.ewokCaves || []);
   game.seaCaves?.loadClaimed?.(s.seaCaves || []);
+  if (game.stalls && Array.isArray(s.seaCaves)) {
+    const own = game.stalls.owned;
+    if (s.seaCaves.includes('sea_west') && !own.includes('grotto_crystal')) own.push('grotto_crystal');
+    if (s.seaCaves.includes('sea_east') && !own.includes('crystal_charm')) own.push('crystal_charm');
+  }
   game.powers = s.abilities;
   game.rangeBest = s.rangeBest;
   game.plotDecor = s.plotDecor;

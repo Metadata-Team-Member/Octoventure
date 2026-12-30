@@ -34,14 +34,18 @@ import wrenUrl from '../assets/models/wren.glb?url';
 import wrenFemaleUrl from '../assets/models/wren_female.png?url';
 import hermitUrl from '../assets/models/hermit.glb?url';
 
-const SKINK_B = new Set(['desert', 'bush', 'suburb', 'farm', 'headland', 'dunes', 'rainforest', 'riverbank', 'wasteland']);
+const SKINK_B = new Set(['desert', 'bush', 'suburb', 'farm', 'headland', 'dunes', 'rainforest', 'riverbank']);
+const RAT_B = new Set(['wasteland']);
 const ANT_B = new Set(['desert', 'bush', 'suburb', 'farm', 'town', 'dunes', 'rainforest']);
-const FLY_B = new Set(['wetland', 'riverbank', 'estuary', 'rainforest', 'farm', 'wasteland']);
-const CRAB_B = new Set(['beach', 'dunes', 'estuary', 'headland', 'mudflat', 'wasteland']);
+const FLY_B = new Set(['wetland', 'riverbank', 'estuary', 'rainforest', 'farm']);
+const FLY_W = new Set(['wasteland']);
+const CRAB_B = new Set(['beach', 'dunes', 'estuary', 'headland', 'mudflat']);
+const ROACH_B = new Set(['wasteland']);
 const FROG_B = new Set(['wetland', 'rainforest', 'riverbank', 'estuary', 'mudflat']);
 const HERM_B = new Set(['beach', 'dunes', 'estuary']);
 const BUTT_B = new Set(['bush', 'rainforest', 'wetland', 'farm', 'suburb', 'riverbank', 'dunes']);
-const WREN_B = new Set(['bush', 'farm', 'suburb', 'wetland', 'rainforest', 'riverbank', 'mudflat']);
+const WREN_B = new Set(['bush', 'farm', 'suburb', 'wetland', 'rainforest', 'riverbank']);
+const WADER_B = new Set(['mudflat']);
 const NS = 10, NT = 6, PER = 22, NF = 8, NC = 8, NFR = 6, NH = 6, NB = 8, NW = 6, R_FAR = 46;
 const ANT_N = NT * PER;
 const ANT_NEAR = 4;                       // metres: skinned walk / idle. Trails spawn from 8 m, so a standing view does not pay for mixers.
@@ -753,9 +757,11 @@ export class Critters {
     if (inWater || w.heightAt(x, z) < 0.4 || w._blocked?.(x, z, 0.4)) return null;
     if (nearWater) {
       let ok = false;
-      for (let i = 0; i < 6; i++) {
-        const ang = i * 1.05, wx = x + Math.cos(ang) * 1.6, wz = z + Math.sin(ang) * 1.6;
-        if (w.waterAt?.(wx, wz)) { ok = true; break; }
+      for (const R of [1.2, 2.1, 3]) {
+        for (let i = 0; i < 6 && !ok; i++) {
+          const ang = i * 1.047, wx = x + Math.cos(ang) * R, wz = z + Math.sin(ang) * R;
+          if (w.waterAt?.(wx, wz)) ok = true;
+        }
       }
       if (!ok) return null;
     }
@@ -768,35 +774,39 @@ export class Critters {
     const far = (c) => !c.on || Math.abs(c.x - o.x) > R_FAR || Math.abs(c.z - o.z) > R_FAR;
     const place = (c, set, extra = {}) => {
       c.on = false; const s = this.spot(o, set, extra); if (!s) return false;
-      c.on = true; c.x = s[0]; c.z = s[1]; c.y = w.heightAt(c.x, c.z); return true;
+      c.on = true; c.x = s[0]; c.z = s[1]; c.y = w.heightAt(c.x, c.z); c._bio = set; c._hx = c.x; c._hz = c.z; return true;
     };
     if (k < NS) {
       const c = this.sk[k]; if (!far(c) && !(night > 0.6) && !(rain > 0.65)) return;
       c.on = false; if (night > 0.6 || rain > 0.65) return;
-      if (place(c, SKINK_B)) { c.h = Math.random() * 6.28; c.run = 0; c.walk = 0; c.bask = 1 + Math.random() * 3; c.cur = 0; c.threat = 0; c.flick = 0; c.launched = 0; c.sp = 0; c.as = w.biomeAt(c.x, c.z) === 'wasteland' ? 'rat' : 'skink'; }
+      const waste = w.biomeAt(o.x, o.z) === 'wasteland';
+      if (place(c, waste ? RAT_B : SKINK_B)) { c.h = Math.random() * 6.28; c.run = 0; c.walk = 0; c.bask = 1 + Math.random() * 3; c.cur = 0; c.threat = 0; c.flick = 0; c.launched = 0; c.sp = 0; c.as = waste ? 'rat' : 'skink'; }
     } else if (k < NS + NT) {
       const c = this.tr[k - NS]; if (!far(c) && !(rain > 0.7)) return;
       c.on = false; if (rain > 0.7) return;
       const s = this.spot(o, ANT_B); if (!s) return;
-      c.on = true; c.x = s[0]; c.z = s[1]; c.a = Math.random() * 6.28; c.len = 2.5 + Math.random() * 2.5;
+      c.on = true; c.x = s[0]; c.z = s[1]; c._bio = ANT_B; c._hx = c.x; c._hz = c.z; c.a = Math.random() * 6.28; c.len = 2.5 + Math.random() * 2.5;
       for (let i = 0; i < 9; i++) { const f = i / 8 - 0.5; c.hs[i] = w.heightAt(c.x + Math.cos(c.a) * f * c.len, c.z + Math.sin(c.a) * f * c.len); }
     } else if (k < NS + NT + NF) {
       const c = this.fl[k - NS - NT]; if (!far(c) && !(night > 0.6) && !(rain > 0.7)) return;
       c.on = false; if (night > 0.6 || rain > 0.7) return;
-      if (place(c, FLY_B)) { c.ax = c.x; c.az = c.z; c.g = c.y; c.y = c.g + 1; c.t = 0; c.tx = c.x; c.tz = c.z; c.ty = c.y; c.as = w.biomeAt(c.x, c.z) === 'wasteland' ? 'fly' : 'dragonfly'; }
+      const waste = w.biomeAt(o.x, o.z) === 'wasteland';
+      if (place(c, waste ? FLY_W : FLY_B)) { c.ax = c.x; c.az = c.z; c.g = c.y; c.y = c.g + 1; c.t = 0; c.tx = c.x; c.tz = c.z; c.ty = c.y; c.as = waste ? 'fly' : 'dragonfly'; }
     } else if (k < NS + NT + NF + NC) {
       const c = this.cr[k - NS - NT - NF]; if (!far(c) && c.dig < 1) return;
       c.on = false;
-      const mud = w.biomeAt(o.x, o.z) === 'mudflat';
-      if (!place(c, CRAB_B, mud ? { nearWater: true } : {}) && mud) place(c, CRAB_B);
+      const here = w.biomeAt(o.x, o.z);
+      if (here === 'wasteland') place(c, ROACH_B);
+      else if (!place(c, CRAB_B, here === 'mudflat' ? { nearWater: true } : {}) && here === 'mudflat') place(c, CRAB_B, { nearWater: true });
       if (!c.on) return;
+      if (w.biomeAt(c.x, c.z) === 'mudflat' && !this._waterWithin(c.x, c.z, 3)) { c.on = false; return; }
       c.h = Math.random() * 6.28; c.dir = Math.random() < 0.5 ? -1 : 1; c.t = 0; c.run = 0; c.dig = 0; c.cur = 0;
       c.as = w.biomeAt(c.x, c.z) === 'wasteland' ? 'cockroach' : 'ghostcrab';
     } else if (k < NS + NT + NF + NC + NFR) {
       const c = this.fr[k - NS - NT - NF - NC]; if (!far(c)) return;
       const s = this.spot(o, FROG_B, { nearWater: Math.random() < 0.7 }) || this.spot(o, FROG_B, { wet: true }) || this.spot(o, FROG_B);
       c.on = false; if (!s) return;
-      c.on = true; c.x = s[0]; c.z = s[1]; c.y = w.heightAt(c.x, c.z); c.h = Math.random() * 6.28; c.hop = 0; c.air = 0; c.t = Math.random() * 2; c.wet = w.waterAt?.(c.x, c.z) ? 1 : 0; c.croak = 0; c.flick = 0; c.launched = 0;
+      c.on = true; c.x = s[0]; c.z = s[1]; c.y = w.heightAt(c.x, c.z); c._bio = FROG_B; c._hx = c.x; c._hz = c.z; c.h = Math.random() * 6.28; c.hop = 0; c.air = 0; c.t = Math.random() * 2; c.wet = w.waterAt?.(c.x, c.z) ? 1 : 0; c.croak = 0; c.flick = 0; c.launched = 0;
     } else if (k < NS + NT + NF + NC + NFR + NH) {
       const c = this.hm[k - NS - NT - NF - NC - NFR]; if (!far(c) && c.hide < 1) return;
       if (!place(c, HERM_B)) return;
@@ -809,7 +819,8 @@ export class Critters {
       const c = this.wr[k - NS - NT - NF - NC - NFR - NH - NB]; if (!far(c) && !(night > 0.6) && !(rain > 0.8)) return;
       c.on = false; if (night > 0.6) return;
       const mudW = w.biomeAt(o.x, o.z) === 'mudflat';
-      if (!place(c, WREN_B, mudW ? { nearWater: true } : {}) && mudW) place(c, WREN_B);
+      if (mudW) { if (!place(c, WADER_B, { nearWater: true })) place(c, WADER_B); }
+      else place(c, WREN_B);
       if (!c.on) return;
       c.as = w.biomeAt(c.x, c.z) === 'mudflat' ? 'wader' : 'wren';
       c.g = c.y; c.h = Math.random() * 6.28; c.hop = 0; c.fly = 0; c.peck = 0; c.song = 0; c.launched = 0; c.t = Math.random() * 2; c.tx = c.x; c.tz = c.z; c.ty = c.y;
@@ -824,13 +835,18 @@ export class Critters {
     add(this.sk, 0.24, 'g'); add(this.cr, 0.2, 'g'); add(this.fr, 0.17, 'g'); add(this.hm, 0.15, 'g'); add(this.wr, 0.15, 'g'); add(this.fl, 0.12, 'f'); add(this.bu, 0.12, 'f');
     if (this.preds) for (const p of this.preds) if (!p.dead) { const a = p._csep ??= { c: null, x: 0, z: 0, y: 0, r: 0, w: 0 }; a.x = p.x; a.z = p.z; a.y = p.y + (p.lift || 0) + (p.alt || 0) + 0.3; a.r = 0.6 * p.scale; A.push(a); }
     if (A.length < 2) return 0;
-    return separate(A, { cell: 1.5, passes: 2, apply: (a, dx, dz, dy) => {
+    const n = separate(A, { cell: 1.5, passes: 2, apply: (a, dx, dz, dy) => {
       const c = a.c; if (!c) return;
       const nx = c.x + dx, nz = c.z + dz;
-      if (a.kind === 'f') { c.x = nx; c.z = nz; c.y += dy; if (c.tx !== undefined) { c.tx += dx; c.tz += dz; } }
-      else if (!w.waterAt?.(nx, nz)) { c.x = nx; c.z = nz; if (c.y !== undefined && !(c.fly > 0) && !(c.air > 0)) c.y = w.heightAt(nx, nz); }
+      if (a.kind === 'f') {
+        if (!this._fitsAt(c, nx, nz)) return;
+        c.x = nx; c.z = nz; c.y += dy; if (c.tx !== undefined) { c.tx += dx; c.tz += dz; }
+      }
+      else if (!w.waterAt?.(nx, nz) && this._fitsAt(c, nx, nz)) { c.x = nx; c.z = nz; if (c.y !== undefined && !(c.fly > 0) && !(c.air > 0)) c.y = w.heightAt(nx, nz); }
       a.x = c.x; a.z = c.z;
     } });
+    this.clampHomes();
+    return n;
   }
   update(dt, o, night = 0, rain = 0) {
     const w = this.world; this.T += dt;
@@ -1457,6 +1473,48 @@ export class Critters {
       mesh.count = waders; mesh.visible = waders > 0; mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       if (this.waderHull) { this.waderHull.count = waders; this.waderHull.visible = waders > 0; }
+    }
+    this.clampHomes();
+  }
+
+  _waterWithin(x, z, dist) {
+    const w = this.world;
+    if (w.waterAt?.(x, z)) return true;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      if (w.waterAt?.(x + Math.cos(a) * dist, z + Math.sin(a) * dist)) return true;
+    }
+    return false;
+  }
+
+  _fits(c, x, z) {
+    const set = c._bio;
+    const b = this.world.biomeAt(x, z);
+    if (c.as === 'rat' || c.as === 'fly' || c.as === 'cockroach') return b === 'wasteland';
+    if (c.as === 'wader') return b === 'mudflat';
+    if (c.as === 'skink') return b !== 'wasteland' && (!set || set.has(b));
+    if (c.as === 'dragonfly') return b !== 'wasteland' && (!set || set.has(b));
+    if (c.as === 'wren') return b !== 'mudflat' && (!set || set.has(b));
+    if (c.as === 'ghostcrab') {
+      if (b === 'wasteland' || (set && !set.has(b))) return false;
+      if (b === 'mudflat') return this._waterWithin(x, z, 3);
+      return true;
+    }
+    return !set || set.has(b);
+  }
+
+  _fitsAt(c, x, z) { return this._fits(c, x, z); }
+
+  clampHomes() {
+    const groups = [this.sk, this.tr, this.fl, this.cr, this.fr, this.hm, this.bu, this.wr];
+    for (const arr of groups) {
+      if (!arr) continue;
+      for (const c of arr) {
+        if (!c.on) continue;
+        if (this._fits(c, c.x, c.z)) { c._hx = c.x; c._hz = c.z; continue; }
+        if (Number.isFinite(c._hx)) { c.x = c._hx; c.z = c._hz; if (c.y != null && !(c.fly > 0)) c.y = this.world.heightAt(c.x, c.z); }
+        else c.on = false;
+      }
     }
   }
 

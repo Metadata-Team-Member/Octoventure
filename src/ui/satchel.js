@@ -15,6 +15,7 @@ import { ENTRIES, RARE, SECRET_IDS, TABS } from '../systems/journal.js';
 import { unpackCell, exploreCell } from '../systems/save.js';
 import { drawMap } from './map.js';
 import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel, stepStatus, stepText, stepWhere, activeNext, npcById } from '../systems/missions.js';
+import { rewardEntries } from '../systems/rewardInfo.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,7 +105,12 @@ export class Satchel {
     this.den = el('div', 'sat-den', `<div class="sat-caustic"></div><div class="sat-weed"></div><div class="sat-bubbles"><i></i><i></i><i></i><i></i><i></i></div>`);
     this.den.setAttribute('aria-hidden', 'true');
     this.head = el('div', 'sat-head');
-    this.portrait = el('div', 'sat-portrait', OCTO_SVG + `<b class="sat-level">1</b>`);
+    this.portrait = el('div', 'sat-portrait', OCTO_SVG);
+    this.levelBadge = el('b', 'sat-level', '1');
+    this.levelBadge.setAttribute('aria-label', 'Level 1');
+    this.levelBadge.title = 'Level 1';
+    this.identity = el('div', 'sat-identity');
+    this.identity.append(this.portrait, this.levelBadge);
     this.tabsEl = el('div', 'sat-tabs');
     const labels = { bag: 'Bag', journal: 'Journal', map: 'Map', collection: 'Collection', missions: 'Missions' };
     for (const id of TABS) {
@@ -117,7 +123,7 @@ export class Satchel {
     this.closeBtn.type = 'button';
     this.closeBtn.dataset.act = 'close';
     this.closeBtn.setAttribute('aria-label', 'Close');
-    this.head.append(this.portrait, this.tabsEl, this.closeBtn);
+    this.head.append(this.identity, this.tabsEl, this.closeBtn);
     this.bag = el('div', 'sat-bag'); this.recs = el('div', 'sat-recipes'); this.fxrow = el('div', 'sat-fx'); this.badgeRow = el('div', 'sat-badges');
     this.keeps = el('div', 'sat-keeps'); this.keeps.hidden = true;
     const left = el('div', 'sat-left'); left.append(this.keeps, this.bag, this.fxrow, this.badgeRow);
@@ -229,7 +235,11 @@ export class Satchel {
 
   renderPortrait() {
     const g = this.game, o = g.octopus, lv = g.levels?.level || 1;
-    this.portrait.querySelector('.sat-level').textContent = String(lv);
+    if (this.levelBadge) {
+      this.levelBadge.textContent = String(lv);
+      this.levelBadge.setAttribute('aria-label', 'Level ' + lv);
+      this.levelBadge.title = 'Level ' + lv;
+    }
     const show = (cls, on) => { const n = this.portrait.querySelector(cls); if (n) n.hidden = !on; };
     show('.wear-kelp', o.buff?.kelp > 0);
     show('.wear-jar', o.buff?.jar > 0);
@@ -276,7 +286,14 @@ export class Satchel {
         h += (i ? `<u>${icon('plus')}</u>` : '') + `<span class="ing${have >= n ? '' : ' lack'}" data-tip="item:${k}"><i>${icon(k)}</i>${n > 1 ? `<b>${n}</b>` : ''}</span>`;
       });
       h += `<u class="arr">${icon('arrow')}</u><span class="res" data-tip="item:${r.out}"><i>${icon(r.out)}</i></span>`;
-      row.innerHTML = h; this.recs.append(row);
+      row.innerHTML = h;
+      if (r.id === 'glowmix') {
+        const names = document.createElement('span');
+        names.className = 'ing-name';
+        names.textContent = 'Ghost fungi + Blue pollen';
+        row.append(names);
+      }
+      this.recs.append(row);
     }
     if (!vis.length) this.recs.append(el('div', 'rec ghost', 'Empty'), el('div', 'rec ghost', 'Empty'));
     this.fxrow.innerHTML = '';
@@ -317,13 +334,36 @@ export class Satchel {
     this.keeps.innerHTML = '';
     this.keeps.hidden = items.length === 0;
     const charm = g.stalls?.charm;
+    const caveKeep = new Set(['grotto_crystal', 'crystal_charm']);
     for (const it of items) {
-      const b = el('button', 'keep' + (it.kind === 'charm' && charm === it.id ? ' on' : ''), `<i>${icon(it.kind === 'trophy' ? 'trophy' : it.id)}</i>`);
+      const good = goodById(it.id);
+      const cave = caveKeep.has(it.id);
+      const b = el('button', 'keep' + (cave ? ' cave-keep' : '') + (it.kind === 'charm' && charm === it.id ? ' on' : ''));
       b.type = 'button';
+      const mark = document.createElement('i');
+      mark.innerHTML = icon(it.kind === 'trophy' ? 'trophy' : it.id);
+      b.append(mark);
+      if (cave) {
+        const text = document.createElement('span');
+        const name = document.createElement('b');
+        name.textContent = good?.name || it.id;
+        const desc = document.createElement('small');
+        desc.textContent = good?.desc || '';
+        text.append(name, desc);
+        b.append(text);
+        if (it.id === 'crystal_charm' && charm === it.id) {
+          const wear = document.createElement('em');
+          wear.textContent = 'Wearing';
+          b.append(wear);
+        }
+        b.setAttribute('aria-label', good?.name || it.id);
+        b.title = good?.name || it.id;
+      } else {
+        b.setAttribute('aria-label', it.id);
+      }
       b.dataset.id = it.id;
       b.dataset.kind = it.kind;
       b.dataset.act = it.kind === 'charm' ? 'charm' : 'keep';
-      b.setAttribute('aria-label', it.id);
       this.keeps.append(b);
     }
   }
@@ -516,9 +556,19 @@ export class Satchel {
     const nxt = activeNext(state);
     const who = nxt && npcById(nxt);
     if (who) {
+      const same = state.nextFrom === nxt;
       const card = el('section', 'mis-npc met');
-      card.append(el('h3', '', `<span>Next friend</span><small>${esc(who.name)}</small>`));
-      card.append(el('p', 'mis-perks', `Go and see ${esc(who.name)}`));
+      const title = document.createElement('h3');
+      const kick = document.createElement('span');
+      kick.textContent = same ? 'Next mission' : 'Next friend';
+      const small = document.createElement('small');
+      small.textContent = who.name;
+      title.append(kick, small);
+      card.append(title);
+      const line = document.createElement('p');
+      line.className = 'mis-perks';
+      line.textContent = same ? `Talk to ${who.name} for another mission` : `Go and see ${who.name}`;
+      card.append(line);
       const where = 'npc:' + nxt;
       if (g.placeOf?.(where)) {
         const btn = el('button', 'mis-guide', 'Guide me<span class="guide-key"> (G)</span>');
@@ -580,6 +630,41 @@ export class Satchel {
           list.append(el('div', 'mis-step ' + cls, `<em>${icon}</em><span>${i + 1}. ${pin}${esc(stepText(s))}</span>${guide}`));
         });
         box.append(list);
+        if (id === 'waste_glow_alchemy' && st !== 'locked') {
+          const fungi = this.game.inv?.count('fungi') || 0;
+          const pb = this.game.inv?.count('pb') || 0;
+          const extra = el('div', 'mis-ingredients');
+          const pollen = document.createElement('p');
+          pollen.className = 'mis-ing';
+          pollen.textContent = `Blue pollen ${Math.min(1, pb)}/1: brush a blue flower`;
+          const fungiLine = document.createElement('p');
+          fungiLine.className = 'mis-ing';
+          fungiLine.textContent = `Ghost fungi ${Math.min(1, fungi)}/1: rainforest`;
+          const alt = document.createElement('p');
+          alt.className = 'mis-ing';
+          alt.textContent = 'Or make Rainbow dust from all seven pollen colours.';
+          extra.append(pollen, fungiLine, alt);
+          box.append(extra);
+        }
+        const entries = rewardEntries(m.reward);
+        if (entries.length) {
+          const panel = el('div', 'mis-rewards');
+          const heading = document.createElement('p');
+          heading.className = 'mis-reward-title';
+          heading.textContent = st === 'completed' ? 'Received' : st === 'ready_to_turn_in' ? 'Rewards when you hand in' : 'Rewards';
+          panel.append(heading);
+          for (const en of entries) {
+            const line = document.createElement('div');
+            line.className = 'mis-reward';
+            const mark = document.createElement('i');
+            mark.innerHTML = icon(en.icon);
+            const label = document.createElement('span');
+            label.textContent = en.label;
+            line.append(mark, label);
+            panel.append(line);
+          }
+          box.append(panel);
+        }
       }
       return box;
     };
@@ -682,7 +767,7 @@ export class Satchel {
       if (!g.missions) return;
       const pinning = g.missions.pinned !== id;
       g.missions.pinned = pinning ? id : null;
-      if (pinning) g.missions.nextNpc = null;
+      if (pinning) { g.missions.nextNpc = null; g.missions.nextFrom = null; }
       this._misTouched = true;
       this._misOpen = g.missions.pinned;
       this.render();

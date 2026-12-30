@@ -323,11 +323,11 @@ export class WorldView {
     this._uTime = { value: 0 };
     this._uDay = { value: 1 };
     this._uMobile = { value: this.mobile ? 1 : 0 };
-    this._uSand = { value: new THREE.Color(0xd8bf91) };
-    this._uDamp = { value: new THREE.Color(0x8c7252) };
+    this._uSand = { value: new THREE.Color(0xad9974) };
+    this._uDamp = { value: new THREE.Color(0x705b42) };
     this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
     this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
-    addPatch(this.terrainMat, 'shore2', (sh) => {
+    addPatch(this.terrainMat, 'shore3', (sh) => {
       sh.uniforms.uSea = this._uSea;
       sh.uniforms.uTime = this._uTime;
       sh.uniforms.uDay = this._uDay;
@@ -396,7 +396,7 @@ vec3 gHavenSand;`)
             float c2 = sin(p.x * 0.45 - p.y * 1.6 - uTime * 0.28);
             float cau = pow(max(c1, 0.0), 8.0) + pow(max(c2, 0.0), 8.0);
             if (uMobile > 0.5) cau *= 0.4;
-            sand += vec3(0.11, 0.13, 0.12) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
+            sand += vec3(0.088, 0.104, 0.096) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
             gHavenSand = sand;
             vec3 lit = mix(diffuseColor.rgb, bed, under * 0.86 * (1.0 - wetMask));
             diffuseColor.rgb = mix(lit, sand, wetMask);

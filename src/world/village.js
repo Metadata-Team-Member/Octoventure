@@ -5,12 +5,13 @@ import * as THREE from 'three';
 import { toonMat, outlineMat, outline, addPatch } from './toon.js';
 import { merge, at, puff, rbox, tint, smooth } from './models.js';
 import { scallop, turban } from './shells.js';
-import { planVillage } from './villagePlan.js';
+import { planVillage, HAVEN_RIM_H } from './villagePlan.js';
 import { SHORE_Z, HAVEN } from './bands.js';
 import { waterDisc } from './placement.js';
 import { coralhavenPiece, coralhavenSlot } from './coralhavenModel.js';
 import { addHavenDress, syncHavenDress } from './havenDress.js';
 import { planHavenDecor, syncPlotDecor } from './havenDecor.js';
+import { addHavenStructureColliders } from './solidColliders.js';
 
 const PLAZA_SINK = 0.04;
 const PLAZA_Y_SCALE = 0.55;
@@ -1038,7 +1039,7 @@ export class Village {
       const span = spec.span || 2.4;
       const c = Math.cos(spec.rot || 0), s = Math.sin(spec.rot || 0);
       for (const lx of [-span, span]) {
-        const x = spec.x + c * lx, z = spec.z + s * lx;
+        const x = spec.x + c * lx, z = spec.z - s * lx;
         world._addCircle(x, z, 0.72, { kind: 'haven', climb: false });
       }
     };
@@ -1054,7 +1055,10 @@ export class Village {
     }
     if (plan.bench) {
       const ceiling = world.heightAt(plan.bench.x, plan.bench.z) + 0.85;
-      world._addBox(plan.bench.x, plan.bench.z, 0.8, 0.4, { kind: 'haven', climb: false, ceiling });
+      const kitBench = coralhavenPiece('CraftBench');
+      const hw = kitBench?.base ? 1.3 : 0.75;
+      const hd = kitBench?.base ? 0.65 : 0.35;
+      world._addBox(plan.bench.x, plan.bench.z, hw, hd, { kind: 'haven', climb: false, ceiling });
     }
     // Colliders follow the Blender models (giant clam ~1.6 x 2.1 m, hermit-crab armourer ~1.8 m, kiosk base r 1.28 m).
     if (plan.chest) world._addCircle(plan.chest.x, plan.chest.z, 0.85, { kind: 'haven', climb: false });
@@ -1076,10 +1080,12 @@ export class Village {
       const d = Math.hypot(dx, dz);
       if (d > 18) continue;
       const steps = Math.max(1, Math.round(d / 4));
+      const gy = Math.max(world.heightAt(a.x, a.z), world.heightAt(b.x, b.z));
       for (let s = 0; s < steps; s++) {
         const t = (s + 0.5) / steps;
-        world._addCircle(a.x + dx * t, a.z + dz * t, 2.6, { kind: 'haven', climb: false });
+        world._addCircle(a.x + dx * t, a.z + dz * t, 2.2, { kind: 'haven', climb: false, havenRim: true, ceiling: gy + HAVEN_RIM_H });
       }
     }
+    addHavenStructureColliders(world, plan, this.havenLayout);
   }
 }
