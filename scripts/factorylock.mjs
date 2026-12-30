@@ -239,8 +239,11 @@ const doorMsg = await E(() => {
   const lz = g.octopus.z - f.z;
   window.__game.teleport(f.x + 3, f.z + 7.6);
   g.octopus.y = f.y;
+  const wasOpen = g.factoryUnlocked;
+  g.factoryUnlocked = false;
   g._doorMsgAt = -100;
   g.noteDoorwayWalk();
+  g.factoryUnlocked = wasOpen;
   g.playHud?.update(0.05);
   const host = document.getElementById('play-hud');
   const shown = (host && host.shadowRoot ? host.shadowRoot.textContent : '') + document.body.innerText;
@@ -253,6 +256,7 @@ const guide = await E(() => {
   const g = window.__game.game;
   const f = g.world.landmarks.find((l) => l.kind === 'factory');
   g.caseFile.revealed = false;
+  g.factoryUnlocked = false;
   const pre = g.guide.objective();
   g.caseFile.revealed = true;
   g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
@@ -268,7 +272,7 @@ const guide = await E(() => {
   const afterDoor = after && Math.abs(after.x - (f.x + 3)) < 0.2 && Math.abs(after.z - (f.z + 9)) < 0.2;
   return { preDoor, doorish, way: way && way.x === 12, afterDoor };
 });
-ok(!guide.preDoor && guide.doorish && guide.way && !guide.afterDoor, `the Guide points at the door only after the reveal and before the unlock (${JSON.stringify(guide)})`);
+ok(!guide.preDoor && guide.doorish && guide.way && guide.afterDoor, `the Guide points at the door after the reveal, and still after the unlock until the factory is shut down (${JSON.stringify(guide)})`);
 
 await E(() => {
   const g = window.__game.game;

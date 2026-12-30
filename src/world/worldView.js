@@ -330,7 +330,7 @@ export class WorldView {
     this._uPebbleTop = { value: new THREE.Color(0x625e50) };
     this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
     this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
-    addPatch(this.terrainMat, 'shore4', (sh) => {
+    addPatch(this.terrainMat, 'shore5', (sh) => {
       sh.uniforms.uSea = this._uSea;
       sh.uniforms.uTime = this._uTime;
       sh.uniforms.uDay = this._uDay;
@@ -415,13 +415,22 @@ float havenNoise(vec2 p) {
               slope = n1 - havenNoise((p + vec2(0.85, 0.45)) * 0.16);
             }
             float smallM = smoothstep(0.42, 0.72, smallN) * detail;
-            float rip = sin(dot(p, vec2(0.8, 0.6)) * 2.6 + 3.0 * clump + 1.2 * sin(p.y * 0.17));
+            float ripWarp = havenNoise(p * 0.11 + vec2(2.0, 5.0)) - 0.5;
+            float ripSide = havenNoise(p * 0.23 + vec2(8.0, 1.4));
+            vec2 flow = vec2(0.82, 0.57);
+            float ripAlong = p.x * flow.x + p.y * flow.y + ripWarp * 1.7 + 0.55 * sin(p.y * flow.x - p.x * flow.y);
+            float fork = smoothstep(0.62, 0.86, havenNoise(p * 0.08 + vec2(9.0, 3.0)));
+            float phase = ripAlong * 5.2 + ripSide * 0.85 + fork * sin(ripAlong * 2.4);
+            float rip = sin(phase);
             float ripN = rip * 0.5 + 0.5;
-            float ripVar = mix(0.45, 1.0, havenNoise(p * 0.07 + vec2(4.2, 1.7)));
-            float heightV = mound * 0.78 + smallM * 0.18 + (ripN - 0.5) * 0.22 * ripVar + slope * 0.18;
-            float shade = mix(0.68, 1.08, smoothstep(-0.05, 0.95, heightV));
+            float slopeR = cos(phase);
+            float heightV = mound * 0.62 + smallM * 0.14 + (ripN - 0.5) * 0.55 + slope * 0.12;
+            float crest = smoothstep(0.05, 0.9, rip);
+            float trough = smoothstep(0.05, 0.9, -rip);
+            float ripLit = clamp(0.72 + slopeR * 0.16 + crest * 0.14 - trough * 0.16, 0.62, 1.16);
+            float shade = mix(0.7, 1.06, smoothstep(-0.05, 0.95, heightV)) * ripLit;
             sand *= shade;
-            float grain = fract(sin(dot(floor(p * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+            float grain = havenNoise(p * 5.5);
             sand *= mix(1.0, 0.9 + 0.16 * grain, detail);
             vec2 cell = floor(p / 1.3);
             vec2 cf = (p / 1.3) - cell;
@@ -436,9 +445,15 @@ float havenNoise(vec2 p) {
             float shad = (1.0 - smoothstep(0.85, 1.55, length(dlt - vec2(0.07, 0.05)) / max(rad, 0.04))) * hasP * detail * (1.0 - pebble);
             sand = mix(sand, sand * 0.78, clamp(shad, 0.0, 0.65));
             sand = mix(sand, pebCol, clamp(pebble, 0.0, 1.0));
-            float c1 = sin(p.x * 1.7 + p.y * 0.4 + uTime * 0.35);
-            float c2 = sin(p.x * 0.45 - p.y * 1.6 - uTime * 0.28);
-            float cau = pow(max(c1, 0.0), 8.0) + pow(max(c2, 0.0), 8.0);
+            vec2 cauWarp = vec2(
+              havenNoise(p * 0.17 + vec2(uTime * 0.03, 0.4)),
+              havenNoise(p * 0.15 + vec2(1.7, -uTime * 0.025))
+            );
+            vec2 cq = p * 0.33 + (cauWarp - 0.5) * 2.2;
+            float nA = havenNoise(cq * 1.7 + vec2(uTime * 0.04, 0.2));
+            float nB = havenNoise(cq * 2.15 + vec2(-uTime * 0.03, 3.1));
+            float cau = smoothstep(0.62, 0.9, nA * 0.62 + nB * 0.38);
+            cau = cau * cau;
             if (uMobile > 0.5) cau *= 0.4;
             sand += vec3(0.064, 0.076, 0.074) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
             gHavenSand = sand;

@@ -4,6 +4,7 @@ import { BIOMES } from './world/biomes.js';
 import { flowAt } from './systems/reef.js';
 // window.__game: handy hooks for tests and for tinkering from the browser console.
 import { TERRAIN, CONFIG } from './config.js';
+import { snapshot as takeSnapshot, readSaveText, migrate as migrateSave, encodeCode, decodeCode } from './systems/save.js';
 
 export function installDebugHooks(game) {
   window.__game = {
@@ -65,6 +66,29 @@ export function installDebugHooks(game) {
     begin() { game.begin(); },
     restart() { game.restart(); },
     teleport(x, z) { const o = game.octopus; o.x = x; o.z = z; o.y = game.world.heightAt(x, z); game.camInit = false; game.view.flushAround(x, z, 170); },
+    interiorTeleport(x, z) {
+      const o = game.octopus;
+      o.x = x; o.z = z;
+      o.y = game.factoryProxy?.heightAt?.(x, z) ?? 0;
+      game.camInit = false;
+    },
+    enterFactory() { return game.enterFactory(); },
+    leaveFactory() { return game.leaveFactory(); },
+    shutValve(i) { return game.shutValve(i); },
+    collectPart(i) { return game.collectPart(i); },
+    setToxin(v) { game._toxin = v; game.paintToxin(true); },
+    get toxin() { return game._toxin || 0; },
+    factoryState() { return game.factoryInterior; },
+    snapshot() { return takeSnapshot(game); },
+    readSave(text) { return readSaveText(text); },
+    migrate(o) { return migrateSave(o); },
+    async transfer(obj) { return decodeCode(await encodeCode(obj)); },
+    drawCalls() {
+      const r = game.renderer;
+      r.info.reset();
+      r.render(game.scene, game.camera);
+      return r.info.render.calls;
+    },
     /** a spot inside the blend between two biomes (both weights near 0.5). Returns {x, z, dx, dz} (dx,dz: unit vector pointing from a-land to b-land) or null. */
     findEcotone(a, b, nth = 0) {
       const w = game.world, ia = BIOMES.indexOf(a), ib = BIOMES.indexOf(b), hits = [];

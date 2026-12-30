@@ -133,21 +133,30 @@ export class GameAudio {
     this._facHum = g;
   }
   _factoryHum(now, factory, indoor) {
-    if (!factory) {
+    if (!factory || (indoor && !factory.inside)) {
       if (this._facHum) this._facHum.gain.setTargetAtTime(0, now, 0.3);
       return;
     }
     this._ensureFactoryHum();
     if (!this._facHum) return;
-    const dist = factory.dist ?? 999;
     let gain = 0;
-    if (!indoor) {
-      const peak = 0.028 * (factory.open ? 1.2 : 1);
+    if (factory.inside) {
+      const quiet = Math.max(0, Math.min(1, factory.quiet || 0));
+      gain = 0.042 * (1 - 0.94 * quiet);
+    } else {
+      const dist = factory.dist ?? 999;
+      const peak = 0.028 * (factory.open ? 1.2 : 1) * (factory.complete ? 0.5 : 1);
       if (dist <= 16) gain = peak;
       else if (dist < 55) gain = peak * (1 - (dist - 16) / (55 - 16));
     }
     const wobble = 1 + 0.15 * Math.sin(this.t * (Math.PI * 2 / 6));
     this._facHum.gain.setTargetAtTime(gain * wobble, now, 0.35);
+  }
+
+  valveShut() {
+    this.tone(168, 0.09, 'triangle', 0.06);
+    this.tone(92, 0.18, 'sine', 0.07, -28, 0.05);
+    this.noise(0.42, 780, 0.028, null, 0.55, 0.08);
   }
 
   lockTick() { this.tone(520, 0.045, 'triangle', 0.05); }
