@@ -819,7 +819,7 @@ export class Critters {
       const c = this.wr[k - NS - NT - NF - NC - NFR - NH - NB]; if (!far(c) && !(night > 0.6) && !(rain > 0.8)) return;
       c.on = false; if (night > 0.6) return;
       const mudW = w.biomeAt(o.x, o.z) === 'mudflat';
-      if (mudW) place(c, WADER_B, { nearWater: true });
+      if (mudW) { if (!place(c, WADER_B, { nearWater: true })) place(c, WADER_B); }
       else place(c, WREN_B);
       if (!c.on) return;
       c.as = w.biomeAt(c.x, c.z) === 'mudflat' ? 'wader' : 'wren';

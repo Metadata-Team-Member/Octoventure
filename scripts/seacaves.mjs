@@ -53,7 +53,8 @@ for (const cave of SEA_CAVE_SPECS) {
   ok(left.zone === 0 || left.zone === 1, `${cave.id}: the mouth lets you swim out`);
 
   const blocked = move(cave, { lx: 18, lz: -12 }, { lx: 0, lz: -12 });
-  ok(!seaCaveSafe(0, -12, RAD) || blocked.safe, `${cave.id}: a side entry does not finish in an unsafe spot`);
+  ok(seaCaveZone(18, -12, RAD) === -1 && seaCaveSafe(0, -12, RAD), `${cave.id}: the side-entry sample starts in the rock and ends inside`);
+  ok(!blocked.safe && blocked.zone === -1, `${cave.id}: swimming in through a side wall is stopped outside`);
   ok(blocked.safe || blocked.zone <= 0, `${cave.id}: side rock stops a shortcut into the tunnel`);
 
   const farA = seaCaveWorld(cave, 40, 40);

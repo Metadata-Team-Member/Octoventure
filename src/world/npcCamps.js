@@ -70,6 +70,7 @@ export function planCamps(world) {
         const offs = [[1.8, 2.2], [2.8, 3.2], [0.8, 2.6]];
         for (const h of homes) {
           if (spot) break;
+          if (!h.pet) continue;   // only houses with a pet flap
           for (const [dx, dz] of offs) {
             const x = h.x + dx, z = h.z + h.d / 2 + dz;
             if (!spotOk(world, x, z, zone)) continue;

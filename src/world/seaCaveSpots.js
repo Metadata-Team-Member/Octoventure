@@ -375,7 +375,8 @@ function zoneAt(cave, x, z, rad) {
 }
 
 function stepOk(prevZ, nextZ) {
-  if (nextZ === 2 || nextZ === 1) return true;
+  // From the solid rock outside (-1) the only way in is through the mouth, never through a side wall.
+  if (nextZ === 2 || nextZ === 1) return prevZ !== -1;
   if (nextZ === 0 && (prevZ === 0 || prevZ === 1)) return true;
   if (nextZ === -1 && (prevZ === -1 || prevZ === 0)) return true;
   return false;

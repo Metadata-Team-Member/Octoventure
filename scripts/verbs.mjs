@@ -306,7 +306,7 @@ const carry = await page.evaluate(() => {
   const bag = g.inv.count('pebble');
   const tossed = G.carryNow();
   const clink = w.clink ? { x: w.clink.x, z: w.clink.z } : null;
-  const dog = g.predators.spawn('dog', dogAt.x, dogAt.z);
+  const dog = g.predators.spawn('dog', dogAt.x, dogAt.z); if (dog) dog.debug = true;   // test spawn: the pebble spot is on the headland, outside dog biomes
   dog.state = 'chase'; dog.ignore = 0; dog.blind = 0;
   const d0 = Math.hypot(dog.x - clink.x, dog.z - clink.z);
   G.teleport(clink.x - 22, clink.z - 18);
