@@ -128,7 +128,7 @@ export function carveCamps(world) {
     for (const c of world.colliders) {
       const owned = c.owner && removedProps.has(c.owner);
       const circle = c.r !== undefined && c.hw == null;
-      const drop = owned || (circle && c.kind !== 'house' && c.kind !== 'wall' && c.kind !== 'fence' && near(camps, c.x, c.z));
+      const drop = owned || (circle && c.kind !== 'house' && c.kind !== 'wall' && c.kind !== 'fence' && c.kind !== 'factoryYard' && near(camps, c.x, c.z));
       if (drop) world.colHash?.drop?.(c);
       else keep.push(c);
     }
