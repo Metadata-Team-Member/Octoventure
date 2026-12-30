@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { WorldData } from '../src/world/worldData.js';
 import { planCamps, carveCamps } from '../src/world/npcCamps.js';
 import { boxHits } from '../src/world/worldData.js';
+import { planVillage } from '../src/world/villagePlan.js';
+import { planHavenDecor } from '../src/world/havenDecor.js';
+import { planReefUpgrade, addReefUpgradeColliders, reefColliderRadius } from '../src/world/reefUpgrade.js';
+import { REEF_SPECIES_NAMES } from '../src/world/reefSpeciesModel.js';
 
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -137,6 +141,40 @@ function audit(seed) {
   carveCamps(w);
   const left = w.colliders.filter((c) => c.kind === 'factoryYard').length;
   ok(yards > 0 && left === yards, `seed ${seed}: yard colliders survive camp carving (${left})`);
+
+  const plan = planVillage(w);
+  const decor = planHavenDecor(w, plan);
+  const reef = planReefUpgrade(w, plan, decor);
+  const before = w.colliders.length;
+  let expect = 0;
+  for (const name of ['PillarCoralA', 'PillarCoralB', 'PillarCoralC', 'TubeSpongePurpleA', 'TubeSpongePurpleB', 'TubeSpongeYellowA', 'TubeSpongeYellowB']) expect += reef.pieces[name].length;
+  expect += reef.clusters.length;
+  addReefUpgradeColliders(w, reef);
+  const added = w.colliders.length - before;
+  addReefUpgradeColliders(w, reef);
+  ok(reef.ready && added === expect && w.colliders.length === before + expect, `seed ${seed}: seating the reef twice does not duplicate (${added} then ${w.colliders.length - before}, want ${expect})`);
+  const cols = w.colliders.filter((c) => c.reefPiece);
+  const solid = new Set(['PillarCoralA', 'PillarCoralB', 'PillarCoralC', 'TubeSpongePurpleA', 'TubeSpongePurpleB', 'TubeSpongeYellowA', 'TubeSpongeYellowB', 'CoralCluster']);
+  const open = REEF_SPECIES_NAMES.filter((name) => !solid.has(name));
+  let miss = 0, badR = 0, flat = 0, gatherHit = 0;
+  const items = [...REEF_SPECIES_NAMES.flatMap((name) => reef.pieces[name] || []), ...reef.clusters];
+  for (const it of items) {
+    const c = cols.find((q) => q.reefPiece === it.name && Math.hypot(q.x - it.x, q.z - it.z) < 0.05);
+    if (solid.has(it.name)) {
+      if (!c || c.kind !== 'haven' || c.climb !== false) miss++;
+      else if (Math.abs(c.r - reefColliderRadius(it.name, it.s)) > 0.02) badR++;
+      else if (c.ceiling == null || Math.abs(c.ceiling - (it.y + it.h)) > 0.05) badR++;
+    } else if (c) flat++;
+  }
+  for (const name of open) for (const it of reef.pieces[name]) {
+    if (cols.some((c) => Math.hypot(c.x - it.x, c.z - it.z) < 0.15)) flat++;
+  }
+  for (const g of w.gather || []) {
+    for (const c of cols) if ((g.x - c.x) ** 2 + (g.z - c.z) ** 2 < c.r * c.r) gatherHit++;
+  }
+  ok(reef.ready && miss === 0 && badR === 0, `seed ${seed}: pillars, tubes and clusters have a swim-over collider (${miss} missing, ${badR} wrong)`);
+  ok(flat === 0, `seed ${seed}: fire coral, mushrooms and algae stay passable`);
+  ok(gatherHit === 0, `seed ${seed}: no gatherable sits inside a new reef collider (${gatherHit})`);
   return w;
 }
 

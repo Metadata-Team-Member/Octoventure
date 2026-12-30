@@ -31,6 +31,8 @@ import { octopusTemplate, OCTO_HEX } from '../src/world/octopusModel.js';
 import { Predator, humanCanStep, HUMAN_WADE } from '../src/entities/predators.js';
 import { flapInsideLocal, flapOutside, flapAllows, FLAP_STEP, FLAP_COOL } from '../src/systems/places.js';
 import { planRooms, planTower, towerFloor, nextPetIdle, ROOM_KINDS } from '../src/world/places.js';
+import { coralhavenPiece, CORALHAVEN_TINT } from '../src/world/coralhavenModel.js';
+import { REEF_SPECIES_NAMES, REEF_CLUSTER_NAME, reefPiece, reefReady } from '../src/world/reefSpeciesModel.js';
 
 let checks = 0;
 const ok = (c, m) => { assert.ok(c, m); checks++; };
@@ -1268,6 +1270,50 @@ for (const seed of [1, 42, 2026]) {
     flew = Math.max(flew, Math.hypot(flyer.x - flyer.home.x, flyer.z - flyer.home.z));
   }
   ok(states.has('hopflight') && flew > 1.2 && flyer.state === 'perch', `a perched bird takes a short flight and lands again (went ${flew.toFixed(1)} u, ${[...states].join(',')})`);
+}
+
+// ================================================================ reef species keep their painted gradients
+{
+  ok(reefReady(), 'both reef GLBs loaded');
+  const spread = (geo) => {
+    const pos = geo.getAttribute('position');
+    const col = geo.getAttribute('color');
+    const box = geo.boundingBox;
+    const mid = box ? (box.min.y + box.max.y) * 0.5 : 0;
+    let lo = 1, hi = 0, top = 0, base = 0, nt = 0, nb = 0;
+    const step = Math.max(1, Math.floor(pos.count / 500));
+    for (let i = 0; i < pos.count; i += step) {
+      const l = col.getX(i) * 0.299 + col.getY(i) * 0.587 + col.getZ(i) * 0.114;
+      if (l < lo) lo = l;
+      if (l > hi) hi = l;
+      if (pos.getY(i) >= mid) { top += l; nt++; }
+      else { base += l; nb++; }
+    }
+    return { lo, hi, top: nt ? top / nt : 0, base: nb ? base / nb : 0, pos: pos.count, col: col.count, item: col.itemSize };
+  };
+  for (const name of [...REEF_SPECIES_NAMES, REEF_CLUSTER_NAME]) {
+    const geo = reefPiece(name);
+    ok(!!geo, `${name} baked`);
+    if (!geo) continue;
+    const s = spread(geo);
+    ok(s.col === s.pos && s.item === 3, `${name} color attribute matches vertices (${s.col}/${s.pos})`);
+    ok(s.hi - s.lo > 0.2, `${name} keeps a colour gradient (${s.lo.toFixed(2)}–${s.hi.toFixed(2)})`);
+  }
+  for (const name of ['PillarCoralA', 'PillarCoralC', 'TubeSpongeYellowA', 'TubeSpongePurpleB', REEF_CLUSTER_NAME]) {
+    const s = spread(reefPiece(name));
+    ok(s.top > s.base + 0.05, `${name} is lighter at the top than the base (${s.top.toFixed(2)} vs ${s.base.toFixed(2)})`);
+  }
+  const tints = Object.values(CORALHAVEN_TINT).map((hex) => new THREE.Color(hex));
+  for (const name of ['CoralArch', 'ReefPillar']) {
+    const col = coralhavenPiece(name)?.base?.getAttribute('color');
+    let bad = 0;
+    const step = Math.max(1, Math.floor((col?.count || 1) / 600));
+    for (let i = 0; col && i < col.count; i += step) {
+      const hit = tints.some((t) => Math.abs(t.r - col.getX(i)) < 1e-4 && Math.abs(t.g - col.getY(i)) < 1e-4 && Math.abs(t.b - col.getZ(i)) < 1e-4);
+      if (!hit) bad++;
+    }
+    ok(col && bad === 0, `${name} still uses the flat Coralhaven tint palette (${bad} stray samples)`);
+  }
 }
 
 console.log(`unit checks passed (${checks} assertions).`);
