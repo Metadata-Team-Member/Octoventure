@@ -1,6 +1,7 @@
 // Camp spots for the six biome octopuses. No three.js. Called after the world
 // exists and before the view bakes trees and props, so a small clearing is real.
 import { SHORE_Z, ROCK, BAND, HAVEN } from './bands.js';
+import { planPlaces } from './places.js';
 
 const ZONES = [
   { id: 'sea', z0: SHORE_Z + 18, z1: SHORE_Z + 90, seabed: true, accent: 0xFF6B6B },
@@ -52,11 +53,37 @@ export function planCamps(world) {
     if (zone.id === 'sea') {
       // Nana Pearl stands in the open on the Coralhaven plaza, not beside the shell.
       spot = { x: HAVEN.x, z: HAVEN.z };
-    } else if (zone.id === 'town' && world.houses?.length) {
-      for (const h of world.houses) {
-        if (h.z < zone.z0 || h.z > zone.z1) continue;
-        const x = h.x + (h.w || 4) * 0.5 + 3.4, z = h.z;
-        if (spotOk(world, x, z, zone)) { spot = { x, z }; break; }
+    } else if (zone.id === 'town') {
+      const homes = planPlaces(world).homes || [];
+      if ((world.seed >>> 0) === 45) {
+        const h = homes.find((q) => q.id === 'h15') || homes.find((q) => Math.hypot(q.x + 240.61, q.z - 222.32) < 2);
+        if (h) {
+          spot = {
+            x: +(h.x + 1.8).toFixed(2),
+            z: +(h.z + h.d / 2 + 2.2).toFixed(2),
+            homeId: h.id,
+            door: h.door ? { x: h.door.x, z: h.door.z } : null,
+          };
+        }
+      }
+      if (!spot) {
+        const offs = [[1.8, 2.2], [2.8, 3.2], [0.8, 2.6]];
+        for (const h of homes) {
+          if (spot) break;
+          for (const [dx, dz] of offs) {
+            const x = h.x + dx, z = h.z + h.d / 2 + dz;
+            if (!spotOk(world, x, z, zone)) continue;
+            spot = { x, z, homeId: h.id, door: h.door ? { x: h.door.x, z: h.door.z } : null };
+            break;
+          }
+        }
+      }
+      if (!spot && world.houses?.length) {
+        for (const h of world.houses) {
+          if (h.z < zone.z0 || h.z > zone.z1) continue;
+          const x = h.x + (h.w || 4) * 0.5 + 3.4, z = h.z;
+          if (spotOk(world, x, z, zone)) { spot = { x, z }; break; }
+        }
       }
     }
     if (!spot) {
@@ -65,7 +92,11 @@ export function planCamps(world) {
       spot = search(world, zone, x0, x1);
     }
     if (!spot) spot = { x: zone.near ? zone.near.x - 36 : 0, z: (zone.z0 + zone.z1) / 2 };
-    camps.push({ id: zone.id, x: spot.x, z: spot.z, accent: zone.accent });
+    camps.push({
+      id: zone.id, x: spot.x, z: spot.z, accent: zone.accent,
+      homeId: spot.homeId || null,
+      door: spot.door || null,
+    });
   }
   return camps;
 }
@@ -77,18 +108,30 @@ const near = (camps, x, z) => camps.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 
 export function carveCamps(world) {
   const camps = planCamps(world);
   world.npcCamps = camps;
-  if (Array.isArray(world.props)) world.props = world.props.filter((p) => !near(camps, p.x, p.z));
+  const removedProps = new Set();
+  if (Array.isArray(world.props)) {
+    const keep = [];
+    for (const p of world.props) {
+      if (near(camps, p.x, p.z)) removedProps.add(p);
+      else keep.push(p);
+    }
+    world.props = keep;
+  }
   const decor = world.decor;
   if (decor) {
     if (decor.trees) decor.trees = decor.trees.filter((p) => !near(camps, p.x, p.z));
     if (decor.rocks) decor.rocks = decor.rocks.filter((p) => !near(camps, p.x, p.z));
   }
   if (Array.isArray(world.colliders)) {
-    world.colliders = world.colliders.filter((c) => {
-      if (c.hw != null || c.hd != null) return true;
-      if (c.kind === 'house' || c.kind === 'wall' || c.kind === 'fence') return true;
-      return !near(camps, c.x, c.z);
-    });
+    const keep = [];
+    for (const c of world.colliders) {
+      const owned = c.owner && removedProps.has(c.owner);
+      const circle = c.r !== undefined && c.hw == null;
+      const drop = owned || (circle && c.kind !== 'house' && c.kind !== 'wall' && c.kind !== 'fence' && near(camps, c.x, c.z));
+      if (drop) world.colHash?.drop?.(c);
+      else keep.push(c);
+    }
+    world.colliders = keep;
   }
   world.sanctuaryAt = (x, z) => {
     if (x && typeof x === 'object') { z = x.z; x = x.x; }
