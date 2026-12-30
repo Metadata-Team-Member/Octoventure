@@ -17,6 +17,7 @@ import { drawMap } from './map.js';
 import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel, stepStatus, stepText, stepWhere, activeNext, npcById } from '../systems/missions.js';
 import { rewardEntries } from '../systems/rewardInfo.js';
 import { CLUES, orderedCode, hasAllClues } from '../systems/caseFile.js';
+import { CHECKLIST } from '../systems/factoryInterior.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -200,7 +201,12 @@ export class Satchel {
   }
 
   setTab(id) {
-    if (!this.pages[id] || this.tab === id) { this.tab = id; this.syncTab(); return; }
+    if (!this.pages[id]) return;
+    if (this.tab === id) {
+      this.syncTab();
+      if (id === 'map') this.renderMap();
+      return;
+    }
     this.tab = id;
     if (this.game.journal) this.game.journal.tab = id;
     if (id === 'map') this.game.compassPing?.();
@@ -764,10 +770,12 @@ export class Satchel {
       order.textContent = 'Shape order: star, circle, hexagon, triangle, diamond, square.';
       const lock = document.createElement('p');
       lock.className = 'case-order';
+      const shut = !!this.game.factoryInterior?.complete;
       lock.textContent = this.game.factoryUnlocked
-        ? '✓ The factory door is unlocked. The machines rumble softly behind the doorway.'
+        ? (shut ? '✓ The factory is shut down.' : '✓ The factory door is unlocked. Step inside through the open doorway.')
         : 'The factory lock has its wheels in a different order. Match each shape on the door to the number marked with that shape here. Press G for the Guide to the factory door.';
       section.append(line, order, lock);
+      if (this.game.factoryUnlocked) this.renderFactoryChecklist(section);
     } else if (found.size) {
       const hint = document.createElement('p');
       hint.className = 'case-order';
@@ -775,6 +783,33 @@ export class Satchel {
       section.append(hint);
     }
     page.append(section);
+  }
+
+  renderFactoryChecklist(section) {
+    const s = this.game.factoryInterior || { valves: [false, false, false], parts: [false, false, false] };
+    const done = [...s.valves, ...s.parts];
+    const box = el('div', 'case-shut');
+    const h = document.createElement('h4');
+    h.textContent = 'Factory shutdown';
+    box.append(h);
+    for (let i = 0; i < CHECKLIST.length; i++) {
+      const row = el('div', 'case-row');
+      const mark = document.createElement('i');
+      mark.innerHTML = icon(CHECKLIST[i].icon);
+      const name = document.createElement('span');
+      name.textContent = CHECKLIST[i].label;
+      const state = document.createElement('b');
+      state.textContent = done[i] ? '✓ Done' : 'To do';
+      row.append(mark, name, state);
+      box.append(row);
+    }
+    if (done.every(Boolean)) {
+      const fin = document.createElement('p');
+      fin.className = 'case-order';
+      fin.textContent = 'The factory is shut down.';
+      box.append(fin);
+    }
+    section.append(box);
   }
 
   tipFor(node) {

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { trackedId, stepStatus, stepWhere, activeNext } from './missions.js';
 import { canUseLock, factoryDoorPoint } from './factoryLock.js';
+import { factoryGuideTarget, factoryRoute } from './factoryInterior.js';
+import { factoryFloor } from '../world/factoryInteriorColliders.js';
 import { caveDeckAt, caveLocal, TUNNEL_LEN } from '../world/ewokCaveSpots.js';
 import { standHeightAt } from '../world/village.js';
 
@@ -123,6 +125,7 @@ export class Guide {
   }
 
   groundY(x, z) {
+    if (this.game.factoryInside) return factoryFloor(x, z, this.game.octopus?.y || 0) + 0.35;
     const w = this.game.world;
     // Same floor the octopus stands on: seabed, Coralhaven plaza medallion, terrace stages, puddle surfaces.
     let y = standHeightAt(w, x, z);
@@ -153,7 +156,15 @@ export class Guide {
     const g = this.game, w = g.world;
     if (!w) return null;
     if (g.waypoint) return { x: g.waypoint.x, z: g.waypoint.z, dip: !!g.waypoint.dip };
+    if (g.factoryInside) {
+      const t = factoryGuideTarget(g.factoryInterior, g.octopus?.x || 0, g.octopus?.z || 0);
+      if (t) return { x: t.x, z: t.z, y: factoryFloor(t.x, t.z, 0) + 0.4, label: t.label };
+    }
     if (canUseLock(g.caseFile) && !g.factoryUnlocked) {
+      const door = factoryDoorPoint(w);
+      if (door) return { x: door.x, z: door.z, y: door.y, label: 'Factory door' };
+    }
+    if (g.factoryUnlocked && !g.factoryInterior?.complete) {
       const door = factoryDoorPoint(w);
       if (door) return { x: door.x, z: door.z, y: door.y, label: 'Factory door' };
     }
@@ -314,6 +325,27 @@ export class Guide {
     const t = this.target;
     this.bubbleN = 0;
     if (!o || !t) { this.path = []; return; }
+    if (this.game.factoryInside) {
+      this.path = factoryRoute(o.x, o.z, t.x, t.z);
+      let carry = SPACING * 0.6;
+      for (let i = 1; i < this.path.length && this.bubbleN < MAX_BUBBLES; i++) {
+        const a = this.path[i - 1], b = this.path[i];
+        const seg = Math.hypot(b.x - a.x, b.z - a.z);
+        if (seg < 1e-4) continue;
+        let d = carry;
+        while (d <= seg && this.bubbleN < MAX_BUBBLES) {
+          const f = d / seg;
+          const x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f;
+          let bbl = this.bubbles[this.bubbleN];
+          if (!bbl) bbl = this.bubbles[this.bubbleN] = { x: 0, z: 0, y: 0, ph: this.bubbleN * 0.73 };
+          bbl.x = x; bbl.z = z; bbl.y = this.groundY(x, z);
+          this.bubbleN++;
+          d += SPACING;
+        }
+        carry = d - seg;
+      }
+      return;
+    }
     this.path = this.findPath(o.x, o.z, t.x, t.z);
     let carry = SPACING * 0.6;
     for (let i = 1; i < this.path.length && this.bubbleN < MAX_BUBBLES; i++) {
