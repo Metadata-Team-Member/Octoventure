@@ -10,6 +10,7 @@ import { pearlGeometry } from './pearlModel.js';
 import { babyOctopusTemplate } from './babyOctopusModel.js';
 import { addRange, syncRange } from './rangeDress.js';
 import { addHavenDecor, syncHavenDecor } from './havenDecor.js';
+import { addReefUpgrade } from './reefUpgrade.js';
 
 const FOG_TOP = new THREE.Color(0x0c3e48);
 
@@ -227,6 +228,7 @@ export function addHavenDress(village, world, plan) {
   village.syncPearls(0);
   addRange(village, world, plan);
   addHavenDecor(village, world, plan);
+  addReefUpgrade(village);
 }
 
 export function syncHavenDress(village, world, t, dt = 0, rangeActive = false) {
