@@ -16,6 +16,7 @@ import { EWOK_CAVE_SPECS, TUNNEL_LEN, resolveCaveWalls, caveLocal } from './ewok
 import { SEA_CAVE_SPECS, resolveSeaCaveWalls } from './seaCaveSpots.js';
 import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
 import { planVillage } from './villagePlan.js';
+import { fitSolidColliders, orientBox } from './solidColliders.js';
 
 const ss = smoothstep;
 void WALL;
@@ -43,6 +44,42 @@ export class Hash {
   }
 }
 const EMPTY = [];
+
+/** Local-space test for an axis-aligned or yawed box. `pad` is added on both axes. */
+export function boxHits(c, x, z, pad = 0) {
+  let lx = x - c.x, lz = z - c.z;
+  if (c.ca != null) {
+    const dx = lx, dz = lz;
+    lx = dx * c.ca - dz * c.cb;
+    lz = dx * c.cb + dz * c.ca;
+  }
+  return Math.abs(lx) < c.hw + pad && Math.abs(lz) < c.hd + pad;
+}
+
+function pushOutBox(c, x, z, rad) {
+  let lx = x - c.x, lz = z - c.z;
+  if (c.ca != null) {
+    const dx = lx, dz = lz;
+    lx = dx * c.ca - dz * c.cb;
+    lz = dx * c.cb + dz * c.ca;
+  }
+  const px = clamp(lx, -c.hw, c.hw), pz = clamp(lz, -c.hd, c.hd);
+  const ddx = lx - px, ddz = lz - pz;
+  const d = Math.hypot(ddx, ddz);
+  if (d >= rad) return null;
+  let nlx = lx, nlz = lz;
+  if (d > 1e-5) { nlx = px + (ddx / d) * rad; nlz = pz + (ddz / d) * rad; }
+  else if (c.terrace) { /* lifted onto the terrace top instead of shoved sideways */ }
+  else {
+    const ox = c.hw - Math.abs(lx), oz = c.hd - Math.abs(lz);
+    if (ox < oz) nlx += Math.sign(lx || 1) * (ox + rad);
+    else nlz += Math.sign(lz || 1) * (oz + rad);
+  }
+  if (c.ca != null) {
+    return { x: c.x + nlx * c.ca + nlz * c.cb, z: c.z - nlx * c.cb + nlz * c.ca };
+  }
+  return { x: c.x + nlx, z: c.z + nlz };
+}
 
 /** 1 inside a house lot, falling smoothly to 0 across `blend` metres (chebyshev, so the corners stay level too) */
 function housePadWeight(p, x, z) {
@@ -146,6 +183,8 @@ export class WorldData {
       this._seatHavenGather();
       this._keepRainInMap();
     }
+    fitSolidColliders(this);
+    this._wideCol = true;
   }
 
   // ---------------- coordinates ----------------------------------------------------
@@ -1174,13 +1213,23 @@ export class WorldData {
   _addCircle(x, z, r, extra) {
     const c = { x, z, r, ...extra };
     this.colliders.push(c);
-    this.colHash.add(x, z, r, c);
+    this.colHash.add(x, z, this._wideCol ? r + 1 : r, c);
     return c;
   }
   _addBox(x, z, hw, hd, extra) {
-    const c = { x, z, hw, hd, ...extra };
+    let c = { x, z, hw, hd, ...extra };
+    if (extra && extra.rot) c = orientBox(x, z, hw, hd, extra.rot, extra);
     this.colliders.push(c);
-    this.colHash.add(x, z, Math.max(hw, hd), c);
+    const reach = this._wideCol ? Math.hypot(c.hw, c.hd) + 1 : Math.max(c.hw, c.hd);
+    this.colHash.add(c.x, c.z, reach, c);
+    return c;
+  }
+  /** Box that may be yawed. Reach follows the wide-hash rule once generation has finished. */
+  addOrientedBox(x, z, hw, hd, rot, extra) {
+    const c = orientBox(x, z, hw, hd, rot, extra);
+    this.colliders.push(c);
+    const reach = this._wideCol ? Math.hypot(c.hw, c.hd) + 1 : Math.max(c.hw, c.hd);
+    this.colHash.add(c.x, c.z, reach, c);
     return c;
   }
   _blocked(x, z, pad = 0) {
@@ -1194,7 +1243,7 @@ export class WorldData {
     for (const w of this.waterHash.at(x, z)) if (w.kind !== 'sprinkler' && Math.hypot(x - w.x, z - w.z) < w.r * 1.5 + pad) return true;
     for (const c of this.colHash.at(x, z)) {
       if (c.r !== undefined) { if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true; }
-      else if (Math.abs(x - c.x) < c.hw + pad + 1 && Math.abs(z - c.z) < c.hd + pad + 1) return true;
+      else if (boxHits(c, x, z, pad + 1)) return true;
     }
     return false;
   }
@@ -1359,6 +1408,20 @@ export class WorldData {
     }
   }
 
+  /** Top of a Coralhaven rim collider under (x, z), or null. */
+  havenRimTop(x, z) {
+    const list = this.colHash.at(x, z);
+    let top = null;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c.havenRim || c.r == null || c.ceiling == null) continue;
+      const dx = x - c.x, dz = z - c.z;
+      if (dx * dx + dz * dz > c.r * c.r) continue;
+      if (top == null || c.ceiling > top) top = c.ceiling;
+    }
+    return top;
+  }
+
   /** Find a fence collider near (x, z) (used for post climbing and continuous rail walking). */
   fencesNear(x, z) {
     const list = this.colHash.at(x, z);
@@ -1384,27 +1447,19 @@ export class WorldData {
             out.x = c.x + nx * m; out.z = c.z + nz * m; out.hit = true; out.col = c;
           }
         } else {
-          const px = clamp(out.x, c.x - c.hw, c.x + c.hw), pz = clamp(out.z, c.z - c.hd, c.z + c.hd);
-          const dx = out.x - px, dz = out.z - pz;
-          const d = Math.hypot(dx, dz);
-          if (d < rad) {
-            if (d > 1e-5) { out.x = px + (dx / d) * rad; out.z = pz + (dz / d) * rad; }
-            else if (c.terrace) { // already under a solid terrace panel: the octopus is lifted onto its top instead of shoved out sideways
-            }
-            else { // inside the box: push along shortest axis
-              const ox = c.hw - Math.abs(out.x - c.x), oz = c.hd - Math.abs(out.z - c.z);
-              if (ox < oz) out.x += Math.sign(out.x - c.x || 1) * (ox + rad); else out.z += Math.sign(out.z - c.z || 1) * (oz + rad);
-            }
-            out.hit = true; out.col = c;
+          const pushed = pushOutBox(c, out.x, out.z, rad);
+          if (pushed) {
+            out.x = pushed.x; out.z = pushed.z; out.hit = true; out.col = c;
           }
         }
       }
     }
     const prevX = out.prevX, prevZ = out.prevZ;
     const inEwokCave = resolveCaveWalls(this.ewokCaves, out.x, out.z, rad, out);
+    const inSea = resolveSeaCaveWalls(this.seaCaves, out.x, out.z, rad, out);
     if (prevX !== undefined) delete out.prevX;
     if (prevZ !== undefined) delete out.prevZ;
-    const inCave = inEwokCave || resolveSeaCaveWalls(this.seaCaves, out.x, out.z, rad, out);
+    const inCave = inEwokCave || inSea;
     if (this.banded && !inCave) {     // the soft wall up in the foothills and past the outer reef (no damage, no UI: it simply holds)
       const ox = out.x, oz = out.z, hit = out.hit;
       this.clampToBounds(ox, oz, out);

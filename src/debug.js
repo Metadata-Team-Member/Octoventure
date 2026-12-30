@@ -174,7 +174,10 @@ export function installDebugHooks(game) {
       for (const c of w.colliders) {
         if ((!c.climb && !c.fence) || (kind && c.kind !== kind) || holed(c.x, c.z)) continue;
         let dx = 0, dz = 1, depth;
-        if (c.r !== undefined) { dx = 1; dz = 0; depth = c.r; } else if (c.hw >= c.hd) { depth = c.hd; } else { dx = 1; dz = 0; depth = c.hw; }
+        if (c.r !== undefined) { dx = 1; dz = 0; depth = c.r; }
+        else if (c.ca != null) { dx = c.cb; dz = c.ca; depth = c.hd; }
+        else if (c.hw >= c.hd) { depth = c.hd; }
+        else { dx = 1; dz = 0; depth = c.hw; }
         const sx = c.x - dx * (depth + 2.5), sz = c.z - dz * (depth + 2.5), ex = c.x + dx * (depth + 2.5), ez = c.z + dz * (depth + 2.5);
         if (w.resolve(sx, sz, 0.8).hit || w.resolve(ex, ez, 0.8).hit || w.heightAt(sx, sz) < 0.5 || w.heightAt(ex, ez) < 0.5) continue;
         this.teleport(sx, sz); game.octopus.heading = Math.atan2(dx, dz); game.input.yaw = Math.atan2(-dx, -dz);

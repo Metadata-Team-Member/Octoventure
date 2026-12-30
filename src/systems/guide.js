@@ -11,6 +11,16 @@ const LEAD = 110;
 const CELL = 2.0;
 const FADE_TOGGLE = 0.3;
 
+function orientedPad(c, x, z, pad) {
+  let lx = x - c.x, lz = z - c.z;
+  if (c.ca != null) {
+    const dx = lx, dz = lz;
+    lx = dx * c.ca - dz * c.cb;
+    lz = dx * c.cb + dz * c.ca;
+  }
+  return Math.abs(lx) < c.hw + pad && Math.abs(lz) < c.hd + pad;
+}
+
 function bubbleTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -193,7 +203,7 @@ export class Guide {
       if (c.r !== undefined) {
         const rr = c.r + 0.45;
         if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr) return true;
-      } else if (Math.abs(x - c.x) < c.hw + 0.45 && Math.abs(z - c.z) < c.hd + 0.45) return true;
+      } else if (orientedPad(c, x, z, 0.45)) return true;
     }
     return false;
   }
@@ -211,7 +221,7 @@ export class Guide {
         const dx = Math.max(Math.abs(x - c.x) - half, 0), dz = Math.max(Math.abs(z - c.z) - half, 0);
         const rr = c.r + 0.3;
         if (dx * dx + dz * dz < rr * rr) return true;
-      } else if (Math.abs(x - c.x) < c.hw + half + 0.3 && Math.abs(z - c.z) < c.hd + half + 0.3) return true;
+      } else if (orientedPad(c, x, z, half + 0.3)) return true;
     }
     return false;
   }
