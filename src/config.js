@@ -41,6 +41,7 @@ export const CONFIG = {
     // health regained per second while standing in each water source
     sea: 40, puddle: 26, stream: 34, tidepool: 30, drip: 16, sprinkler: 20, rain: 11, pond: 32,
     storm: 24, dew: 12, birdbath: 16, bowl: 18, trough: 28, bin: 13, aircon: 17, hose: 18, dam: 32, estuary: 34,
+    factoryClean: 8,
     puddleCount: 130,
     streamCount: 7,
     dripCount: 14,

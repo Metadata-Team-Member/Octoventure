@@ -59,7 +59,10 @@ import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel
 import { rewardEntries } from './systems/rewardInfo.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from './systems/caseFile.js';
-import { canUseLock, checkLock, correctWheels, emptyWheels, DOOR_OPEN_ANGLE } from './systems/factoryLock.js';
+import { canUseLock, checkLock, correctWheels, emptyWheels, DOOR_OPEN_ANGLE, factoryDoorPoint } from './systems/factoryLock.js';
+import { emptyFactoryInterior, VALVES, PARTS, toxinFillMult, inToxinPool, inCleanBasin, inWing2, nearValve, nearPart, nearExit, FACTORY_SPAWN } from './systems/factoryInterior.js';
+import { createFactoryProxy, clampFactoryCamera, factoryFloor } from './world/factoryInteriorColliders.js';
+import { installInteriorFromUrl, createFactoryInterior, interiorAssetUrl } from './world/factoryInteriorModel.js';
 import { openFactoryDoorCollider } from './world/factoryColliders.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
@@ -190,6 +193,22 @@ export class Game {
     this.factoryWheels = emptyWheels();
     this.factoryLockOpen = false;
     this.factoryLockUi = new FactoryLockUI(this);
+    this.factoryInterior = emptyFactoryInterior();
+    this._factoryInside = false;
+    this._factoryOutdoor = null;
+    this._factoryView = null;
+    this._factoryLoading = null;
+    this._facPhase = null;
+    this._facPhaseT = 0;
+    this._pendingFactoryEnter = false;
+    this._toxin = 0;
+    this._exitArmed = false;
+    this._grateTold = false;
+    this._basinSaid = false;
+    this._toxinWarned = false;
+    this._factoryIntroSaid = false;
+    this._humQuiet = 0;
+    this.factoryProxy = createFactoryProxy(() => this.octopus?.y || 0);
     this._doorMsgAt = -100;
     this.session = null;
     this.talking = false;
@@ -461,6 +480,7 @@ void main(){
 
   // ------------------------------------------------------------------ worlds
   newWorld(seed, save = null) {
+    this.setFactoryCutaway(false);
     const hadWorld = this.hadWorld;
     if (this.view) { this.events?.dispose(); this.events = null; this.village?.dispose(); this.village = null; this.marketOpen = false; this.marketUi?.close(); this.npcs?.dispose(); this.session = null; this.talking = false; this.dialogue?.hide(); this.ewokCaves?.dispose(); this.ewokCaves = null; this.seaCaves?.dispose(); this.seaCaves = null; this.places?.dispose(); this.rares?.dispose(); this.decor?.clear(); this.view.dispose(); this.predators.dispose(); this.cars?.dispose(); this.collect?.dispose(); this.fx?.dispose(); this.flowers?.dispose(); this.abilities?.dispose(); this.gather?.dispose(); this.critters?.dispose(); }
     // ONE fixed world for everyone (CONFIG.worldSeed); ?seed= is a dev/debug override only. Each new game starts somewhere else in it.
@@ -521,6 +541,20 @@ void main(){
     this.factoryLockOpen = false;
     this._lockWobble = false;
     this.factoryLockUi?.close();
+    this.factoryInterior = emptyFactoryInterior();
+    this._factoryInside = false;
+    this._factoryOutdoor = null;
+    this._facPhase = null;
+    this._facPhaseT = 0;
+    this._pendingFactoryEnter = false;
+    this._toxin = 0;
+    this._exitArmed = false;
+    this._grateTold = false;
+    this._basinSaid = false;
+    this._toxinWarned = false;
+    this._factoryIntroSaid = false;
+    this._humQuiet = 0;
+    if (this._factoryView) { this._factoryView.group.visible = false; this._factoryView.snap(this.factoryInterior); }
     if (this.input) this.input.suppressLook = false;
     this.waypoint = null;
     this._stepSeen = null;
@@ -567,6 +601,11 @@ void main(){
     if (save) { applySave(this, save); this.pendingSave = save; }
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
     this.syncFactoryDoor(true);
+    if (this._pendingFactoryEnter) {
+      const o0 = this.octopus;
+      this._factoryOutdoor = o0 ? { x: o0.x, z: o0.z, y: o0.y, heading: o0.heading } : null;
+      void this._finishPendingEnter();
+    }
     // banded: every game begins in the sea, so the sea moment is the homecoming (back to the water after going inland, to the town or beyond)
     this.inland = !this.world.banded || [...this.explored].some((n) => { const c = unpackCell(n); return this.world.bandAt(c.ix * 100 + 50, c.iz * 100 + 50) >= 2; });
     if (this.reef) this.reef.seen = !!this.levels.st.grotto;
@@ -787,7 +826,7 @@ void main(){
     const control = { mx: fx * inp.f + rx * inp.r, mz: fz * inp.f + rz * inp.r, sprint: inp.sprint, camo: inp.camo, climbKey: inp.climb, pitch: this.input.pitch };
     if (!playing) { control.mx = control.mz = 0; control.camo = false; control.sprint = false; }
 
-    if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
+    if (this.places?.locking || this._facPhase) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
     let openedLock = false;
     if (this.factoryLockOpen && (!o?.alive || this.state !== 'playing')) this.closeFactoryLock();
@@ -795,6 +834,8 @@ void main(){
       if (inp.gp?.talk) this.closeFactoryLock();
       else this.factoryLockUi?.readPad(inp.gp);
     } else if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && inp.talk) {
+      if (this._factoryInside) { this.onFactoryInteriorTalk(); justOpened = true; }
+      else {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
       else if (this.village?.stallNear(o.x, o.z, 3.2)) { this.openMarket(); justOpened = true; }
@@ -806,6 +847,7 @@ void main(){
       else if (this.seaCaves?.tryClaimReward(o, 3.6)) { justOpened = true; }
       else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
       else if (this.factoryDoorNear()) { this.onFactoryTalk(); openedLock = !!this.factoryLockOpen; justOpened = true; }
+      }
     }
     const talking = !!(playing && this.session && !this.session.closed);
     const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen));
@@ -819,6 +861,8 @@ void main(){
     if (this.factoryLockOpen) inp.squeeze = false;
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
+    const inFactory = !!this._factoryInside;
+    if (inFactory && (this._toxin || 0) > 0.75) { control.mx *= 0.85; control.mz *= 0.85; }
     o.reducedMotion = !!this.reduced;
     if (this._camoPulse > 0) { this._camoPulse = Math.max(0, this._camoPulse - dt); control.camo = true; }
     if (this._squeezePulse > 0) this._squeezePulse = Math.max(0, this._squeezePulse - dt);
@@ -829,8 +873,13 @@ void main(){
     o.nookId = nook?.id || '';
     o.nookLift = nook ? (nook.seatY || 0) : 0;
     o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
+    const climbing = !!o.climb;
     if (this.state === 'menu') { o.update(dt, control, world); }
-    else o.update(dt, control, indoors ? this.places.proxy : world);
+    else o.update(dt, control, inFactory ? this.factoryProxy : indoors ? this.places.proxy : world);
+    if (inFactory && climbing && !o.climb) {
+      const top = factoryFloor(o.x, o.z, 3);
+      if (top > o.y + 0.35) o.y = top;
+    }
     if (o.boosting) {
       this._boostT = (this._boostT || 0) + dt;
       if (!this._boostOn || this._boostT > 0.42) {
@@ -845,7 +894,7 @@ void main(){
       o.y = world.heightAt(o.x, o.z);
     }
     this.reef?.update(dt, this);
-    if (playing && !this.places?.indoor) this.decor?.update(dt);
+    if (playing && !this.places?.indoor && !inFactory) this.decor?.update(dt);
 
     if (playing) {
       this.runTime += dt;
@@ -855,8 +904,10 @@ void main(){
       }
       if (this._welcome > 0) this._welcome -= dt;
       this.tickFavour(dt);
-      this.places?.update(dt, o);
-      const away = !!this.places?.indoor;
+      if (!inFactory) this.places?.update(dt, o);
+      if (this._facPhase) this.stepFactoryPhase(dt);
+      else if (inFactory) this.tickFactoryInterior(dt, o);
+      const away = !!(this.places?.indoor || inFactory);
       if (!away) {
         const cell = exploreCell(o.x, o.z);
         if (!this.explored.has(cell)) { this.explored.add(cell); this.levels.did('cell'); }
@@ -953,7 +1004,7 @@ void main(){
       }
       this.updateLevels(dt);
       this.tickPowers(dt);
-      if (!o.alive) this.onDeath();
+      if (!o.alive) { if (inFactory) this.factoryWoozy(); else this.onDeath(); }
       else if (!away && this.inland && world.isSea(o.x, o.z) && o.y < world.seaLevel - 0.2 && this.progress.markSea(this.runTime)) this.onSeaReached();
     } else {
       this.threat = damp(this.threat ?? 0, 0, 4, dt);
@@ -971,15 +1022,15 @@ void main(){
     if (playing) this.decoy?.update(dt, world);
     this.shimmer.update(dt, o);
     this.seaBeat.update(dt, o, world.seaLevel);
-    if (playing && !this.places?.indoor) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
-    if (playing && !this.places?.indoor) this.rares?.update(dt, o);
-    if (this.state === 'playing' && !this.paused && o?.alive && !this.places?.indoor) {
+    if (playing && !this.places?.indoor && !inFactory) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
+    if (playing && !this.places?.indoor && !inFactory) this.rares?.update(dt, o);
+    if (this.state === 'playing' && !this.paused && o?.alive && !this.places?.indoor && !inFactory) {
       this.ewokCaves?.update(dt, o);
       this.seaCaves?.update(dt, o);
     }
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
-    if (!this.places?.indoor) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
-    if (!this.places?.indoor) {
+    if (!this.places?.indoor && !inFactory) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
+    if (!this.places?.indoor && !inFactory) {
       if (this.village) {
         this.village._cam = this.camera;
         if (!this.village.bubbleAt) this.village.bubbleAt = (x, y, z) => this.fx?.rise?.(x, y, z);
@@ -988,8 +1039,8 @@ void main(){
         this.village.update(dt, world, o);
       }
     }
-    if (playing && !this.places?.indoor) this.tickEvents(dt);
-    if (playing && this.missions && !this.places?.indoor) {
+    if (playing && !this.places?.indoor && !inFactory) this.tickEvents(dt);
+    if (playing && this.missions && !this.places?.indoor && !inFactory) {
       const band = world.bandAt(o.x, o.z);
       const ids = missionTick(this.missions, dt, {
         night: world.night > 0.55,
@@ -1010,22 +1061,30 @@ void main(){
     this.guide?.update(dt);
     this.updateWayScreen();
     const tower = !!this.places?.tower;
-    const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
+    const remembered = this._factoryInside && this._factoryOutdoor;
+    const viewAt = remembered
+      ? { x: this._factoryOutdoor.x, y: this._factoryOutdoor.y ?? o.y, z: this._factoryOutdoor.z }
+      : (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
     if (this.view) this.view.reducedMotion = !!this.reduced;
     this.syncFactoryWheels(false);
     if (!this.seaCaves?.indoor) this.view.update(dt, viewAt, this.camera);
-    if ((this.places?.indoor && !tower || this.seaCaves?.indoor) && this.view) this.view.root.visible = false;
+    if (this.view) {
+      const hideWorld = (this.places?.indoor && !tower) || this.seaCaves?.indoor || this._factoryInside;
+      this.view.root.visible = !hideWorld;
+    }
+    if (this._factoryView) this._factoryView.group.visible = !!this._factoryInside || this._facPhase === 'out';
+    if (this._factoryView) this._factoryView.update(dt, { valves: this.factoryInterior.valves, parts: this.factoryInterior.parts, complete: this.factoryInterior.complete, reduced: !!this.reduced });
     this.updateCamera(dt);
     if (!this.seaCaves?.indoor) this.updateAtmosphere(dt);
     this.hud.update(o);
     this.playHud?.update(dt);
     this.tideClock?.update(this.env, this.clockHidden());
     this.minimap?.tick(dt);
-    const coast = this.places?.indoor ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
+    const coast = (this.places?.indoor || this._factoryInside) ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
     if (playing) this.updateAmbient(dt);
     this.audio.update(dt, {
       coast, ambient: this.atmo.ambient, cam: this.camera, health: o.health, moving: o.moving, swim: o.swim, night: world.night,
-      indoor: !!this.places?.indoor,
+      indoor: !!(this.places?.indoor || this._factoryInside),
       factory: this.factoryAudio(o),
       car: this.carInfo ? { dist: this.carInfo.dist, x: this.carInfo.x, y: world.heightAt(this.carInfo.x, this.carInfo.z) + 1, z: this.carInfo.z, horn: this.carInfo.horn, speed: this.carInfo.speed } : null,
     });
@@ -1037,10 +1096,15 @@ void main(){
       this._chirpHeard = this.audio.chirpBeat;
       if (!this.places?.indoor) this.critters?.songNear(this.camera.position);
     }
-    this.npcs?.update(dt, o);
+    if (!this._factoryInside) this.npcs?.update(dt, o);
     this.updatePin();
     const hint = document.getElementById('talk-hint');
     if (hint) {
+      if (inFactory) {
+        const line = this.factoryInteriorPrompt(o);
+        hint.hidden = !line;
+        if (line) hint.textContent = line;
+      } else {
       const quiet = !!(this.seaMoment || this.grottoMoment);
       const npcNear = !quiet && playing && !talking && !marketing && this.npcs?.nearest(o.x, o.z, 3.8);
       const stall = !quiet && !npcNear && playing && !talking && !marketing && !this.places?.indoor && this.village?.stallNear(o.x, o.z, 3.2);
@@ -1067,8 +1131,10 @@ void main(){
       else if (factory) hint.textContent = this.factoryPrompt();
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
+      }
     }
-    if (playing && this.factoryUnlocked && !this.factoryLockOpen && !talking && !marketing) this.noteDoorwayWalk();
+    if (playing && this.factoryUnlocked && !this._factoryInside && !this._factoryReady && !this._factoryLoading) this.preloadFactoryInterior(o);
+    if (playing && this.factoryUnlocked && !this.factoryLockOpen && !talking && !marketing && !this._factoryInside) this.noteDoorwayWalk();
     if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
     if (playing && this.chestOpen && !this.places?.indoor && !this.village?.chestNear(o.x, o.z, 4.4)) this.closeChest();
     if (playing && this.armourOpen && !this.places?.indoor && !this.village?.armourNear(o.x, o.z, 4.4)) this.closeArmour();
@@ -1420,18 +1486,20 @@ void main(){
     // swimming at depth: the camera drops down beside the octopus so the water is visible around it
     const dv = o.dive || 0;
     const want = _camWant.set(tx + off.x, ty + C.height * 0.4 * k + off.y * (1 - dv * 0.8) - dv * 0.5 * k, tz + off.z);
-    const caveFloorY = (!this.places?.indoor && this.seaCaves?.cameraClamp(o, want, k)) ?? ((!this.places?.indoor && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null);
-    if (caveFloorY == null) {
+    const caveFloorY = (!this.places?.indoor && !this._factoryInside && this.seaCaves?.cameraClamp(o, want, k)) ?? ((!this.places?.indoor && !this._factoryInside && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null);
+    if (this._factoryInside) clampFactoryCamera(o, want);
+    else if (caveFloorY == null) {
       const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
       if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
     }
     if (!this.camInit || snap) { this.camPos.copy(want); this.camInit = true; }
     else this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
-    if (caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camPos, k);
+    if (this._factoryInside) clampFactoryCamera(o, this.camPos);
+    else if (caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camPos, k);
     this.camera.position.copy(this.camPos);
     if (o.shake > 0.01) { const sk = o.shake * o.shake * 0.5 * k; this.camera.position.x += (Math.random() - 0.5) * sk; this.camera.position.y += (Math.random() - 0.5) * sk; this.camera.position.z += (Math.random() - 0.5) * sk; }
     if (o.thump > 0.01) this.camera.position.y -= o.thump * 0.35 * k * (Math.sin(performance.now() * 0.06) > 0 ? 1 : 0.4);
-    if (!this.debugCam && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
+    if (!this.debugCam && !this._factoryInside && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
     if (!this.debugCam) this.camPos.copy(this.camera.position);
     const inSeaCam = caveFloorY != null;
     const near = inSeaCam ? 0.08 : 0.22;
@@ -1691,20 +1759,25 @@ void main(){
     return { f, lx: o.x - f.x, lz: o.z - f.z, dy: Math.abs((o.y || 0) - f.y) };
   }
   factoryDoorNear() {
-    if (this.places?.indoor) return false;
+    if (this.places?.indoor || this._factoryInside) return false;
     const loc = this.factoryLocal();
     if (!loc || loc.dy > 3) return false;
     return loc.lx >= -0.2 && loc.lx <= 6.6 && loc.lz >= 7.2 && loc.lz <= 11.0;
   }
   factoryPrompt() {
-    const pad = !!this.input?.pad?.connected;
-    const key = pad ? 'Press R3' : this.mobile ? 'Tap Talk' : 'Press E';
-    if (this.factoryUnlocked) return key + ' — Open doorway';
+    const key = this.talkKey();
+    if (this.factoryUnlocked) return key + ' — Enter factory';
     if (this.caseFile?.revealed) return key + ' — Factory lock';
     return key + ' — Factory door';
   }
+  talkKey() {
+    const pad = !!this.input?.pad?.connected;
+    return pad ? 'Press R3' : this.mobile ? 'Tap Talk' : 'Press E';
+  }
+  get factoryInside() { return !!this._factoryInside; }
+  get inSeparateLevel() { return !!(this.places?.indoor || this._factoryInside); }
   onFactoryTalk() {
-    if (this.factoryUnlocked) { this.showDoorwayLine(); return; }
+    if (this.factoryUnlocked) { void this.enterFactory(); return; }
     if (!canUseLock(this.caseFile)) {
       this.notice('Locked tight. Maybe the elders know something…');
       return;
@@ -1789,20 +1862,335 @@ void main(){
     fac.setWheels(values, !!immediate || !!this.reduced || !!this.factoryUnlocked);
   }
   factoryAudio(o) {
+    const inside = !!this._factoryInside;
+    if (inside) return { inside: true, quiet: this._humQuiet || 0, open: true, complete: !!this.factoryInterior?.complete, dist: 0 };
     const f = this.factoryLandmark();
     if (!f || !o) return null;
-    return { dist: Math.hypot(o.x - f.x, o.z - f.z), open: !!this.factoryUnlocked };
+    return { dist: Math.hypot(o.x - f.x, o.z - f.z), open: !!this.factoryUnlocked, complete: !!this.factoryInterior?.complete, inside: false };
   }
   showDoorwayLine() {
     this.notice('It\'s a dark doorway, and the machines rumble softly inside… Let\'s get ready before going in.');
     this._doorMsgAt = this.runTime || 0;
   }
   noteDoorwayWalk() {
+    if (this.factoryUnlocked) return;
     const loc = this.factoryLocal();
     if (!loc || loc.dy > 3) return;
     if (loc.lx < 0.6 || loc.lx > 5.4 || loc.lz < 7.2 || loc.lz > 8.0) return;
     if ((this.runTime || 0) - (this._doorMsgAt || -100) < 8) return;
     this.showDoorwayLine();
+  }
+  preloadFactoryInterior(o) {
+    const f = this.factoryLandmark();
+    if (!f || !o) return;
+    if (Math.hypot(o.x - f.x, o.z - f.z) > 30) return;
+    void this.ensureFactoryInterior().catch(() => {});
+  }
+  async ensureFactoryInterior() {
+    if (this._factoryView) return this._factoryView;
+    if (this._factoryLoading) return this._factoryLoading;
+    const job = (async () => {
+      await installInteriorFromUrl(interiorAssetUrl());
+      const view = createFactoryInterior(this.scene);
+      if (!view) throw new Error('interior');
+      view.onClunk = () => { if (!this.reduced) this.audio?.valveShut?.(); };
+      this._factoryView = view;
+      this._factoryReady = true;
+      view.snap(this.factoryInterior);
+      view.group.visible = !!this._factoryInside;
+      return view;
+    })();
+    this._factoryLoading = job;
+    try { return await job; }
+    finally { if (this._factoryLoading === job) this._factoryLoading = null; }
+  }
+  async enterFactory() {
+    if (!this.factoryUnlocked || this._factoryInside || this._facPhase || this.state !== 'playing') return false;
+    try {
+      await this.ensureFactoryInterior();
+    } catch {
+      this.notice('The doorway is stuck for now. Try again in a moment.');
+      return false;
+    }
+    this._factoryOutdoor = null;
+    this._facPhase = 'in';
+    this._facPhaseT = 0;
+    return true;
+  }
+  leaveFactory() {
+    if (!this._factoryInside || this._facPhase) return false;
+    this._facPhase = 'out';
+    this._facPhaseT = 0;
+    return true;
+  }
+  stepFactoryPhase(dt) {
+    const o = this.octopus;
+    this._facPhaseT += dt;
+    const k = Math.min(1, this._facPhaseT / 0.3);
+    const el = document.getElementById('fade');
+    if (el) el.style.opacity = (k < 0.5 ? k * 2 : (1 - k) * 2).toFixed(3);
+    if (o) o.group.scale.setScalar(Math.max(0.05, (o.sz || 1) * (1 - Math.sin(k * Math.PI) * 0.65)));
+    if (k < 1) return;
+    if (this._facPhase === 'in') this.placeInsideFactory(true);
+    else this.finishLeaveFactory();
+    this._facPhase = null;
+    if (o) o.group.scale.setScalar(o.sz || 1);
+    if (el && !this.seaMoment && !this.grottoMoment) el.style.opacity = '0';
+  }
+  placeInsideFactory(intro) {
+    const o = this.octopus;
+    if (!o) return;
+    if (!this._factoryOutdoor) this._factoryOutdoor = { x: o.x, z: o.z, y: o.y, heading: o.heading };
+    this._factoryInside = true;
+    this.factoryInterior.inside = true;
+    this._exitArmed = false;
+    this._toxin = 0;
+    o.x = FACTORY_SPAWN.x;
+    o.y = FACTORY_SPAWN.y;
+    o.z = FACTORY_SPAWN.z;
+    o.heading = Math.PI;
+    o.speed = 0;
+    o.swim = 0;
+    o.dive = 0;
+    o.climb = null;
+    o.alive = true;
+    if (this.input) this.input.yaw = 0;
+    this.camInit = false;
+    if (this._factoryView) {
+      this._factoryView.snap(this.factoryInterior);
+      this._factoryView.group.visible = true;
+    }
+    if (this.view) this.view.root.visible = false;
+    if (this._factoryView) this._factoryView.group.visible = true;
+    this.setFactoryCutaway(true);
+    this.paintToxin();
+    if (intro && !this._factoryIntroSaid) {
+      this._factoryIntroSaid = true;
+      this.notice('Inside the old factory. Three valves keep the machines running, and three parts could help clean the river.');
+    }
+  }
+  finishLeaveFactory() {
+    const o = this.octopus;
+    const door = factoryDoorPoint(this.world);
+    let x = this._factoryOutdoor?.x, z = this._factoryOutdoor?.z;
+    if (x == null || z == null) { x = door?.x ?? 0; z = door?.z ?? 0; }
+    if (this.world && o) {
+      let r = this.world.resolve(x, z, 0.55);
+      if (door && Math.hypot(r.x - x, r.z - z) > 1.4) r = this.world.resolve(door.x, door.z, 0.55);
+      o.x = r.x; o.z = r.z;
+      o.y = this.world.heightAt(o.x, o.z);
+      o.heading = 0;
+      o.speed = 0;
+      o.swim = 0;
+      o.dive = 0;
+      o.climb = null;
+    }
+    if (this.input) this.input.yaw = Math.PI;
+    this._factoryInside = false;
+    this.factoryInterior.inside = false;
+    this.setFactoryCutaway(false);
+    if (this._factoryView) this._factoryView.group.visible = false;
+    if (this.view) {
+      this.view.root.visible = true;
+      this.view.flushAround(o.x, o.z, 80);
+    }
+    this.camInit = false;
+    this.paintToxin();
+  }
+  /** Hide outdoor scenery while the factory is its own level, and put it back exactly as it was. */
+  setFactoryCutaway(on) {
+    if (on) {
+      if (this._cutHidden) return;
+      const keep = new Set([this.octopus?.group, this._factoryView?.group, this.sky, this.guide?.beacon, this.guide?.mesh].filter(Boolean));
+      const saved = [];
+      const kids = this.scene?.children || [];
+      for (let i = 0; i < kids.length; i++) {
+        const c = kids[i];
+        if (!c.visible || c.isLight || keep.has(c)) continue;
+        saved.push(c);
+        c.visible = false;
+      }
+      this._cutHidden = saved;
+    } else if (this._cutHidden) {
+      for (let i = 0; i < this._cutHidden.length; i++) this._cutHidden[i].visible = true;
+      this._cutHidden = null;
+    }
+  }
+  async _finishPendingEnter() {
+    const pending = this._pendingFactoryEnter;
+    if (!pending) return;
+    try {
+      await this.ensureFactoryInterior();
+      if (!this._pendingFactoryEnter) return;
+      this._pendingFactoryEnter = false;
+      this.placeInsideFactory(false);
+    } catch {
+      this._pendingFactoryEnter = false;
+      if (this.factoryInterior) this.factoryInterior.inside = false;
+      this.notice('The doorway is stuck for now. Try again in a moment.');
+    }
+  }
+  factoryInteriorPrompt(o) {
+    if (!o) return '';
+    for (let i = 0; i < 3; i++) {
+      if (!this.factoryInterior.valves[i] && nearValve(o.x, o.z, i, 2.2)) return this.talkKey() + ' — Shut off the ' + VALVES[i].shape + ' valve';
+    }
+    for (let i = 0; i < 3; i++) {
+      if (!this.factoryInterior.parts[i] && nearPart(o.x, o.z, i, 2.2)) return this.talkKey() + ' — Pick up the ' + PARTS[i].name;
+    }
+    if (nearExit(o.x, o.z, 2.5)) return this.talkKey() + ' — Leave factory';
+    if (!o.climb && o.pushT > 0.2 && o._hit?.col?.climb) return 'R · Climb';
+    return '';
+  }
+  onFactoryInteriorTalk() {
+    const o = this.octopus;
+    if (!o || this._facPhase) return;
+    for (let i = 0; i < 3; i++) {
+      if (!this.factoryInterior.valves[i] && nearValve(o.x, o.z, i, 2.2)) { this.shutValve(i); return; }
+    }
+    for (let i = 0; i < 3; i++) {
+      if (!this.factoryInterior.parts[i] && nearPart(o.x, o.z, i, 2.2)) { this.collectPart(i); return; }
+    }
+    if (nearExit(o.x, o.z, 2.5)) this.leaveFactory();
+  }
+  shutValve(i) {
+    const s = this.factoryInterior;
+    if (!s || s.valves[i] || i < 0 || i > 2) return false;
+    s.valves[i] = true;
+    const v = VALVES[i];
+    this.playHud?.rewardToast?.({ heading: v.heading, description: v.text, icon: v.icon, entries: [{ icon: v.icon, label: v.shape + ' valve' }] });
+    if (this.reduced && this._factoryView) this._factoryView.snap(s);
+    if (this.reduced) this.audio?.valveShut?.();
+    this.noteFactoryComplete();
+    this.saveNow('factory');
+    return true;
+  }
+  collectPart(i) {
+    const s = this.factoryInterior;
+    if (!s || s.parts[i] || i < 0 || i > 2) return false;
+    s.parts[i] = true;
+    const p = PARTS[i];
+    const node = this._factoryView?.group?.getObjectByName(['part_filter_housing', 'part_pump_rotor', 'part_pressure_seal'][i]);
+    if (node) node.visible = false;
+    this.octopus?.scoopToward?.(p.x, p.y, p.z);
+    this.playHud?.rewardToast?.({ heading: p.heading, description: p.text, icon: 'case_file', entries: [{ icon: 'case_file', label: p.name }] });
+    this.noteFactoryComplete();
+    this.saveNow('factory');
+    return true;
+  }
+  noteFactoryComplete() {
+    const s = this.factoryInterior;
+    if (!s || s.complete) return;
+    if (!s.valves.every(Boolean) || !s.parts.every(Boolean)) return;
+    s.complete = true;
+    this._humQuiet = 0;
+    this.playHud?.rewardToast?.({
+      heading: 'Factory shut down!',
+      description: 'All three valves are closed and you have the filter parts. Head back out when you\'re ready.',
+      icon: 'case_file',
+      entries: [{ icon: 'case_file', label: 'Factory shut down' }],
+    });
+    this.saveNow('factory');
+  }
+  tickFactoryInterior(dt, o) {
+    if (!o || !this.factoryInterior) return;
+    const moved = Math.hypot(o.x - FACTORY_SPAWN.x, o.z - FACTORY_SPAWN.z);
+    if (moved > 1.2) this._exitArmed = true;
+    if (this._exitArmed && o.z > 8.6 && Math.abs(o.x) < 2.2) { this.leaveFactory(); return; }
+    if (!this.factoryInterior.valves[2] && o.y > 1.05 && o.x >= -9.6 && o.x <= -6.6 && o.z <= -11.4 && o.z >= -23.6) {
+      const hit = { x: o.x, z: o.z, y: o.y, squeeze: !!o.squeezeHeld, prevX: o.x, prevZ: o.z, hit: false };
+      const r = this.factoryProxy.resolve(o.x, Math.max(-23.5, o.z - 0.8 * dt), 0.7 * (o.sz || 1), hit);
+      o.x = r.x; o.z = r.z;
+    }
+    for (let i = 0; i < 3; i++) {
+      if (!this.factoryInterior.parts[i] && nearPart(o.x, o.z, i, 1.3)) { this.collectPart(i); break; }
+    }
+    if (o._hit?.hit && o._hit.col?.grate && !o.squeezeHeld && !this._grateTold) {
+      this._grateTold = true;
+      const pad = !!this.input?.pad?.connected;
+      const how = pad ? 'Hold LB + RB to squeeze under it.' : this.mobile ? 'Hold SQUEEZE to squeeze under it.' : 'Hold Z to squeeze under it.';
+      this.notice('A low gap under the grate. ' + how);
+    }
+    const valve2 = !!this.factoryInterior.valves[1];
+    const inPool = !valve2 && inToxinPool(o.x, o.z);
+    const inBasin = inCleanBasin(o.x, o.z);
+    if (inPool) {
+      const mult = toxinFillMult({
+        tier: this.armour?.equipped,
+        shell: o.armor, polish: o.polish, perk: o.perkShell, shop: o.shopArmor,
+        kelp: o.buff?.kelp > 0, shieldClosed: o.shieldClosed || 0,
+      });
+      this._toxin = Math.min(1, (this._toxin || 0) + 0.09 * mult * dt);
+    } else this._toxin = Math.max(0, (this._toxin || 0) - (inBasin ? 0.4 : 0.03) * dt);
+    if (inBasin && !this._basinSaid) {
+      this._basinSaid = true;
+      this.notice('Clean water. You feel fresh again.');
+    }
+    if ((this._toxin || 0) >= 0.5 && !this._toxinWarned) {
+      this._toxinWarned = true;
+      this.notice('The oily water is making you feel queasy. The clean basin in the Pump Hall will freshen you up.');
+    }
+    if ((this._toxin || 0) >= 1) { this.factoryWoozy(); return; }
+    if (this.factoryInterior.complete) this._humQuiet = Math.min(1, (this._humQuiet || 0) + dt / 3);
+    this.paintToxin(inPool);
+    if (inWing2(o.x, o.z) || (this._toxin || 0) > 0.001) this.paintToxin(true);
+  }
+  factoryWoozy() {
+    const o = this.octopus;
+    if (!o || !this._factoryInside) return;
+    o.alive = true;
+    o.health = Math.max(60, o.health || 0);
+    o.deadT = 0;
+    o.lastDamage = null;
+    o.x = FACTORY_SPAWN.x;
+    o.y = 0;
+    o.z = FACTORY_SPAWN.z;
+    o.heading = Math.PI;
+    o.speed = 0;
+    o.climb = null;
+    o.tunnel = null;
+    o.carried = null;
+    this._toxin = 0;
+    this._exitArmed = false;
+    this.camInit = false;
+    if (this.state === 'dead') this.state = 'playing';
+    this.notice('You feel woozy and wake up by the door, safe and sound.');
+    const el = document.getElementById('fade');
+    if (el) {
+      el.style.opacity = '0.8';
+      setTimeout(() => { if (!this._facPhase && el.style.opacity === '0.8') el.style.opacity = '0'; }, 320);
+    }
+    this.paintToxin();
+  }
+  paintToxin(force) {
+    const el = document.getElementById('toxin');
+    if (!el) return;
+    const show = !!this._factoryInside && (force || (this._toxin || 0) > 0.001 || (this.octopus && inWing2(this.octopus.x, this.octopus.z)));
+    el.hidden = !show;
+    const pct = Math.round(Math.max(0, Math.min(1, this._toxin || 0)) * 100);
+    const fill = el.querySelector('.toxin-fill');
+    const label = el.querySelector('.toxin-pct');
+    if (fill) fill.style.width = pct + '%';
+    if (label) label.textContent = pct + '%';
+    el.classList.toggle('hot', pct >= 75);
+    const meter = el.querySelector('.toxin-bar');
+    if (meter) meter.setAttribute('aria-valuenow', String(pct));
+  }
+  offerFactoryVesper(session, afterHandIn) {
+    if (!session || session.npcId !== 'waste') return;
+    const s = this.factoryInterior;
+    if (!s?.complete || s.vesperSaid) return;
+    if (!afterHandIn && session.offer?.mode === 'turnin') {
+      session.factoryVesperPending = true;
+      return;
+    }
+    session.lines.push(
+      'You shut the old factory down? Wonderful. The drips will stop feeding the river now.',
+      'Bring those three parts to the river mouth. Together we can build a filtration system to clean the water that\'s already there.',
+    );
+    s.vesperSaid = true;
+    session.factoryVesperPending = false;
+    this.saveSoon?.('factory');
   }
   openTalk(npcId) {
     if (!this.missions) return;
@@ -1815,6 +2203,7 @@ void main(){
     const extra = this.favourLine(npcId);
     if (extra) session.lines.push(extra);
     this.offerCaseReveal(session, false);
+    this.offerFactoryVesper(session, false);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;
@@ -2054,7 +2443,10 @@ void main(){
     this.audio?.telepathy?.();
     if (res.reward) this.grantMission(res.reward);
     this.noteCaseClues();
-    if (action === 'turnin' && res.reward && this.session && !this.session.closed) this.offerCaseReveal(this.session, true);
+    if (action === 'turnin' && res.reward && this.session && !this.session.closed) {
+      this.offerCaseReveal(this.session, true);
+      this.offerFactoryVesper(this.session, true);
+    }
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);
       if (n) this.npcs.play(n, 'celebrate', true);
