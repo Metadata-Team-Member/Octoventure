@@ -24,6 +24,7 @@ import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
 import { EDGE, HAVEN, SHORE_Z, walkBox, isDryWasteland } from './bands.js';
 import { createWindmillBoabMesh, boabSwayU } from './windmillBoabModel.js';
+import { createFactoryMesh } from './factoryModel.js';
 import { blenderPuddle } from './puddleModel.js';
 import { blenderLandscapeData } from './landscapeModel.js';
 
@@ -1159,6 +1160,7 @@ float havenNoise(vec2 p) {
       a.push(p);
     }
     for (const [kind, list] of byKind) {
+      if (kind === 'factory' && this._placeFactories(list, g)) continue;
       const mesh = instancedSeat(this.world, this._propGeo(kind), this.landMat, list, 'prop', kind, (o, c) => c.setScalar(o.tint ?? 1));
       mesh.castShadow = this.shadows; g.add(mesh);
     }
@@ -1175,6 +1177,27 @@ float havenNoise(vec2 p) {
     }
     this.landmarkGroup = g;
     this.root.add(g);
+  }
+
+  _placeFactories(list, g) {
+    if (!this.factoryMat) {
+      this.factoryMat = this.track(toonMat({ vertexColors: true, roughness: 0.9, fog: false, side: THREE.DoubleSide, color: 0xb0b0b0, emissive: 0x606a70 }));
+    }
+    const built = [];
+    for (const p of list) {
+      const mesh = createFactoryMesh(this.factoryMat, this.shadows);
+      if (!mesh) return false;
+      mesh.group.position.set(p.x, p.y ?? 0, p.z);
+      mesh.group.rotation.y = 0;
+      mesh.group.scale.set(1, 1, 1);
+      g.add(mesh.group);
+      built.push(mesh);
+    }
+    if (!built.length) return false;
+    this.factories = built;
+    this.factory = built[0];
+    this.usedFactoryModel = true;
+    return true;
   }
 
   // ------------------------------------------------------------ Blender-sculpted landscape tiles & alpine mountain ranges
@@ -1671,6 +1694,20 @@ float havenNoise(vec2 p) {
       this.landMat.emissive.copy(this.scene.fog.color).multiplyScalar(0.55);
       const lum = 0.2 + 0.5 * clamp((this.scene.fog.color.r + this.scene.fog.color.g + this.scene.fog.color.b) / 2.2, 0, 1);
       this.landMat.color.setScalar(lum);
+      if (this.factoryMat) {
+        this.factoryMat.emissive.copy(this.landMat.emissive);
+        this.factoryMat.color.copy(this.landMat.color);
+      }
+    }
+    if (this.factories && this.factories.length) {
+      const px = playerPos ? playerPos.x : 0;
+      const pz = playerPos ? playerPos.z : 0;
+      for (let i = 0; i < this.factories.length; i++) {
+        const fac = this.factories[i];
+        const fp = fac.group.position;
+        const dist = playerPos ? Math.hypot(px - fp.x, pz - fp.z) : 0;
+        fac.update(dt, { dist, reduced: !!this.reducedMotion });
+      }
     }
     this.waterMat.emissive?.setHex(0x0a2a3c);
     this.waterMat.emissiveIntensity = 0.25 + 0.08 * Math.sin(t * 2);
@@ -1796,7 +1833,7 @@ float havenNoise(vec2 p) {
     this.scene.remove(this.root);
     this.root.traverse((o) => {
       if (o.isMesh || o.isPoints) {
-        o.geometry?.dispose?.();
+        if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.();
         const m = o.material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose()); else m?.dispose?.();
       }
