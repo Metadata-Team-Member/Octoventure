@@ -119,7 +119,51 @@ export class GameAudio {
       e.o.frequency.setTargetAtTime(48 + (car.speed || 10) * 3.2, now, 0.3);
       if (car.horn && due('horn', 1.4)) this.horn(car.x, car.y ?? 0, car.z);
     } else e.g.gain.setTargetAtTime(0, now, 0.2);
+    this._factoryHum(now, k.factory, !!k.indoor);
   }
+
+  _ensureFactoryHum() {
+    if (this._facHum || !this.ctx) return;
+    const c = this.ctx;
+    const g = c.createGain(); g.gain.value = 0; g.connect(this.master);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 350; lp.Q.value = 0.7;
+    lp.connect(g);
+    const a = c.createOscillator(); a.type = 'sine'; a.frequency.value = 98; a.connect(lp); a.start();
+    const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = 147; b.connect(lp); b.start();
+    this._facHum = g;
+  }
+  _factoryHum(now, factory, indoor) {
+    if (!factory) {
+      if (this._facHum) this._facHum.gain.setTargetAtTime(0, now, 0.3);
+      return;
+    }
+    this._ensureFactoryHum();
+    if (!this._facHum) return;
+    const dist = factory.dist ?? 999;
+    let gain = 0;
+    if (!indoor) {
+      const peak = 0.028 * (factory.open ? 1.2 : 1);
+      if (dist <= 16) gain = peak;
+      else if (dist < 55) gain = peak * (1 - (dist - 16) / (55 - 16));
+    }
+    const wobble = 1 + 0.15 * Math.sin(this.t * (Math.PI * 2 / 6));
+    this._facHum.gain.setTargetAtTime(gain * wobble, now, 0.35);
+  }
+
+  lockTick() { this.tone(520, 0.045, 'triangle', 0.05); }
+  lockWrong() {
+    this.tone(262, 0.14, 'sine', 0.07);
+    this.tone(233, 0.18, 'sine', 0.06, 0, 0.12);
+  }
+  lockOpen() {
+    this.tone(480, 0.04, 'triangle', 0.05);
+    this.tone(360, 0.05, 'triangle', 0.045, 0, 0.12);
+    this.tone(140, 0.22, 'sine', 0.16, -50, 0.26);
+    this.noise(0.18, 160, 0.04, null, 0.6, 0.26);
+    this.tone(392, 0.16, 'sine', 0.05, 0, 0.5);
+    this.tone(523, 0.2, 'sine', 0.04, 0, 0.68);
+  }
+  doorOpen() { this.noise(1.2, 110, 0.05, null, 0.5); }
 
   // ------------------------------------------------------------ primitives
   tone(freq, dur, type = 'sine', vol = 0.2, slide = 0, delay = 0, dest = null) {
