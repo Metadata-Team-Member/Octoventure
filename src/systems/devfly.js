@@ -28,7 +28,7 @@ export class DevTools {
       if (e.code === 'Escape' && !e.repeat) { this.exitFly(); return true; }
       return true;                                         // nothing else reacts while flying (no pause, satchel, map ...)
     }
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && g.state === 'playing' && !g.paused && !g.satchelOpen && !g.places?.indoor) { this.openBox(); return true; }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && g.state === 'playing' && !g.paused && !g.satchelOpen && !g.factoryLockOpen && !g.places?.indoor) { this.openBox(); return true; }
     return false;
   }
   openBox() {

@@ -67,7 +67,7 @@ export class Input {
       this.dragging = true; this.lx = e.clientX; this.ly = e.clientY; try { canvas.setPointerCapture?.(e.pointerId); } catch (err) { /* synthetic / inactive pointer */ }
     });
     on(window, 'pointermove', (e) => {
-      if (!this.dragging || e.pointerType === 'touch' || this.isLocked) return;
+      if (!this.dragging || e.pointerType === 'touch' || this.isLocked || this.suppressLook) return;
       this.looked = true;
       const dx = e.clientX - this.lx, dy = e.clientY - this.ly;
       this.yaw -= dx * 0.0042;
@@ -92,7 +92,7 @@ export class Input {
 
   /** mouse movement while the pointer is captured: orbit the camera (no button needed) */
   mouseLook(dx, dy) {
-    if (!this.isLocked) return;
+    if (!this.isLocked || this.suppressLook) return;
     this.looked = true;
     const sens = CONFIG.camera.mouseSensitivity, sgn = this.invertY ? -1 : 1;
     this.yaw -= dx * sens;
@@ -108,7 +108,10 @@ export class Input {
       if (r && typeof r.catch === 'function') r.catch(() => { if (!this.everLocked) this.lockFailed = true; });
     } catch (e) { if (!this.everLocked) this.lockFailed = true; }
   }
-  releaseLock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ } }
+  releaseLock() {
+    this._selfUnlock = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { /* ignore */ }
+  }
 
   setupTouch(canvas, on) {
     const ui = document.getElementById('touch');
@@ -213,10 +216,10 @@ export class Input {
       inkPow = inkPow || !!gp.dpadLeft;
       bubPow = bubPow || !!gp.dpadRight;
       burstPow = burstPow || !!gp.dpadUp;
-      if (gp.lookX || gp.lookY) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
+      if (!this.suppressLook && (gp.lookX || gp.lookY)) { this.yaw -= gp.lookX; this.pitch = clamp(this.pitch + gp.lookY, CONFIG.camera.minPitch, CONFIG.camera.maxPitch); }
     }
     pr.clear();
-    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze, menu, bag, inkPow, bubPow, burstPow };
+    return { f: clamp(f, -1, 1), r: clamp(r, -1, 1), sprint, camo, climb, ink, bite, nip, pause, shelter, boost, den, satchel, talk, squeeze, menu, bag, inkPow, bubPow, burstPow, gp };
   }
   dispose() { for (const [el, ev, fn, o] of this.listeners) el.removeEventListener(ev, fn, o); }
 }
