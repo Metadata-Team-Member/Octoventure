@@ -1,7 +1,7 @@
 // Solid-collider audit. No browser. Seed 45 plus one other seed.
 import assert from 'node:assert/strict';
 import { WorldData } from '../src/world/worldData.js';
-import { planCamps } from '../src/world/npcCamps.js';
+import { planCamps, carveCamps } from '../src/world/npcCamps.js';
 import { boxHits } from '../src/world/worldData.js';
 
 let n = 0;
@@ -112,6 +112,31 @@ function audit(seed) {
     ok(town && Math.abs(town.x + 238.81) < 0.05 && Math.abs(town.z - 229.02) < 0.05, `Baz is at (${town?.x}, ${town?.z})`);
     ok(town?.homeId === 'h15' && town.door && Math.abs(town.door.x + 243.69) < 0.05, `Baz is beside house h15`);
   }
+
+  const f = (w.landmarks || []).find((l) => l.kind === 'factory');
+  ok(!!f, `seed ${seed}: the factory landmark is still there`);
+  const at = (lx, lz, rad = 0.35) => {
+    const x = f.x + lx, z = f.z + lz;
+    return w.colliders.some((c) => (c.r != null ? Math.hypot(x - c.x, z - c.z) < c.r + rad : boxHits(c, x, z, rad)));
+  };
+  ok(at(0, 0, 0.2), `seed ${seed}: the factory building stays solid`);
+  ok(at(-8.6, 9.3, 0.1) && at(-7.5, 9.8, 0.1) && at(-8.1, 10.6, 0.1), `seed ${seed}: upright barrels block`);
+  ok(at(9.6, 9.4, 0.15) && at(12.6, -8.6, 0.15), `seed ${seed}: tipped barrels block`);
+  ok(at(10.2, -8.9, 0.15) && at(8.7, -9.3, 0.15) && at(-11.9, -2.6, 0.15), `seed ${seed}: crates block`);
+  ok(at(-2.9, 9.6, 0.05) && at(-0.3, 9.6, 0.05), `seed ${seed}: sign posts block`);
+  ok(at(-9.1, 10.4, 0.02) && !at(-14.3, 10.4, 0.3) && !at(-3.9, 10.4, 0.3), `seed ${seed}: the fence blocks the middle and both ends stay walkable`);
+  ok(!w.colliders.some((c) => c.kind === 'factoryYard' && c.fence), `seed ${seed}: the factory fence is not a climbable fence`);
+  ok(at(12.45, 2.6, 0.15) && at(-11.45, 4.8, 0.05) && at(11.45, -5.6, 0.05), `seed ${seed}: pipes block`);
+  let path = true;
+  for (let i = 0; i <= 24; i++) {
+    const z = 14 + (8.5 - 14) * (i / 24);
+    if (at(3, z, 0.4)) path = false;
+  }
+  ok(path, `seed ${seed}: the path from the yard to the door stays open`);
+  const yards = w.colliders.filter((c) => c.kind === 'factoryYard').length;
+  carveCamps(w);
+  const left = w.colliders.filter((c) => c.kind === 'factoryYard').length;
+  ok(yards > 0 && left === yards, `seed ${seed}: yard colliders survive camp carving (${left})`);
   return w;
 }
 
