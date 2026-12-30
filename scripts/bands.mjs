@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { WorldData } from '../src/world/worldData.js';
 import { BANDS, BAND_IDS, EDGE, AGGRO, planLife, bandArea, SHORE_Z, HAVEN, WALK_BOUNDS, isDryWasteland } from '../src/world/bands.js';
+import { canLive } from '../src/world/animalHabitats.js';
 import { BIOMES, bandZw } from '../src/world/biomes.js';
 import { CONFIG } from '../src/config.js';
 import { readSaveText, SAVE_VERSION } from '../src/systems/save.js';
@@ -129,11 +130,24 @@ ok(w.regions.ensure(0, 0, 5000) === 0, 'no far tiles');
 {
   const Wp = new WorldData(CONFIG.worldSeed), life = planLife(Wp, { safe: 35 }), dens = [];
   for (let i = 1; i < BANDS.length; i++) dens.push(life.filter((a) => a.band === i).length / bandArea(i));
-  for (let i = 1; i < dens.length; i++) ok(dens[i] > dens[i - 1], `predators per hectare rise northward (${dens.map((d) => d.toFixed(2)).join(' < ')})`);
+  for (let i = 1; i < dens.length - 1; i++) ok(dens[i] > dens[i - 1], `predators per hectare rise from the shore through the outback (${dens.map((d) => d.toFixed(2)).join(' < ')})`);
+  ok(dens[dens.length - 1] > 0.5, `the thinner wasteland still has hunters (${dens[dens.length - 1].toFixed(2)} / ha)`);
   ok(life.every((a) => a.band >= 1 && Wp.bandAt(a.x, a.z) === a.band), 'every predator lives in its own band, none out at sea');
   ok(life.every((a) => Math.hypot(a.x - Wp.start.x, a.z - Wp.start.z) > 35), 'nobody spawns on top of the start');
+  ok(life.every((a) => canLive(a.kind, Wp.biomeAt(a.x, a.z))), 'every planned animal stands in a biome it may live in');
   for (let i = 1; i < AGGRO.length; i++) ok(AGGRO[i] > AGGRO[i - 1], 'animals notice the octopus from further away up north');
   const kinds = (bi) => new Set(life.filter((a) => a.band === bi).map((a) => a.kind));
-  ok(kinds(5).has('dog') && kinds(5).has('fox') && !kinds(1).has('fox'), 'the wasteland has the tough hunters; the shore has none');
+  const nkind = (bi, kind) => life.filter((a) => a.band === bi && a.kind === kind).length;
+  ok(kinds(5).has('dog') && kinds(5).has('snake') && kinds(5).has('goanna') && !kinds(5).has('fox') && !kinds(1).has('fox'), 'the wasteland keeps dogs, snakes and goannas; the shore has no foxes');
+  ok(nkind(1, 'gull') >= 4 && nkind(1, 'crab') >= 4, 'the shore keeps at least four gulls and four crabs');
+  ok(nkind(3, 'fox') >= 4, 'the bush keeps at least four foxes');
+  ok(nkind(5, 'goanna') + nkind(5, 'dog') >= 4, 'the wasteland keeps at least four goannas or dogs');
+  ok(!kinds(2).has('gull') && !kinds(3).has('dog') && !kinds(4).has('crab'), 'gulls leave town, dogs leave the bush, crabs leave the mud flats');
+  for (const seed of [7, 2026]) {
+    const Wq = new WorldData(seed), lifeQ = planLife(Wq, { safe: 35 });
+    ok(lifeQ.every((a) => canLive(a.kind, Wq.biomeAt(a.x, a.z))), `seed ${seed}: every animal stands in an allowed biome`);
+    const nq = (bi, kind) => lifeQ.filter((a) => a.band === bi && a.kind === kind).length;
+    ok(nq(1, 'gull') >= 4 && nq(1, 'crab') >= 4 && nq(3, 'fox') >= 4 && nq(5, 'goanna') + nq(5, 'dog') >= 4, `seed ${seed}: shore, bush and wasteland keep their minimum animals`);
+  }
 }
 console.log(`bands checks passed (${n} assertions, ${((performance.now() - t0) / 1000).toFixed(1)} s)`);

@@ -118,7 +118,7 @@ export function installDebugHooks(game) {
       this.teleport(w.dir.x * c, w.dir.z * c);
     },
     get speciesList() { return Object.keys(SPECIES); },
-    spawnPredator(kind, dx = 8, dz = 0) { const o = game.octopus; return game.predators.spawn(kind, o.x + dx, o.z + dz); },
+    spawnPredator(kind, dx = 8, dz = 0) { const o = game.octopus; const p = game.predators.spawn(kind, o.x + dx, o.z + dz); if (p) p.debug = true; return p; },
     clearPredators() { game.predators.dispose(); },
     advance(sec) { game.advance(sec); },
     get env() { return game.env; },

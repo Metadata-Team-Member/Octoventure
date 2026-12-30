@@ -14,6 +14,7 @@ import { clamp, damp, dampAngle, angleDiff, lerp } from '../util/rng.js';
 import { TIER, nipsFor } from '../systems/combat.js';
 import { inkDeter } from '../systems/ink.js';
 import { planLife, AGGRO } from '../world/bands.js';
+import { canLive } from '../world/animalHabitats.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { seagullTemplate } from '../world/seagullModel.js';
 import { dogTemplate } from '../world/dogModel.js';
@@ -651,9 +652,32 @@ export class Predator {
   cue(level) { this.aware = level; }
 
   canWalk(nx, nz) {
+    if (!this._biomeOk(nx, nz)) return false;
     const h = this.world.heightAt(nx, nz);
     if (this.kind === 'human') return humanCanStep(this.world.seaDepth(nx, nz), h);
     return this.spec.shore ? h > 0.03 : h > 0.35;
+  }
+
+  /** feet in the sea only beside a beach or an estuary, and only for people */
+  _nearCoastBiome(x, z) {
+    const w = this.world;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const b = w.biomeAt(x + Math.sin(a) * 1.5, z + Math.cos(a) * 1.5);
+      if (b === 'beach' || b === 'estuary') return true;
+    }
+    return false;
+  }
+
+  _biomeOk(x, z) {
+    if (this.debug || typeof this.world?.biomeAt !== 'function') return true;
+    const b = this.world.biomeAt(x, z);
+    if (this.kind === 'human') {
+      if (b === 'sea') return this._nearCoastBiome(x, z);
+      return canLive('human', b);
+    }
+    if (b === 'sea') return false;
+    return canLive(this.kind, b);
   }
 
   /** turn toward the sample with the shallowest footing. No allocation, and no instant heading snap. */
@@ -709,6 +733,13 @@ export class Predator {
     this.speed = damp(this.speed, sp, 6, dt);
     const step = Math.min(this.speed * dt, d);
     let nx = this.x + Math.sin(this.heading) * step, nz = this.z + Math.cos(this.heading) * step;
+    if (!this._biomeOk(nx, nz)) {
+      this.heading += this.spec.flying ? 0.8 : 1.2;
+      this.speed *= 0.5;
+      this.target = { x: this.home.x, z: this.home.z };
+      this.pickTargetSoon = true;
+      return d;
+    }
     if (!this.spec.flying) {
       if (!this.canWalk(nx, nz)) {
         if (this.kind === 'human') this._easeOffWater(dt);
@@ -1455,18 +1486,18 @@ export class Predator {
 // ---------------------------------------------------------------- spawning / manager
 // where each species lives: weighted lists of biomes (the world is split into 11 distinct biomes)
 const HABITAT = {
-  gull:  [{ b: ['beach', 'estuary', 'headland', 'dunes'], share: 0.65 }, { b: ['town'], share: 0.2 }, { b: ['wetland', 'suburb'], share: 0.15 }],
+  gull:  [{ b: ['beach', 'estuary', 'headland', 'dunes'], share: 1 }],
   cat:   [{ b: ['suburb'], share: 0.8 }, { b: ['town'], share: 0.2 }],
-  dog:   [{ b: ['suburb'], share: 0.55 }, { b: ['farm'], share: 0.3 }, { b: ['town'], share: 0.15 }],
-  fox:   [{ b: ['bush'], share: 0.45 }, { b: ['farm', 'riverbank'], share: 0.35 }, { b: ['dunes'], share: 0.2 }],
+  dog:   [{ b: ['suburb'], share: 0.45 }, { b: ['farm'], share: 0.3 }, { b: ['town'], share: 0.15 }, { b: ['wasteland'], share: 0.1 }],
+  fox:   [{ b: ['bush'], share: 0.4 }, { b: ['farm', 'riverbank'], share: 0.35 }, { b: ['desert'], share: 0.25 }],
   crab:  [{ b: ['beach', 'headland'], share: 0.5 }, { b: ['wetland', 'estuary'], share: 0.5 }],
-  eagle: [{ b: ['bush', 'farm', 'riverbank', 'headland'], share: 1 }],
+  eagle: [{ b: ['bush', 'farm', 'riverbank', 'headland', 'desert', 'mudflat'], share: 1 }],
   human: [{ b: ['suburb', 'town'], share: 0.5 }, { b: ['beach', 'estuary'], share: 0.5 }],
-  magpie:     [{ b: ['suburb', 'farm', 'bush'], share: 1, tree: true }],
-  kookaburra: [{ b: ['bush', 'riverbank', 'farm'], share: 1, tree: true }],
-  snake: [{ b: ['bush', 'rainforest', 'riverbank', 'wetland'], share: 1 }],
-  goanna: [{ b: ['desert'], share: 1 }],
-  heron: [{ b: ['wetland', 'estuary'], share: 0.7 }, { b: ['riverbank'], share: 0.3 }],
+  magpie:     [{ b: ['suburb', 'farm', 'bush', 'town'], share: 1, tree: true }],
+  kookaburra: [{ b: ['bush', 'riverbank', 'farm', 'suburb', 'rainforest'], share: 1, tree: true }],
+  snake: [{ b: ['bush', 'rainforest', 'riverbank', 'wetland', 'desert', 'mudflat', 'wasteland'], share: 1 }],
+  goanna: [{ b: ['desert', 'bush', 'mudflat', 'wasteland'], share: 1 }],
+  heron: [{ b: ['wetland', 'estuary', 'mudflat'], share: 0.7 }, { b: ['riverbank'], share: 0.3 }],
 };
 const PERCH_TREES = new Set(['gum', 'oak', 'paperbark', 'willow']);
 
@@ -1528,6 +1559,7 @@ export class PredatorManager {
       if (eagles < wantE && (ground >= wantG || w.rnd() < 0.5)) kind = 'eagle';
       else if (w.tAt(x, z) > 0.86) { if (hh < 0.5 || w.tAt(x, z) > 1.0) continue; kind = w.rnd() < 0.5 ? 'gull' : 'crab'; }
       else { if (hh < 1.0 || w.waterAt(x, z)) continue; const r = w.rnd(); kind = r < 0.3 ? 'fox' : r < 0.55 ? 'dog' : r < 0.75 ? 'cat' : r < 0.9 ? 'magpie' : 'kookaburra'; }
+      if (!canLive(kind, w.biomeAt(x, z))) continue;
       const p = this.spawn(kind, x, z); p.far = true;
       if (kind === 'eagle') eagles++; else ground++;
     }
@@ -1561,7 +1593,9 @@ export class PredatorManager {
     if (w.weatherKind === 'storm' && storms < Math.round(4 * w.areaScale)) {
       const a = w.rnd() * 6.28, d = 60 + w.rnd() * 40;
       const x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
-      if (w.heightAt(x, z) > 0.4) { const g = this.spawn('gull', x, z); g.storm = true; }
+      const biome = w.biomeAt(x, z);
+      if (w.heightAt(x, z) > 0.4 && canLive('gull', biome)) { const g = this.spawn('gull', x, z); g.storm = true; }
+      else if (w.heightAt(x, z) > 1 && canLive('eagle', biome)) { const g = this.spawn('eagle', x, z); g.storm = true; }
     }
     this.farLife(dt, player);
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -1579,7 +1613,16 @@ export class PredatorManager {
       if (p.lineOn !== line) { p.lineOn = line; for (const h of p.hulls) h.visible = line; }
       if (p.dead) { p.updateDead(dt); continue; }
       if (!near) continue;
+      const px = p.x, pz = p.z;
       hurt += p.update(dt, player, this.world);
+      if (!p.debug && !p._biomeOk(p.x, p.z)) {
+        if (p.carrying) {
+          if (player?.carried?.by === p) { player.carried = null; player.invuln = Math.max(player.invuln || 0, 1.2); }
+          p.release();
+        }
+        p.x = px; p.z = pz; p.speed = 0;
+        p.target = { x: p.home.x, z: p.home.z };
+      }
       // ground-thump: every footfall of a heavy walker shakes the ground under the octopus (felt through the camera + a low thud)
       const wt = THUMP[p.kind];
       if (wt && p.speed > 0.8 && p.state !== 'perch') {
@@ -1618,6 +1661,7 @@ export class PredatorManager {
     if (A.length < 2) return 0;
     return separate(A, { cell: 3.5, passes: 4, apply: (a, dx, dz, dy) => {
       const p = a.p, nx = p.x + dx, nz = p.z + dz;
+      if (!p._biomeOk(nx, nz)) return;
       if (p.spec.flying) { p.x = nx; p.z = nz; if (dy && p.alt > 1) p.alt = Math.max(0.6, p.alt + dy); }
       else if (p.canWalk(nx, nz)) { const r = w.resolve(nx, nz, 0.5 * p.scale); p.x = r.x; p.z = r.z; if (dy && p.lift > 0.5) p.lift = Math.max(0, p.lift + dy); }
       a.x = p.x; a.z = p.z; a.y = (p.alt || 0) + (p.lift || 0);
