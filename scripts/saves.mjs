@@ -69,7 +69,7 @@ let before;
   });
   await page.keyboard.press('Tab'); await sleep(300);
   const s = await saved();
-  ok(!!s && s.v === 18 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
+  ok(!!s && s.v === 19 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
   ok(s && s.pearls === 12 && s.chest.length === 1 && s.chest[0].id === 'kelp' && s.chest[0].n === 2 && s.armour.equipped === 'light' && s.pearlGot.join() === 'pearl0' && s.abilities.inkCannon === 2 && s.abilities.bubbleCannon === 1 && s.abilities.superBurst === 0 && s.rangeBest === 17, 'the save holds pearls, the chest, armour, which pearls were picked up, abilities and the range best');
   ok(s && Math.abs(s.octo.x - before.pos.x) < 0.1 && Math.abs(s.octo.z - before.pos.z) < 0.1 && Math.abs(s.octo.health - before.health) < 0.3, 'the save holds position and health');
   ok(s && s.got.includes(before.id) && s.shells.o.length + s.shells.r.length === 1 && s.babies.length === 1 && s.dens.length === 1 && s.fx.ink === 3 && s.inv.counts.crab === 2, `it holds ${s && JSON.stringify({ got: s.got.includes(before.id), so: s.shells.o.length + s.shells.r.length, b: s.babies.length, d: s.dens.length, ink: s.fx.ink, crab: s.inv.counts.crab })} what was taken, the shell, the baby, the den, the ink and the satchel`);// what was taken, the shell, the baby, the den, the ink and the satchel');
@@ -157,7 +157,7 @@ let before;
   ok(p.state === 'playing' && Math.hypot(p.x - p.sx, p.z - p.sz) < 1 && Math.hypot(p.x - 120.5, p.z + 33.25) > 5, 'the old position is gone: the octopus begins at a start point of the one world');
   ok(p.crab === 2 && p.kelp === 3 && p.shield === 1 && p.ink === 2 && p.venom === true && p.kelpBuff > 30 && p.babies === 2 && p.shells === 3 && p.dens === 0 && p.run > 800, 'but the satchel, effects, babies, shells and clock were kept');
   await E(() => { const g = window.__game.game; g.setPaused(true); });
-  const v2 = await saved(); ok(v2 && v2.v === 18 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
+  const v2 = await saved(); ok(v2 && v2.v === 19 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
 }
 
 // ================================================================ damaged / future saves, new start, death
@@ -198,6 +198,56 @@ let before;
 }
 ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '\n' + problems.slice(0, 6).join('\n') : ''));
 {
+  await noAutosave();
+  await E((k) => {
+    const g = window.__game.game;
+    g.saveEnabled = true;
+    g.state = 'playing';
+    if (g.octopus) { g.octopus.alive = true; g.octopus.health = 80; }
+    if (g.hud?.el?.loading) g.hud.el.loading.hidden = true;
+    g.factoryUnlocked = false;
+    const f = g.world.landmarks.find((l) => l.kind === 'factory');
+    g.octopus.x = f.x + 3;
+    g.octopus.z = f.z + 14;
+    g.saveNow('prep');
+    g.saveEnabled = false;
+    const o = JSON.parse(localStorage.getItem(k));
+    o.v = 18;
+    delete o.factoryUnlocked;
+    localStorage.setItem(k, JSON.stringify(o));
+  }, KEY);
+  await load();
+  const locked = await E((k) => {
+    const g = window.__game.game;
+    const raw = JSON.parse(localStorage.getItem(k));
+    const door = g.view?.factory?.group?.getObjectByName('lock_door');
+    const f = g.world.landmarks.find((l) => l.kind === 'factory');
+    return { v: raw.v, open: g.factoryUnlocked === true, yaw: door ? door.rotation.y : null, seed: g.world.seed, dx: g.octopus.x - (f.x + 3), dz: g.octopus.z - (f.z + 14) };
+  }, KEY);
+  ok(locked.v === 18 && locked.open === false && locked.seed === 45 && Math.abs(locked.dx) < 1.5 && Math.abs(locked.dz) < 1.5 && locked.yaw != null && Math.abs(locked.yaw) < 0.02, `a v18 save loads locked, at the saved spot, and the door stays shut (${JSON.stringify(locked)})`);
+  await page.click('#play');
+  await sleep(200);
+  await E((k) => {
+    const g = window.__game.game;
+    g.caseFile.revealed = true;
+    g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
+    g.factoryUnlocked = true;
+    g.syncFactoryDoor(true);
+    g.saveNow('factory');
+    const raw = JSON.parse(localStorage.getItem(k));
+    if (raw.v !== 19) throw new Error('migrated save did not store v19');
+  }, KEY);
+  await noAutosave();
+  await load();
+  const kept = await E((k) => {
+    const g = window.__game.game;
+    const raw = JSON.parse(localStorage.getItem(k));
+    const door = g.view?.factory?.group?.getObjectByName('lock_door');
+    return { v: raw.v, open: raw.factoryUnlocked === true && g.factoryUnlocked === true, yaw: door ? door.rotation.y : 0, toasts: document.body.innerText.includes('Factory door unlocked') };
+  }, KEY);
+  ok(kept.v === 19 && kept.open && kept.yaw < -1.4 && !kept.toasts, `unlocking persists after reload with the door open and no new toast (${JSON.stringify(kept)})`);
+}
+{
   const { readSaveText, migrate, validateSave } = await import('../src/systems/save.js');
   const v15 = {
     v: 15, seed: 45, fresh: false, saved: 1,
@@ -211,8 +261,8 @@ ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '
     abilities: { inkCannon: 1, bubbleCannon: 0, superBurst: 0 }, rangeBest: 4,
   };
   const up = readSaveText(JSON.stringify(v15));
-  ok(up && up.v === 18 && Array.isArray(up.plotDecor) && up.plotDecor.length === 0 && up.decor.length === 1 && up.decor[0].id === 'pebble' && up.abilities.inkCannon === 1 && up.rangeBest === 4, 'a v15 save loads with an empty home-decor list and keeps placed den decor');
-  ok(migrate({ v: 19, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 19, seed: 1 })) === null, 'a v19 save is rejected');
+  ok(up && up.v === 19 && Array.isArray(up.plotDecor) && up.plotDecor.length === 0 && up.decor.length === 1 && up.decor[0].id === 'pebble' && up.abilities.inkCannon === 1 && up.rangeBest === 4, 'a v15 save loads with an empty home-decor list and keeps placed den decor');
+  ok(migrate({ v: 20, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 20, seed: 1 })) === null, 'a v20 save is rejected');
   const messy = validateSave({ ...up, plotDecor: ['jellyLantern', 'nope', 'jellyLantern', 'miniFountain', 4] });
   ok(messy && messy.plotDecor.join() === 'jellyLantern,miniFountain', 'home decor ids are deduped and unknown ids are dropped');
   const v17 = {
@@ -220,7 +270,7 @@ ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '
     missions: { met: ['sea', 'bush'], states: { ocean_baby_tide: 'completed', bush_predator_deter: 'completed' }, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null, nextFrom: null },
   };
   const earned = readSaveText(JSON.stringify(v17));
-  ok(earned && earned.v === 18 && earned.caseFile.clues.join() === 'sea,bush' && earned.caseFile.revealed === false && earned.caseFile.numbers.sea >= 1, 'a v17 save loads as version 18 with its earned clues');
+  ok(earned && earned.v === 19 && earned.caseFile.clues.join() === 'sea,bush' && earned.caseFile.revealed === false && earned.caseFile.numbers.sea >= 1, 'a v17 save loads as version 18 with its earned clues');
 }
 console.log(failed ? `${failed} check(s) FAILED` : 'all save checks passed');
 await browser.close();

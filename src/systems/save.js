@@ -20,10 +20,11 @@ import { cleanMarket, cleanChest, cleanArmour, clampPearls } from './market.js';
 import { cleanPowers, clampRangeBest } from './powers.js';
 import { cleanPlotDecor } from './plotDecor.js';
 import { cleanCaseFile } from './caseFile.js';
+import { cleanFactoryUnlocked } from './factoryLock.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -133,6 +134,8 @@ export const MIGRATIONS = {
   16: (o) => ({ ...o, v: 17, waypoint: null }),
   // v18 adds the Case File. Older saves gain their numbers on load, and clues already earned.
   17: (o) => ({ ...o, v: 18, caseFile: null }),
+  // v19 records whether the factory door has been unlocked.
+  18: (o) => ({ ...o, v: 19, factoryUnlocked: false }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -307,6 +310,7 @@ export function validateSave(o) {
     plotDecor: cleanPlotDecor(o.plotDecor),
     waypoint: cleanWaypoint(o.waypoint),
     caseFile: cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions)),
+    factoryUnlocked: cleanFactoryUnlocked(o.factoryUnlocked, cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions))),
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -361,6 +365,7 @@ export function snapshot(game) {
     plotDecor: cleanPlotDecor(game.plotDecor),
     waypoint: cleanWaypoint(game.waypoint),
     caseFile: cleanCaseFile(game.caseFile, w.seed, game.missions),
+    factoryUnlocked: cleanFactoryUnlocked(game.factoryUnlocked === true, game.caseFile),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -434,6 +439,7 @@ export function applySave(game, s) {
   game.journal.load(s.journal); game.journal.syncItems(game.inv);
   game.missions = cleanMissions(s.missions);
   game.caseFile = cleanCaseFile(s.caseFile, s.seed, game.missions);
+  game.factoryUnlocked = cleanFactoryUnlocked(s.factoryUnlocked, game.caseFile);
   if (s.babies?.length) game.journal.seeHow('baby');
   const e = game.env, E = s.env;
   e.t = E.t; e.abs = E.abs; e.kind = E.kind; e.target = E.target; e.timer = E.timer; e.heat = E.heat; e.rain = E.rain; e.dark = E.dark;

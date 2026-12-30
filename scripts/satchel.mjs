@@ -507,6 +507,8 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
       shapes: slots.every((s) => !!s.querySelector('svg')),
       code: root.querySelector('.case-code')?.textContent || '',
       hint: root.querySelector('.case-order')?.textContent || '',
+      orders: [...root.querySelectorAll('.case-order')].map((n) => n.textContent),
+      names: slots.map((s) => s.querySelector('small')?.textContent || '').join(','),
       wide: root.scrollWidth > root.clientWidth + 2,
       slotOverflow: slots.some((s) => { const r = s.getBoundingClientRect(); return r.right > box.right + 2 || r.left < box.left - 2; }),
     };
@@ -521,8 +523,20 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   for (const [w, h] of [[1280, 720], [390, 844], [360, 640], [844, 390]]) {
     await page.setViewport({ width: w, height: h });
     const fit = await showCase(allFile);
-    ok(fit.code === 'Vesper\'s code: 8 - 4 - 3 - 7 - 5 - 2' && /star, circle, hexagon, triangle, diamond, square/.test(fit.hint) && fit.digits === '472853' && fit.shapes && !fit.wide && !fit.slotOverflow, `the revealed Case File fits at ${w}×${h}`);
+    ok(fit.code === 'Vesper\'s code: 8 - 4 - 3 - 7 - 5 - 2' && /star, circle, hexagon, triangle, diamond, square/.test(fit.hint) && /different order/.test(fit.orders[1] || '') && fit.names === 'Circle,Triangle,Square,Star,Diamond,Hexagon' && fit.digits === '472853' && fit.shapes && !fit.wide && !fit.slotOverflow, `the revealed Case File fits at ${w}×${h}`);
   }
+  await page.setViewport({ width: 1440, height: 900 });
+  const unlocked = await E(() => {
+    const g = window.__game.game;
+    g.factoryUnlocked = true;
+    g.openSatchel();
+    g.satchel.setTab('missions');
+    g.satchel.render();
+    const lines = [...document.querySelectorAll('#satchel .case-order')].map((n) => n.textContent);
+    g.factoryUnlocked = false;
+    return lines.join(' | ');
+  });
+  ok(/factory door is unlocked/.test(unlocked), 'an unlocked door replaces the lock hint in the Case File');
   await page.setViewport({ width: 1440, height: 900 });
   await E(() => window.__game.setTab('journal'));
   await sleep(100);

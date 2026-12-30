@@ -17,6 +17,7 @@ import { SEA_CAVE_SPECS, resolveSeaCaveWalls } from './seaCaveSpots.js';
 import { hasBlenderLandscape, blenderLandscapeHeightAt } from './landscapeModel.js';
 import { planVillage } from './villagePlan.js';
 import { fitSolidColliders, orientBox } from './solidColliders.js';
+import { addFactoryYardColliders } from './factoryColliders.js';
 
 const ss = smoothstep;
 void WALL;
@@ -185,6 +186,7 @@ export class WorldData {
     }
     fitSolidColliders(this);
     this._wideCol = true;
+    addFactoryYardColliders(this);
   }
 
   // ---------------- coordinates ----------------------------------------------------

@@ -25,6 +25,7 @@ import { Gatherer } from './systems/gather.js';
 import { Abilities } from './systems/abilities.js';
 import { Inventory, FX, POLLEN, POLLEN_COLOR, loreOf, pollenOf } from './systems/items.js';
 import { Satchel } from './ui/satchel.js';
+import { FactoryLockUI } from './ui/factoryLock.js';
 import { DialogueUI } from './ui/dialogue.js';
 import { Clock } from './ui/clock.js';
 import { MiniMap } from './ui/minimap.js';
@@ -58,6 +59,8 @@ import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel
 import { rewardEntries } from './systems/rewardInfo.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from './systems/caseFile.js';
+import { canUseLock, checkLock, correctWheels, emptyWheels, DOOR_OPEN_ANGLE } from './systems/factoryLock.js';
+import { openFactoryDoorCollider } from './world/factoryColliders.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
@@ -183,6 +186,11 @@ export class Game {
     this._atRange = false;
     this.missions = emptyMissions();
     this.caseFile = emptyCaseFile(CONFIG.worldSeed);
+    this.factoryUnlocked = false;
+    this.factoryWheels = emptyWheels();
+    this.factoryLockOpen = false;
+    this.factoryLockUi = new FactoryLockUI(this);
+    this._doorMsgAt = -100;
     this.session = null;
     this.talking = false;
     document.getElementById('mission-pin')?.addEventListener('click', () => { this._pinFold = !this._pinFold; this.updatePin(); });
@@ -223,10 +231,11 @@ export class Game {
     this.input.onKey = (e) => {
       if (this.dev?.key(e)) return;                 // dev tools: Enter opens the command box; while flying they take every key
       if (e.code === 'KeyN' && !e.repeat && this.state !== 'menu') this.cycleSound();
+      if (this.factoryLockOpen) { this.factoryLockUi?.onKey(e); return; }
       if (this.satchelOpen) { this.satchelKey(e); return; }
       if (e.code === 'KeyP' && !e.repeat && (this.state === 'playing' || this.photo?.on)) {
         this.input.pressed.delete('KeyP');
-        if (!this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.paused && !this.dev?.busy) {
+        if (!this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && !this.paused && !this.dev?.busy) {
           if (this.photo?.on) this.photo.exit();
           else this.photo?.enter();
         }
@@ -273,14 +282,14 @@ export class Game {
       if (e.code === 'KeyG' && !e.repeat && this.state === 'playing') {
         const tag = e.target?.tagName;
         const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable;
-        if (!typing && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.photo?.on && !this.paused && !this.dev?.busy) {
+        if (!typing && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && !this.photo?.on && !this.paused && !this.dev?.busy) {
           this.input.pressed.delete('KeyG');
           this.guide?.toggle();
         }
         return;
       }
       if (e.code === 'KeyM' && !e.repeat && this.state === 'playing') { this.toggleMini(); return; }
-      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.photo?.on && !this.paused) {
+      if (/^Digit[1-4]$/.test(e.code) && !e.repeat && this.state === 'playing' && !this.satchelOpen && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && !this.photo?.on && !this.paused) {
         this.useQuick(+e.code.slice(5) - 1);
         return;
       }
@@ -506,6 +515,13 @@ void main(){
     this.journal.reset();
     this.missions = emptyMissions();
     this.caseFile = emptyCaseFile(s);
+    this.factoryUnlocked = false;
+    this.factoryWheels = emptyWheels();
+    this._lockAnswer = null;
+    this.factoryLockOpen = false;
+    this._lockWobble = false;
+    this.factoryLockUi?.close();
+    if (this.input) this.input.suppressLook = false;
     this.waypoint = null;
     this._stepSeen = null;
     this.stalls = emptyMarket();
@@ -550,6 +566,7 @@ void main(){
     this.explored = new Set(); this.trail = []; this.saveT = 0; this.pendingSave = null;
     if (save) { applySave(this, save); this.pendingSave = save; }
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
+    this.syncFactoryDoor(true);
     // banded: every game begins in the sea, so the sea moment is the homecoming (back to the water after going inland, to the town or beyond)
     this.inland = !this.world.banded || [...this.explored].some((n) => { const c = unpackCell(n); return this.world.bandAt(c.ix * 100 + 50, c.iz * 100 + 50) >= 2; });
     if (this.reef) this.reef.seen = !!this.levels.st.grotto;
@@ -620,7 +637,8 @@ void main(){
     if (locked) { if (this._reLock) { clearTimeout(this._reLock); this._reLock = null; } if (this.satchelOpen) this.closeSatchel(); if (!this._rebuilding) this.setPaused(false); return; }
     if (!locked && this.photo?.on) return;   // a click on the photo strip drops the lock; that is not a pause
     if (this._photoLeave) { this._photoLeave = false; return; }
-    if (this.talking || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this._rebuilding) return;
+    if (this.talking || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this._rebuilding) return;
+    if (!locked && this.input._selfUnlock && performance.now() - this.input._selfUnlock < 2000) return;
     if (this.state === 'playing' && this.input.everLocked) {
       if (this._escAt && performance.now() - this._escAt < 280) return;
       this._lockPauseAt = performance.now();
@@ -753,11 +771,12 @@ void main(){
       if (this.armourOpen) this.closeArmour();
       if (this.abilityOpen) this.closeAbility();
       if (this.plotDecorOpen) this.closePlotDecor();
+      if (this.factoryLockOpen) this.closeFactoryLock();
       this.setPaused(true);
       return;
     }
     if (inp.bag && this.state === 'playing' && !this.satchelOpen) { this.openSatchel(); return; }
-    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); if (this.chestOpen) this.closeChest(); if (this.armourOpen) this.closeArmour(); if (this.abilityOpen) this.closeAbility(); if (this.plotDecorOpen) this.closePlotDecor(); this.setPaused(true); return; }
+    if (inp.pause && this.state === 'playing') { if (this.session) this.closeTalk(); if (this.marketOpen) this.closeMarket(); if (this.chestOpen) this.closeChest(); if (this.armourOpen) this.closeArmour(); if (this.abilityOpen) this.closeAbility(); if (this.plotDecorOpen) this.closePlotDecor(); if (this.factoryLockOpen) this.closeFactoryLock(); this.setPaused(true); return; }
     if (inp.satchel && this.state === 'playing') { this.openSatchel(); return; }
     const o = this.octopus, world = this.world;
     const playing = this.state === 'playing';
@@ -770,7 +789,12 @@ void main(){
 
     if (this.places?.locking) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
-    if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && inp.talk) {
+    let openedLock = false;
+    if (this.factoryLockOpen && (!o?.alive || this.state !== 'playing')) this.closeFactoryLock();
+    if (playing && this.factoryLockOpen && !openedLock) {
+      if (inp.gp?.talk) this.closeFactoryLock();
+      else this.factoryLockUi?.readPad(inp.gp);
+    } else if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && inp.talk) {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
       else if (this.village?.stallNear(o.x, o.z, 3.2)) { this.openMarket(); justOpened = true; }
@@ -781,16 +805,18 @@ void main(){
       else if (this.village?.benchNear(o.x, o.z, 3.2)) { this.openPlotDecor(); justOpened = true; }
       else if (this.seaCaves?.tryClaimReward(o, 3.6)) { justOpened = true; }
       else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
+      else if (this.factoryDoorNear()) { this.onFactoryTalk(); openedLock = !!this.factoryLockOpen; justOpened = true; }
     }
     const talking = !!(playing && this.session && !this.session.closed);
-    const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen));
+    const marketing = !!(playing && (this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen));
     this.talking = talking;
     if (world) { world.talking = talking; world.sunny = this.env?.kind === 'clear' || this.env?.kind === 'heatwave'; }
     o.dialogueSafe = talking || marketing;
     o.polish = this.stalls?.polish ? 0.08 : 0;
     o.shopArmor = armourCut(this.armour);
     o.armourSwim = armourSwim(this.armour);
-    if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; }
+    if (talking || marketing) { control.mx = 0; control.mz = 0; control.camo = false; control.sprint = false; control.climbKey = false; }
+    if (this.factoryLockOpen) inp.squeeze = false;
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     o.reducedMotion = !!this.reduced;
@@ -985,6 +1011,8 @@ void main(){
     this.updateWayScreen();
     const tower = !!this.places?.tower;
     const viewAt = (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
+    if (this.view) this.view.reducedMotion = !!this.reduced;
+    this.syncFactoryWheels(false);
     if (!this.seaCaves?.indoor) this.view.update(dt, viewAt, this.camera);
     if ((this.places?.indoor && !tower || this.seaCaves?.indoor) && this.view) this.view.root.visible = false;
     this.updateCamera(dt);
@@ -997,6 +1025,8 @@ void main(){
     if (playing) this.updateAmbient(dt);
     this.audio.update(dt, {
       coast, ambient: this.atmo.ambient, cam: this.camera, health: o.health, moving: o.moving, swim: o.swim, night: world.night,
+      indoor: !!this.places?.indoor,
+      factory: this.factoryAudio(o),
       car: this.carInfo ? { dist: this.carInfo.dist, x: this.carInfo.x, y: world.heightAt(this.carInfo.x, this.carInfo.z) + 1, z: this.carInfo.z, horn: this.carInfo.horn, speed: this.carInfo.speed } : null,
     });
     if (this.audio.croakBeat !== this._croakHeard) {
@@ -1021,9 +1051,10 @@ void main(){
       const plot = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.plotNear(o.x, o.z);
       const bench = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
       const caveChest = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !this.places?.indoor && this.ewokCaves?.nearChest(o.x, o.z, 3.3);
-      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      const factory = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && playing && !talking && !marketing && this.factoryDoorNear();
+      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !factory && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
       this._atRange = !!(playing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 8));
-      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest);
+      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest || factory);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (chest) hint.textContent = 'Press E — Storage chest';
       else if (armour) hint.textContent = 'Press E — Armourer';
@@ -1033,9 +1064,11 @@ void main(){
       else if (plot) hint.textContent = 'Home Plot. Open the Satchel with Tab, choose Den, and place it in the marked square. Then decorate it with things you carry.';
       else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench. Press E — Home decor.';
       else if (caveChest) hint.textContent = 'E · Open Cave Chest (+20 Pearls)';
+      else if (factory) hint.textContent = this.factoryPrompt();
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
     }
+    if (playing && this.factoryUnlocked && !this.factoryLockOpen && !talking && !marketing) this.noteDoorwayWalk();
     if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
     if (playing && this.chestOpen && !this.places?.indoor && !this.village?.chestNear(o.x, o.z, 4.4)) this.closeChest();
     if (playing && this.armourOpen && !this.places?.indoor && !this.village?.armourNear(o.x, o.z, 4.4)) this.closeArmour();
@@ -1633,7 +1666,7 @@ void main(){
       'The old factory in the wasteland was left running long ago, and nobody looks after it now. Its machines keep going, and oil drips from them into the river, which carries it all the way down to the sea.',
       'Each friend gave you a number marked with a shape. The shapes show the order: star, circle, hexagon, triangle, diamond, square.',
       `The code is ${shown}.`,
-      'The factory door has a combination lock. We\'ll work out how to open it together soon.',
+      'The factory door has a combination lock with a shape for each wheel. Find the factory in the wasteland and match the shapes to your Case File.',
     ];
   }
   offerCaseReveal(session, afterHandIn) {
@@ -1647,6 +1680,129 @@ void main(){
     this.caseFile.revealed = true;
     session.caseRevealPending = false;
     this.saveSoon?.('case');
+  }
+  factoryLandmark() {
+    return (this.world?.landmarks || []).find((l) => l.kind === 'factory') || null;
+  }
+  factoryLocal() {
+    const f = this.factoryLandmark();
+    const o = this.octopus;
+    if (!f || !o) return null;
+    return { f, lx: o.x - f.x, lz: o.z - f.z, dy: Math.abs((o.y || 0) - f.y) };
+  }
+  factoryDoorNear() {
+    if (this.places?.indoor) return false;
+    const loc = this.factoryLocal();
+    if (!loc || loc.dy > 3) return false;
+    return loc.lx >= -0.2 && loc.lx <= 6.6 && loc.lz >= 7.2 && loc.lz <= 11.0;
+  }
+  factoryPrompt() {
+    const pad = !!this.input?.pad?.connected;
+    const key = pad ? 'Press R3' : this.mobile ? 'Tap Talk' : 'Press E';
+    if (this.factoryUnlocked) return key + ' — Open doorway';
+    if (this.caseFile?.revealed) return key + ' — Factory lock';
+    return key + ' — Factory door';
+  }
+  onFactoryTalk() {
+    if (this.factoryUnlocked) { this.showDoorwayLine(); return; }
+    if (!canUseLock(this.caseFile)) {
+      this.notice('Locked tight. Maybe the elders know something…');
+      return;
+    }
+    this.openFactoryLock();
+  }
+  openFactoryLock() {
+    if (this.factoryLockOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.satchelOpen || this.photo?.on || this.paused || this.state !== 'playing') return false;
+    if (!canUseLock(this.caseFile)) return false;
+    this.factoryLockOpen = true;
+    if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
+    if (this.input) this.input.suppressLook = true;
+    this.factoryLockUi?.open();
+    this.input?.releaseLock?.();
+    return true;
+  }
+  closeFactoryLock(relock = true) {
+    if (!this.factoryLockOpen) return false;
+    this.factoryLockOpen = false;
+    if (this.input) {
+      this.input.suppressLook = false;
+      this.input.keys.clear();
+      this.input.pressed.clear();
+    }
+    this.factoryLockUi?.close();
+    if (this.octopus) this.octopus.dialogueSafe = !!(this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen);
+    if (relock && this.state === 'playing' && !this.paused && !this.satchelOpen) this.input?.requestLock?.();
+    return true;
+  }
+  tryFactoryCode() {
+    if (!this.factoryLockOpen || this._lockWobble || this.factoryUnlocked) return;
+    if (checkLock(this.caseFile, this.factoryWheels)) { this.unlockFactory(); return; }
+    this.audio?.lockWrong?.();
+    this.factoryLockUi?.wobble(!!this.reduced);
+    this._lockWobble = true;
+    setTimeout(() => { this._lockWobble = false; }, 350);
+  }
+  unlockFactory() {
+    if (this.factoryUnlocked) return;
+    this.factoryUnlocked = true;
+    this._lockAnswer = correctWheels(this.caseFile);
+    this.saveNow('factory');
+    this.closeFactoryLock();
+    this.audio?.lockOpen?.();
+    this.playHud?.rewardToast?.({
+      heading: 'Factory door unlocked',
+      subtitle: 'The old wasteland factory',
+      description: 'The wheels click into place and the big door swings open.',
+      entries: [{ icon: 'case_file', label: 'Factory door opened' }],
+      icon: 'case_file',
+    });
+    const swing = () => {
+      this.audio?.doorOpen?.();
+      const fac = this.view?.factory;
+      if (fac) fac.setDoor(true, !!this.reduced);
+      else this.finishFactoryDoor();
+      if (this.reduced) this.finishFactoryDoor();
+    };
+    if (this.reduced) swing();
+    else setTimeout(swing, 250);
+  }
+  finishFactoryDoor() {
+    if (!this.world) return;
+    openFactoryDoorCollider(this.world, DOOR_OPEN_ANGLE);
+    const o = this.octopus;
+    if (!o) return;
+    const r = this.world.resolve(o.x, o.z, 0.55);
+    if (r && (r.x !== o.x || r.z !== o.z)) { o.x = r.x; o.z = r.z; }
+  }
+  syncFactoryDoor(snap) {
+    const fac = this.view?.factory;
+    if (fac) fac.onOpened = () => this.finishFactoryDoor();
+    if (this.factoryUnlocked && !this._lockAnswer) this._lockAnswer = correctWheels(this.caseFile);
+    this.syncFactoryWheels(!!snap || !!this.factoryUnlocked || !!this.reduced);
+    if (fac) fac.setDoor(!!this.factoryUnlocked, !!snap || !!this.reduced);
+    if (snap && this.factoryUnlocked) this.finishFactoryDoor();
+  }
+  syncFactoryWheels(immediate) {
+    const fac = this.view?.factory;
+    if (!fac) return;
+    const values = this.factoryUnlocked ? (this._lockAnswer || correctWheels(this.caseFile) || this.factoryWheels) : this.factoryWheels;
+    fac.setWheels(values, !!immediate || !!this.reduced || !!this.factoryUnlocked);
+  }
+  factoryAudio(o) {
+    const f = this.factoryLandmark();
+    if (!f || !o) return null;
+    return { dist: Math.hypot(o.x - f.x, o.z - f.z), open: !!this.factoryUnlocked };
+  }
+  showDoorwayLine() {
+    this.notice('It\'s a dark doorway, and the machines rumble softly inside… Let\'s get ready before going in.');
+    this._doorMsgAt = this.runTime || 0;
+  }
+  noteDoorwayWalk() {
+    const loc = this.factoryLocal();
+    if (!loc || loc.dy > 3) return;
+    if (loc.lx < 0.6 || loc.lx > 5.4 || loc.lz < 7.2 || loc.lz > 8.0) return;
+    if ((this.runTime || 0) - (this._doorMsgAt || -100) < 8) return;
+    this.showDoorwayLine();
   }
   openTalk(npcId) {
     if (!this.missions) return;
@@ -1682,7 +1838,7 @@ void main(){
     if (this.state === 'playing') this.input?.requestLock?.();
   }
   openMarket() {
-    if (this.marketOpen || this.session || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.state !== 'playing') return false;
+    if (this.marketOpen || this.session || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this.state !== 'playing') return false;
     this.marketOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; this.octopus.polish = this.stalls?.polish ? 0.08 : 0; }
     this.marketUi?.open();
@@ -1698,7 +1854,7 @@ void main(){
     return true;
   }
   openChest() {
-    if (this.chestOpen || this.session || this.marketOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.state !== 'playing') return false;
+    if (this.chestOpen || this.session || this.marketOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this.state !== 'playing') return false;
     this.chestOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.chestUi?.open();
@@ -1714,7 +1870,7 @@ void main(){
     return true;
   }
   openArmour() {
-    if (this.armourOpen || this.session || this.marketOpen || this.chestOpen || this.abilityOpen || this.plotDecorOpen || this.state !== 'playing') return false;
+    if (this.armourOpen || this.session || this.marketOpen || this.chestOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this.state !== 'playing') return false;
     this.armourOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.armourUi?.open();
@@ -1730,7 +1886,7 @@ void main(){
     return true;
   }
   openAbility() {
-    if (this.abilityOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.plotDecorOpen || this.state !== 'playing') return false;
+    if (this.abilityOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.plotDecorOpen || this.factoryLockOpen || this.state !== 'playing') return false;
     this.abilityOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.abilityUi?.open();
@@ -1746,7 +1902,7 @@ void main(){
     return true;
   }
   openPlotDecor() {
-    if (this.plotDecorOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.state !== 'playing') return false;
+    if (this.plotDecorOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.factoryLockOpen || this.state !== 'playing') return false;
     this.plotDecorOpen = true;
     if (this.octopus) { this.octopus.dialogueSafe = true; this.octopus.camoWanted = false; }
     this.plotDecorUi?.open();
@@ -1762,7 +1918,7 @@ void main(){
     return true;
   }
   panelsBusy() {
-    return !!(this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.paused || this.photo?.on || this.satchelOpen);
+    return !!(this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this.paused || this.photo?.on || this.satchelOpen);
   }
   startRange() {
     if (this.rangeOn || this.panelsBusy()) return false;
@@ -2133,7 +2289,7 @@ void main(){
     b.disabled = !ready;
   }
   useQuick(i) {
-    if (this.state !== 'playing' || this.paused || this.satchelOpen) return false;
+    if (this.state !== 'playing' || this.paused || this.satchelOpen || this.factoryLockOpen) return false;
     const s = quickSlots(this)[i];
     if (!s) return false;
     if (s.kind === 'item') return !!this.abilities?.use(s.id);
@@ -2153,7 +2309,7 @@ void main(){
     if (!p && !esc) return;
     if (p) pr.delete('KeyP');
     if (esc) pr.delete('Escape');
-    if (this.satchelOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.paused || this.dev?.busy || this.state !== 'playing') return;
+    if (this.satchelOpen || this.session || this.marketOpen || this.chestOpen || this.armourOpen || this.abilityOpen || this.plotDecorOpen || this.factoryLockOpen || this.paused || this.dev?.busy || this.state !== 'playing') return;
     if (esc) { this._photoLeave = true; this.photo.exit(); return; }
     if (p) this.photo.toggle();
   }
@@ -2169,6 +2325,9 @@ void main(){
     if (this.dev?.busy) { if (this.dev.fly) this.dev.update(dt); this.render(); this.frame++; this.raf = requestAnimationFrame(this.tick); return; }   // typing a dev command or flying: the world waits
     if (!this.paused) this.update(dt);
     else {
+      if (this.factoryUnlocked && this.view?.factories) {
+        for (const fac of this.view.factories) fac.update(dt, { dist: 0, reduced: !!this.reduced });
+      }
       if (this.input._menuEdge) {
         this.input._menuEdge = false;
         if (this.satchelOpen) this.closeSatchel();

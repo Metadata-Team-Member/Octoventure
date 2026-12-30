@@ -745,6 +745,11 @@ export class Satchel {
       const val = document.createElement('b');
       val.textContent = got && Number.isInteger(digit) ? String(digit) : '?';
       slot.append(shape, val);
+      if (cf.revealed && hasAllClues(cf) && got) {
+        const name = document.createElement('small');
+        name.textContent = shapeName;
+        slot.append(name);
+      }
       slots.append(slot);
     }
     nums.append(label, slots);
@@ -757,7 +762,12 @@ export class Satchel {
       const order = document.createElement('p');
       order.className = 'case-order';
       order.textContent = 'Shape order: star, circle, hexagon, triangle, diamond, square.';
-      section.append(line, order);
+      const lock = document.createElement('p');
+      lock.className = 'case-order';
+      lock.textContent = this.game.factoryUnlocked
+        ? '✓ The factory door is unlocked. The machines rumble softly behind the doorway.'
+        : 'The factory lock has its wheels in a different order. Match each shape on the door to the number marked with that shape here. Press G for the Guide to the factory door.';
+      section.append(line, order, lock);
     } else if (found.size) {
       const hint = document.createElement('p');
       hint.className = 'case-order';

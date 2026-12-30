@@ -2,6 +2,7 @@
 // leads around buildings, fences and walls. Off by default. One instanced bubble draw, one beacon draw.
 import * as THREE from 'three';
 import { trackedId, stepStatus, stepWhere, activeNext } from './missions.js';
+import { canUseLock, factoryDoorPoint } from './factoryLock.js';
 import { caveDeckAt, caveLocal, TUNNEL_LEN } from '../world/ewokCaveSpots.js';
 import { standHeightAt } from '../world/village.js';
 
@@ -152,6 +153,10 @@ export class Guide {
     const g = this.game, w = g.world;
     if (!w) return null;
     if (g.waypoint) return { x: g.waypoint.x, z: g.waypoint.z, dip: !!g.waypoint.dip };
+    if (canUseLock(g.caseFile) && !g.factoryUnlocked) {
+      const door = factoryDoorPoint(w);
+      if (door) return { x: door.x, z: door.z, y: door.y, label: 'Factory door' };
+    }
     const nxt = activeNext(g.missions);
     if (nxt) {
       const p = g.placeOf?.('npc:' + nxt);

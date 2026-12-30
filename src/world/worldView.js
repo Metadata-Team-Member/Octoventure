@@ -24,6 +24,7 @@ import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
 import { EDGE, HAVEN, SHORE_Z, walkBox, isDryWasteland } from './bands.js';
 import { createWindmillBoabMesh, boabSwayU } from './windmillBoabModel.js';
+import { createFactoryMesh } from './factoryModel.js';
 import { blenderPuddle } from './puddleModel.js';
 import { blenderLandscapeData } from './landscapeModel.js';
 
@@ -323,17 +324,21 @@ export class WorldView {
     this._uTime = { value: 0 };
     this._uDay = { value: 1 };
     this._uMobile = { value: this.mobile ? 1 : 0 };
-    this._uSand = { value: new THREE.Color(0xad9974) };
-    this._uDamp = { value: new THREE.Color(0x705b42) };
+    this._uSand = { value: new THREE.Color(0x978f7c) };
+    this._uDamp = { value: new THREE.Color(0x655d4c) };
+    this._uPebble = { value: new THREE.Color(0x3f403c) };
+    this._uPebbleTop = { value: new THREE.Color(0x625e50) };
     this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
     this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
-    addPatch(this.terrainMat, 'shore3', (sh) => {
+    addPatch(this.terrainMat, 'shore4', (sh) => {
       sh.uniforms.uSea = this._uSea;
       sh.uniforms.uTime = this._uTime;
       sh.uniforms.uDay = this._uDay;
       sh.uniforms.uMobile = this._uMobile;
       sh.uniforms.uSand = this._uSand;
       sh.uniforms.uDamp = this._uDamp;
+      sh.uniforms.uPebble = this._uPebble;
+      sh.uniforms.uPebbleTop = this._uPebbleTop;
       sh.uniforms.uHaven = this._uHaven;
       sh.uniforms.uChannel = this._uChannel;
       sh.vertexShader = sh.vertexShader
@@ -347,13 +352,28 @@ uniform float uDay;
 uniform float uMobile;
 uniform vec3 uSand;
 uniform vec3 uDamp;
+uniform vec3 uPebble;
+uniform vec3 uPebbleTop;
 uniform vec4 uHaven;
 uniform vec3 uChannel;
 varying float vShore;
 varying float vGround;
 varying vec2 vGroundXZ;
 float gHavenMask;
-vec3 gHavenSand;`)
+vec3 gHavenSand;
+float havenHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float havenNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = havenHash(i);
+  float b = havenHash(i + vec2(1.0, 0.0));
+  float c = havenHash(i + vec2(0.0, 1.0));
+  float d = havenHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
             float depth = uSea - vGround;
@@ -379,24 +399,48 @@ vec3 gHavenSand;`)
             vec2 p = vGroundXZ;
             float dist = distance(cameraPosition.xz, p);
             float detail = uMobile > 0.5 ? 0.28 : (1.0 - smoothstep(16.0, 48.0, dist));
-            float rip = sin(dot(p, vec2(0.8, 0.6)) * 4.2 + 1.6 * sin(p.x * 0.21 + uTime * 0.15) + 1.2 * sin(p.y * 0.17 - uTime * 0.11));
-            float ripN = rip * 0.5 + 0.5;
-            float shade = mix(0.75, 1.06, smoothstep(0.0, 1.0, ripN));
-            sand *= mix(1.0, shade, mix(0.35, 1.0, detail));
-            float grain = fract(sin(dot(floor(p * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
-            sand *= mix(1.0, 0.9 + 0.16 * grain, detail);
-            float speck = step(0.992, fract(sin(dot(floor(p * 5.5), vec2(27.1, 91.7))) * 31415.9));
-            sand = mix(sand, sand * 0.42, speck * detail);
             float field = sin(p.x * 0.085 + 1.7) * sin(p.y * 0.073 - 0.4) * 0.65 + sin(p.x * 0.041 - p.y * 0.033) * 0.35;
             float dampM = smoothstep(0.16, 0.46, field * 0.5 + 0.5);
             float rimD = smoothstep(0.08, 0.2, field * 0.5 + 0.5) * (1.0 - smoothstep(0.42, 0.62, field * 0.5 + 0.5));
             vec3 dampCol = mix(uDamp, uDamp * 1.22 + uSand * 0.15, clamp(rimD * 1.6, 0.0, 1.0));
-            sand = mix(sand, dampCol, dampM);
+            sand = mix(sand, dampCol, dampM * 0.55);
+            float n1 = havenNoise(p * 0.16);
+            float n2 = havenNoise(p * 0.43 + vec2(7.3, 2.1));
+            float clump = n1 * 0.70 + n2 * 0.30;
+            float mound = smoothstep(0.38, 0.68, clump);
+            float smallN = 0.0;
+            float slope = 0.0;
+            if (uMobile < 0.5) {
+              smallN = havenNoise(p * 1.15 + vec2(3.1, 8.7));
+              slope = n1 - havenNoise((p + vec2(0.85, 0.45)) * 0.16);
+            }
+            float smallM = smoothstep(0.42, 0.72, smallN) * detail;
+            float rip = sin(dot(p, vec2(0.8, 0.6)) * 2.6 + 3.0 * clump + 1.2 * sin(p.y * 0.17));
+            float ripN = rip * 0.5 + 0.5;
+            float ripVar = mix(0.45, 1.0, havenNoise(p * 0.07 + vec2(4.2, 1.7)));
+            float heightV = mound * 0.78 + smallM * 0.18 + (ripN - 0.5) * 0.22 * ripVar + slope * 0.18;
+            float shade = mix(0.68, 1.08, smoothstep(-0.05, 0.95, heightV));
+            sand *= shade;
+            float grain = fract(sin(dot(floor(p * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+            sand *= mix(1.0, 0.9 + 0.16 * grain, detail);
+            vec2 cell = floor(p / 1.3);
+            vec2 cf = (p / 1.3) - cell;
+            float hasP = step(0.70, havenHash(cell));
+            vec2 centre = vec2(0.22 + 0.56 * havenHash(cell + vec2(3.1, 1.7)), 0.22 + 0.56 * havenHash(cell + vec2(8.7, 4.2)));
+            float rad = 0.08 + 0.08 * havenHash(cell + vec2(2.4, 6.5));
+            vec2 dlt = (cf - centre) * 1.3;
+            float ell = length(dlt) / max(rad, 0.04);
+            float pebble = (1.0 - smoothstep(0.72, 1.05, ell)) * hasP * detail;
+            float top = smoothstep(-0.2, 0.85, -dlt.y / max(rad, 0.04));
+            vec3 pebCol = mix(uPebble, uPebbleTop, top * 0.7);
+            float shad = (1.0 - smoothstep(0.85, 1.55, length(dlt - vec2(0.07, 0.05)) / max(rad, 0.04))) * hasP * detail * (1.0 - pebble);
+            sand = mix(sand, sand * 0.78, clamp(shad, 0.0, 0.65));
+            sand = mix(sand, pebCol, clamp(pebble, 0.0, 1.0));
             float c1 = sin(p.x * 1.7 + p.y * 0.4 + uTime * 0.35);
             float c2 = sin(p.x * 0.45 - p.y * 1.6 - uTime * 0.28);
             float cau = pow(max(c1, 0.0), 8.0) + pow(max(c2, 0.0), 8.0);
             if (uMobile > 0.5) cau *= 0.4;
-            sand += vec3(0.088, 0.104, 0.096) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
+            sand += vec3(0.064, 0.076, 0.074) * cau * mix(0.25, 1.0, uDay) * mix(0.35, 1.0, detail);
             gHavenSand = sand;
             vec3 lit = mix(diffuseColor.rgb, bed, under * 0.86 * (1.0 - wetMask));
             diffuseColor.rgb = mix(lit, sand, wetMask);
@@ -1116,6 +1160,7 @@ vec3 gHavenSand;`)
       a.push(p);
     }
     for (const [kind, list] of byKind) {
+      if (kind === 'factory' && this._placeFactories(list, g)) continue;
       const mesh = instancedSeat(this.world, this._propGeo(kind), this.landMat, list, 'prop', kind, (o, c) => c.setScalar(o.tint ?? 1));
       mesh.castShadow = this.shadows; g.add(mesh);
     }
@@ -1132,6 +1177,27 @@ vec3 gHavenSand;`)
     }
     this.landmarkGroup = g;
     this.root.add(g);
+  }
+
+  _placeFactories(list, g) {
+    if (!this.factoryMat) {
+      this.factoryMat = this.track(toonMat({ vertexColors: true, roughness: 0.9, fog: false, side: THREE.DoubleSide, color: 0xb0b0b0, emissive: 0x606a70 }));
+    }
+    const built = [];
+    for (const p of list) {
+      const mesh = createFactoryMesh(this.factoryMat, this.shadows);
+      if (!mesh) return false;
+      mesh.group.position.set(p.x, p.y ?? 0, p.z);
+      mesh.group.rotation.y = 0;
+      mesh.group.scale.set(1, 1, 1);
+      g.add(mesh.group);
+      built.push(mesh);
+    }
+    if (!built.length) return false;
+    this.factories = built;
+    this.factory = built[0];
+    this.usedFactoryModel = true;
+    return true;
   }
 
   // ------------------------------------------------------------ Blender-sculpted landscape tiles & alpine mountain ranges
@@ -1628,6 +1694,20 @@ vec3 gHavenSand;`)
       this.landMat.emissive.copy(this.scene.fog.color).multiplyScalar(0.55);
       const lum = 0.2 + 0.5 * clamp((this.scene.fog.color.r + this.scene.fog.color.g + this.scene.fog.color.b) / 2.2, 0, 1);
       this.landMat.color.setScalar(lum);
+      if (this.factoryMat) {
+        this.factoryMat.emissive.copy(this.landMat.emissive);
+        this.factoryMat.color.copy(this.landMat.color);
+      }
+    }
+    if (this.factories && this.factories.length) {
+      const px = playerPos ? playerPos.x : 0;
+      const pz = playerPos ? playerPos.z : 0;
+      for (let i = 0; i < this.factories.length; i++) {
+        const fac = this.factories[i];
+        const fp = fac.group.position;
+        const dist = playerPos ? Math.hypot(px - fp.x, pz - fp.z) : 0;
+        fac.update(dt, { dist, reduced: !!this.reducedMotion });
+      }
     }
     this.waterMat.emissive?.setHex(0x0a2a3c);
     this.waterMat.emissiveIntensity = 0.25 + 0.08 * Math.sin(t * 2);
@@ -1753,7 +1833,7 @@ vec3 gHavenSand;`)
     this.scene.remove(this.root);
     this.root.traverse((o) => {
       if (o.isMesh || o.isPoints) {
-        o.geometry?.dispose?.();
+        if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.();
         const m = o.material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose()); else m?.dispose?.();
       }
