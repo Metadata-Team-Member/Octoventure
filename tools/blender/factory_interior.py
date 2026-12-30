@@ -453,6 +453,26 @@ def roof(mb, x0, x1, z0, z1, teeth=3, axis="x"):
             a = span0 + i * step
             a = min(max(a, z0 + 0.2), z1 - 0.2)
             mb.box((x0 + x1) / 2, EAVE - 0.25, a, x1 - x0, 0.3, 0.22, RUST_DARK)
+    # close the sawtooth ends above the wall tops so no sky shows through
+    gable = IRON_IN
+    if axis == "x":
+        for zc in (z0, z1):
+            for i in range(teeth):
+                a0 = span0 + i * step
+                a1 = a0 + step
+                mb.face([(a0, EAVE, zc), (a1, EAVE, zc), (a1, PEAK, zc)], gable)
+                mb.face([(a0, EAVE, zc), (a1, PEAK, zc), (a1, EAVE, zc)], gable)
+        mb.face([(x1, EAVE, z0), (x1, PEAK, z0), (x1, PEAK, z1), (x1, EAVE, z1)], gable)
+        mb.face([(x1, EAVE, z1), (x1, PEAK, z1), (x1, PEAK, z0), (x1, EAVE, z0)], gable)
+    else:
+        for xc in (x0, x1):
+            for i in range(teeth):
+                a0 = span0 + i * step
+                a1 = a0 + step
+                mb.face([(xc, EAVE, a0), (xc, EAVE, a1), (xc, PEAK, a1)], gable)
+                mb.face([(xc, EAVE, a0), (xc, PEAK, a1), (xc, EAVE, a1)], gable)
+        mb.face([(x0, EAVE, z1), (x0, PEAK, z1), (x1, PEAK, z1), (x1, EAVE, z1)], gable)
+        mb.face([(x1, EAVE, z1), (x1, PEAK, z1), (x0, PEAK, z1), (x0, EAVE, z1)], gable)
 
 
 def railing(mb, pts, y, h=0.95, post_every=1.6):
@@ -740,8 +760,13 @@ def build_exit(mat, root):
             mb.box(s * 2.1, yy, zi - 0.6, 0.06, 0.22, 1.0, INK)
     # threshold plate
     mb.box(0, 0.02, zi - 0.3, 4.8, 0.04, 0.9, BRASS_DARK)
-    # dark outside beyond the doorway, so the opening reads as the way back out
-    mb.box(0, 2.6, o + WT / 2 + 0.05, 4.8, 5.2, 0.06, 0x1E2A30)
+    # dusk outside beyond the doorway, so the opening reads as the way back out
+    zb = o + WT / 2 + 0.05
+    mb.box(0, 4.15, zb, 4.8, 2.1, 0.06, 0x3E5C78)
+    mb.box(0, 2.55, zb, 4.8, 1.1, 0.06, 0xC98462)
+    mb.box(0, 0.95, zb, 4.8, 2.3, 0.06, 0x6E5344)
+    mb.box(0, -0.05, o + WT / 2 + 0.6, 4.8, 0.1, 1.2, 0x6E5344)
+    mb.box(0, 2.02, zb - 0.02, 4.8, 0.08, 0.04, 0xF0C48A)
     mb.to_object(mat, parent=fr, origin=(0, 0, o), location=(0, 0, o))
 
     lt = empty("exit_door_light", (0, 6.35, zi - 0.45), root)

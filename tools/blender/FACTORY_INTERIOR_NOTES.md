@@ -34,14 +34,14 @@ Walls are 0.4 thick. Outer extent of the whole model: x -26.4..25.4, z -25.9..9.
 Heights:
 - Wall top: 8.6 in every room.
 - Brick lower walls up to 3.4, dark teal corrugated iron above, brass trim band at the join.
-- Sawtooth roof: eaves 8.6, peaks 10.2. The roof is its own node, `factory_interior_roof`, so it can be hidden for a cutaway or faded when the camera rises. The sawtooth skylights use warm glass.
+- Sawtooth roof: eaves 8.6, peaks 10.2. The roof is its own node, `factory_interior_roof`, so it can be hidden for a cutaway or faded when the camera rises. The sawtooth skylights use warm glass, and the sawtooth ends above the wall tops are closed with gable panels so no sky shows through.
 - Clear headroom under the roof beams is about 8.3, so a third-person camera fits easily.
 
 Archways (all 4.6 wide unless noted):
 - West arch, hub to Wing 1: x -9.4..-9.0, z -2.3..2.3, opening height 4.8. Triangle plaque above.
 - East arch, hub to Wing 2: x 9.0..9.4, z -2.3..2.3, opening height 4.8. Square plaque above.
 - North-west arch, hub to Wing 3: x -7.8..-3.2 (centre -5.5), z -9.4..-9.0, opening height 4.8. Diamond plaque above.
-- Exit doorway, south wall: x -2.4..2.4, z 9.0..9.4, opening height 5.2.
+- Exit doorway, south wall: x -2.4..2.4, z 9.0..9.4, opening height 5.2. The leaves stand open inward. Beyond the opening is a dusk backdrop (evening sky, warm horizon, earth) so it reads as the way back out.
 - Alcove opening, Wing 3 east wall: x 0.5..0.9, z -19.8..-15.8, opening height 3.4.
 
 Spawn: `interior_spawn` at (0, 0, 6.4), just inside the exit doorway, facing north toward the Master Pressure Board.
