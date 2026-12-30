@@ -487,6 +487,43 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   }
   await page.setViewport({ width: 1440, height: 900 });
   await E(() => window.__game.setLevel(4));
+  const showCase = (file) => E((file) => {
+    const g = window.__game.game;
+    g.caseFile = file;
+    g.openSatchel();
+    g.satchel.setTab('missions');
+    g.satchel.render();
+    const root = document.querySelector('#satchel .case-file');
+    const slots = [...root.querySelectorAll('.case-slot')];
+    const box = root.getBoundingClientRect();
+    return {
+      tabs: [...document.querySelectorAll('#satchel .sat-tab')].map((b) => b.dataset.id).join(),
+      heading: root.querySelector('h3')?.textContent,
+      count: root.querySelector('.case-head span')?.textContent,
+      empty: root.querySelector('.case-empty')?.textContent || '',
+      titles: [...root.querySelectorAll('.case-clue h4')].map((h) => h.textContent).join('|'),
+      labels: slots.map((s) => s.getAttribute('aria-label')).join('|'),
+      digits: slots.map((s) => s.querySelector('b')?.textContent).join(''),
+      shapes: slots.every((s) => !!s.querySelector('svg')),
+      code: root.querySelector('.case-code')?.textContent || '',
+      hint: root.querySelector('.case-order')?.textContent || '',
+      wide: root.scrollWidth > root.clientWidth + 2,
+      slotOverflow: slots.some((s) => { const r = s.getBoundingClientRect(); return r.right > box.right + 2 || r.left < box.left - 2; }),
+    };
+  }, file);
+  const emptyFile = { clues: [], numbers: { sea: 4, shore: 7, town: 2, bush: 8, outback: 5, waste: 3 }, revealed: false };
+  const someFile = { clues: ['bush', 'sea'], numbers: emptyFile.numbers, revealed: false };
+  const allFile = { clues: ['sea', 'shore', 'town', 'bush', 'outback', 'waste'], numbers: emptyFile.numbers, revealed: true };
+  const caseBlank = await showCase(emptyFile);
+  ok(caseBlank.tabs === 'bag,journal,map,collection,missions' && caseBlank.heading === 'Case File' && caseBlank.count === '0 of 6 clues' && /No clues yet/.test(caseBlank.empty) && caseBlank.digits === '??????' && caseBlank.shapes && /not found yet/.test(caseBlank.labels) && !caseBlank.code, 'an empty Case File shows six unknown numbers and still has five tabs');
+  const some = await showCase(someFile);
+  ok(some.count === '2 of 6 clues' && some.titles === 'The reef feels odd|Odd fungi by the river' && some.digits === '4??8??' && /Circle, Nana Pearl: 4/.test(some.labels) && /Star, Ranger Wattle: 8/.test(some.labels) && /Triangle, Salty Sam: not found yet/.test(some.labels) && /Vesper may know/.test(some.hint) && !some.code, 'found clues stay in journey order, with their shapes and digits');
+  for (const [w, h] of [[1280, 720], [390, 844], [360, 640], [844, 390]]) {
+    await page.setViewport({ width: w, height: h });
+    const fit = await showCase(allFile);
+    ok(fit.code === 'Vesper\'s code: 8 - 4 - 3 - 7 - 5 - 2' && /star, circle, hexagon, triangle, diamond, square/.test(fit.hint) && fit.digits === '472853' && fit.shapes && !fit.wide && !fit.slotOverflow, `the revealed Case File fits at ${w}×${h}`);
+  }
+  await page.setViewport({ width: 1440, height: 900 });
   await E(() => window.__game.setTab('journal'));
   await sleep(100);
   const j = await E(() => {

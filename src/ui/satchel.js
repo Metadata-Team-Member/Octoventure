@@ -16,6 +16,7 @@ import { unpackCell, exploreCell } from '../systems/save.js';
 import { drawMap } from './map.js';
 import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabel, statusOf, mapPins, perkLabel, stepStatus, stepText, stepWhere, activeNext, npcById } from '../systems/missions.js';
 import { rewardEntries } from '../systems/rewardInfo.js';
+import { CLUES, orderedCode, hasAllClues } from '../systems/caseFile.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -553,6 +554,7 @@ export class Satchel {
     const page = this.misPage, g = this.game;
     const state = g.missions || emptyMissions();
     page.innerHTML = '';
+    this.renderCaseFile(page);
     const nxt = activeNext(state);
     const who = nxt && npcById(nxt);
     if (who) {
@@ -683,6 +685,86 @@ export class Satchel {
     const trophies = state.trophies?.length ? state.trophies.join(', ') : 'none yet';
     page.append(el('p', 'mis-perks', `Perks: ${esc(perks)}`));
     page.append(el('p', 'mis-perks', `Trophies: ${esc(trophies)}`));
+  }
+
+  renderCaseFile(page) {
+    const cf = this.game.caseFile || { clues: [], numbers: {}, revealed: false };
+    const found = new Set(Array.isArray(cf.clues) ? cf.clues : []);
+    const section = el('section', 'case-file');
+    const head = el('div', 'case-head');
+    const mark = document.createElement('i');
+    mark.className = 'case-ico';
+    mark.innerHTML = icon('case_file');
+    const title = document.createElement('h3');
+    title.textContent = 'Case File';
+    const count = document.createElement('span');
+    count.textContent = `${found.size} of 6 clues`;
+    head.append(mark, title, count);
+    section.append(head);
+    if (!found.size) {
+      const empty = document.createElement('p');
+      empty.className = 'case-empty';
+      empty.textContent = 'No clues yet. Finish an elder\'s missions and they may share something curious.';
+      section.append(empty);
+    } else {
+      const list = el('div', 'case-clues');
+      for (const clue of CLUES) {
+        if (!found.has(clue.elder)) continue;
+        const row = el('article', 'case-clue');
+        const shape = document.createElement('i');
+        shape.className = 'case-ico';
+        shape.innerHTML = icon('case_' + clue.shape);
+        const body = el('div', 'case-clue-body');
+        const h = document.createElement('h4');
+        h.textContent = clue.title;
+        const text = document.createElement('p');
+        text.textContent = clue.text;
+        const from = document.createElement('p');
+        from.className = 'case-from';
+        from.textContent = 'From ' + (npcById(clue.elder)?.name || 'a friend');
+        body.append(h, text, from);
+        row.append(shape, body);
+        list.append(row);
+      }
+      section.append(list);
+    }
+    const nums = el('div', 'case-nums');
+    const label = document.createElement('p');
+    label.className = 'case-num-label';
+    label.textContent = 'Mystery numbers';
+    const slots = el('div', 'case-slots');
+    for (const clue of CLUES) {
+      const got = found.has(clue.elder);
+      const digit = cf.numbers && cf.numbers[clue.elder];
+      const slot = el('div', 'case-slot' + (got ? ' found' : ''));
+      const shapeName = clue.shapeName.charAt(0).toUpperCase() + clue.shapeName.slice(1);
+      const who = npcById(clue.elder)?.name || 'a friend';
+      slot.setAttribute('aria-label', got && Number.isInteger(digit) ? `${shapeName}, ${who}: ${digit}` : `${shapeName}, ${who}: not found yet`);
+      const shape = document.createElement('i');
+      shape.innerHTML = icon('case_' + clue.shape);
+      const val = document.createElement('b');
+      val.textContent = got && Number.isInteger(digit) ? String(digit) : '?';
+      slot.append(shape, val);
+      slots.append(slot);
+    }
+    nums.append(label, slots);
+    section.append(nums);
+    if (cf.revealed && hasAllClues(cf)) {
+      const code = orderedCode(cf);
+      const line = document.createElement('p');
+      line.className = 'case-code';
+      line.textContent = 'Vesper\'s code: ' + (code ? code.split('').join(' - ') : '');
+      const order = document.createElement('p');
+      order.className = 'case-order';
+      order.textContent = 'Shape order: star, circle, hexagon, triangle, diamond, square.';
+      section.append(line, order);
+    } else if (found.size) {
+      const hint = document.createElement('p');
+      hint.className = 'case-order';
+      hint.textContent = 'The shapes might show the order. Vesper may know.';
+      section.append(hint);
+    }
+    page.append(section);
   }
 
   tipFor(node) {
