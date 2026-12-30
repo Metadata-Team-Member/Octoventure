@@ -139,6 +139,13 @@ const ICONS = {
   trophy: s(`<circle cx="12" cy="9" r="4.2" fill="#f2c94c" stroke="#a07a20" stroke-width="1"/><path d="M8 13.2 7 20h10l-1-6.8" fill="#e7c98a"/><path d="M9 20h6" stroke="#a07a20" stroke-width="1.2" stroke-linecap="round"/>`),
   reward_xp: s(`<path d="M12 3.2 14.4 8.6 20.2 9.2 15.8 13.1 17.1 18.8 12 15.8 6.9 18.8 8.2 13.1 3.8 9.2 9.6 8.6z" fill="#f2c94c" stroke="#f2fbff" stroke-width="1.1" stroke-linejoin="round"/>`),
   reward_perk: s(`<path d="M12 3.2 20.2 12 12 20.8 3.8 12z" fill="#7ee0ea" stroke="#f2fbff" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 8.2v7.6M8.2 12h7.6" stroke="#0e3c46" stroke-width="1.3" stroke-linecap="round"/>`),
+  case_file: s(`<path d="M3.5 8.2h6.2l1.5-2.2h9.3v12.4H3.5z" fill="#1a6a78" stroke="#f2fbff" stroke-width="1.4" stroke-linejoin="round"/><circle cx="13" cy="12.4" r="2.7" fill="none" stroke="#f2fbff" stroke-width="1.5"/><path d="M15 14.5 17.6 17.2" stroke="#f2fbff" stroke-width="1.6" stroke-linecap="round"/>`),
+  case_circle: s(`<circle cx="12" cy="12" r="7.2" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.7"/>`),
+  case_triangle: s(`<path d="M12 3.6 21 19.8H3z" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.7" stroke-linejoin="round"/>`),
+  case_square: s(`<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="1.2" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.7"/>`),
+  case_star: s(`<path d="M12 2.8 14.7 8.6 21 9.2 16.2 13.6 17.6 20 12 16.6 6.4 20 7.8 13.6 3 9.2 9.3 8.6z" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.5" stroke-linejoin="round"/>`),
+  case_diamond: s(`<path d="M12 2.6 21.2 12 12 21.4 2.8 12z" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.7" stroke-linejoin="round"/>`),
+  case_hexagon: s(`<path d="M12 2.8 20.2 7.6v8.8L12 21.2 3.8 16.4V7.6z" fill="#9fd4d8" stroke="#f2fbff" stroke-width="1.7" stroke-linejoin="round"/>`),
 
   arrow: s(`<path d="M3 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.200" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`),
   plus: s(`<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`),

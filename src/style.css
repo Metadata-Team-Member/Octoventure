@@ -475,6 +475,27 @@ body.is-mobile .sat-level { min-width: 24px; min-height: 24px; font-size: 12px; 
 .mis-reward i, .dlg-reward i { width: 18px; height: 18px; flex: none; display: block; }
 .mis-reward svg, .dlg-reward svg { width: 100%; height: 100%; display: block; }
 .dlg-rewards[hidden] { display: none; }
+.case-file { margin: 0 0 12px; padding: 10px; border-radius: 12px; border: 1.5px solid #f2fbff; background: linear-gradient(180deg, #0e3c46, #092630); color: #f2fbff; overflow-x: hidden; }
+.case-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.case-head h3 { margin: 0; flex: 1; font: 700 16px/1.2 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-head span, .case-empty, .case-from, .case-num-label, .case-order { margin: 0; font: 700 12px/1.35 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-empty { margin-bottom: 8px; }
+.case-ico, .case-slot i, .case-clue > i { width: 22px; height: 22px; flex: none; display: block; }
+.case-ico svg, .case-slot svg, .case-clue svg { width: 100%; height: 100%; display: block; }
+.case-clue { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; }
+.case-clue h4 { margin: 0 0 2px; font: 700 14px/1.3 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-clue p { margin: 0; font: 600 13px/1.35 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-from { margin-top: 2px; opacity: 0.92; }
+.case-nums { margin-top: 4px; }
+.case-num-label { margin-bottom: 6px; }
+.case-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+.case-slot { flex: 1 1 44px; min-width: 44px; max-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1.5px solid #f2fbff; border-radius: 10px; }
+.case-slot b { font: 700 14px/1 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-code { margin: 8px 0 2px; font: 700 14px/1.3 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+.case-order { margin-top: 2px; }
+@media (max-width: 420px) {
+  .case-slot { flex: 1 1 40px; min-width: 40px; max-width: none; }
+}
 .ing-name { display: block; margin-top: 2px; font: 700 11px/1.2 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
 body.is-mobile #satchel { padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
 body.is-mobile .sat-panel { width: calc(100vw - 8px); height: calc(100vh - 8px); height: calc(100dvh - 8px); max-height: calc(100dvh - 8px); }
