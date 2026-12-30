@@ -63,6 +63,7 @@ import { installPropsFarmFromUrl } from './world/propsFarmModel.js';
 import propsFarmUrl from './assets/models/props_farm.glb?url';
 import { installFactoryFromUrl } from './world/factoryModel.js';
 import factoryUrl from './assets/models/factory_exterior.glb?url';
+import { installReefModelsFromUrls } from './world/reefSpeciesModel.js';
 import { installPropsStreetFromUrl } from './world/propsStreetModel.js';
 import propsStreetUrl from './assets/models/props_street.glb?url';
 import { installPropsBeachFromUrl } from './world/propsBeachModel.js';
@@ -91,6 +92,8 @@ const chestSlot = import.meta.glob('./assets/models/coralhaven_chest.glb', { que
 const rangeSlot = import.meta.glob('./assets/models/coralhaven_range.glb', { query: '?url', import: 'default', eager: true });
 const decorSlot = import.meta.glob('./assets/models/coralhaven_decor.glb', { query: '?url', import: 'default', eager: true });
 const lifeSlot = import.meta.glob('./assets/models/coralhaven_life.glb', { query: '?url', import: 'default', eager: true });
+const reefSpeciesSlot = import.meta.glob('./assets/models/reef_species.glb', { query: '?url', import: 'default', eager: true });
+const reefClusterSlot = import.meta.glob('./assets/models/coral_cluster.glb', { query: '?url', import: 'default', eager: true });
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
@@ -151,6 +154,11 @@ async function boot() {
     const life = Object.values(lifeSlot)[0];
     if (npcs || chest || range || decor || life) await installCoralhavenSlotsFromUrls({ npcs, chest, range, decor, life });
   } catch { /* vendor, armourer and chest keep procedural stand-ins */ }
+  try {
+    const species = Object.values(reefSpeciesSlot)[0];
+    const cluster = Object.values(reefClusterSlot)[0];
+    if (species || cluster) await installReefModelsFromUrls({ species, cluster });
+  } catch { /* the basin keeps the coral it already had */ }
   const save = game.saveEnabled ? loadSave() : null;       // a save in this browser: Play simply continues it
   game.newWorld(save?.seed, save);
   game.run();
