@@ -12,6 +12,7 @@ import { coralhavenPiece, coralhavenSlot } from './coralhavenModel.js';
 import { addHavenDress, syncHavenDress } from './havenDress.js';
 import { planHavenDecor, syncPlotDecor } from './havenDecor.js';
 import { addHavenStructureColliders } from './solidColliders.js';
+import { planReefUpgrade, addReefUpgradeColliders } from './reefUpgrade.js';
 
 const PLAZA_SINK = 0.04;
 const PLAZA_Y_SCALE = 0.55;
@@ -442,6 +443,7 @@ export class Village {
     add(life, 'life');
     this.addHavenModules(world, plan, yAt, add);
     this.havenLayout = planHavenDecor(world, plan);
+    this.reefLayout = planReefUpgrade(world, plan, this.havenLayout);
     this.seatColliders(world, plan);
     this.seedMarket(world, plan);
     addHavenDress(this, world, plan);
@@ -1087,5 +1089,6 @@ export class Village {
       }
     }
     addHavenStructureColliders(world, plan, this.havenLayout);
+    addReefUpgradeColliders(world, this.reefLayout);
   }
 }
