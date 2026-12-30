@@ -122,20 +122,34 @@ for (const seed of [45, 7, 2026]) {
   ok(rGap === 0 && rSunk === 0, `seed ${seed} new species sit on the floor (gaps ${rGap}, sunk ${rSunk})`);
   ok(rClose === 0 && channel === 0 && mission === 0 && pearl === 0, `seed ${seed} new species keep clear (close ${rClose}, channel ${channel}, mission ${mission}, pearls ${pearl})`);
   ok(reef.clusters.length >= 8 && reef.clusters.length <= 12, `seed ${seed} cluster reefs ${reef.clusters.length}`);
-  let cSeat = 0, cNorth = 0, cRad = 0, cCave = 0;
+  let cSeat = 0, cNorth = 0, cRad = 0, cCave = 0, cEdge = 0, cClear = 0;
   const mouths = [[-730, 560], [730, 600]];
   for (const it of reef.clusters) {
     const foot = reefFoot(REEF_CLUSTER_NAME) * it.s;
     const span = groundSpan(world, plan, it.x, it.z, Math.min(3.1, foot * 0.72));
     const floor = havenFloorAt(world, plan, it.x, it.z);
-    if (Math.abs(it.y - span.low) > 1e-3 || it.y > floor + 0.02 || floor - it.y > 1.2) cSeat++;
+    if (Math.abs(it.y - span.low) > 1e-3 || it.y > floor + 0.02 || floor - it.y > 0.45) cSeat++;
     const lx = it.x - plan.x, lz = it.z - plan.z;
     const rad = Math.hypot(lx, lz);
-    if (rad < 70 || rad > 82) cRad++;
+    if (rad < 51.5 || rad > 56.001) cRad++;
+    if (rad + foot > 60.501) cEdge++;
     if (lz < -62 * 0.42 + foot && Math.abs(lx) < 22 + foot) cNorth++;
     for (const [mx, mz] of mouths) if ((it.x - mx) ** 2 + (it.z - mz) ** 2 < (80 + foot) ** 2) cCave++;
+    const spots = [
+      plan.range && { x: plan.range.x, z: plan.range.z, r: 8 },
+      plan.ability && { x: plan.ability.x, z: plan.ability.z, r: 3.6 },
+      plan.shark && { x: plan.shark.x, z: plan.shark.z, r: plan.shark.r || 8 },
+      plan.arch && { x: plan.arch.x, z: plan.arch.z, r: 3 },
+      plan.gate && { x: plan.gate.x, z: plan.gate.z, r: 3 },
+    ].filter(Boolean);
+    for (const p of plan.stalls || []) spots.push({ x: p.x, z: p.z, r: 2.4 });
+    for (const p of plan.pearls || []) spots.push({ x: p.x, z: p.z, r: 2 });
+    for (const g of world.gather || []) if (missionIds.has(g.id)) spots.push({ x: g.x, z: g.z, r: 2 });
+    for (const spt of spots) {
+      if (Math.hypot(it.x - spt.x, it.z - spt.z) < foot * 0.45 + spt.r) cClear++;
+    }
   }
-  ok(cSeat === 0 && cNorth === 0 && cRad === 0 && cCave === 0, `seed ${seed} clusters sit on the outer shelf, clear of the north gap and the caves (seat ${cSeat}, north ${cNorth}, rad ${cRad}, cave ${cCave})`);
+  ok(cSeat === 0 && cNorth === 0 && cRad === 0 && cCave === 0 && cEdge === 0 && cClear === 0, `seed ${seed} clusters sit inside the rim, clear of the north gap, caves and interactables (seat ${cSeat}, north ${cNorth}, rad ${cRad}, edge ${cEdge}, cave ${cCave}, clear ${cClear})`);
 }
 
 const html = resolve('play/index.html');
