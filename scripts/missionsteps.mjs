@@ -81,22 +81,22 @@ ok(missionById('chain_reef_relay').steps.at(-1).npc === 'sea' && missionById('fi
   ok(audio.n === 3 && audio.r === 1 && quiet.dings === 0, 'opening a save that is already ready plays nothing');
 }
 
-ok(SAVE_VERSION === 17 && typeof MIGRATIONS[16] === 'function', 'saves are version 17');
+ok(SAVE_VERSION === 18 && typeof MIGRATIONS[16] === 'function' && typeof MIGRATIONS[17] === 'function', 'saves are version 18');
 {
   const old = { v: 16, seed: 3, fresh: true, plotDecor: ['jellyLantern'], decor: [{ id: 'pebble', x: 1, z: 2, rot: 0, denx: 0, denz: 0 }] };
   const step = MIGRATIONS[16](old);
   ok(step.v === 17 && step.waypoint === null && step.plotDecor[0] === 'jellyLantern' && step.decor[0].id === 'pebble', 'a v16 save gains a null waypoint and keeps decor');
   const up = readSaveText(JSON.stringify(old));
-  ok(up && up.v === 17 && up.waypoint === null && up.plotDecor.join() === 'jellyLantern' && up.decor.length === 1, 'a v16 save loads at v17');
-  const placed = validateSave({ v: 17, seed: 3, fresh: true, waypoint: { x: 12.5, z: -4 } });
+  ok(up && up.v === 18 && up.waypoint === null && up.plotDecor.join() === 'jellyLantern' && up.decor.length === 1, 'a v16 save loads at v18');
+  const placed = validateSave({ v: 18, seed: 3, fresh: true, waypoint: { x: 12.5, z: -4 } });
   ok(placed && placed.waypoint.x === 12.5 && placed.waypoint.z === -4, 'a waypoint round-trips');
-  const junk = validateSave({ v: 17, seed: 3, fresh: true, waypoint: { x: 'no', z: 1 } });
+  const junk = validateSave({ v: 18, seed: 3, fresh: true, waypoint: { x: 'no', z: 1 } });
   ok(junk && junk.waypoint === null, 'a bad waypoint is dropped');
-  const far = validateSave({ v: 17, seed: 3, fresh: true, waypoint: { x: 9000, z: -9000 } });
+  const far = validateSave({ v: 18, seed: 3, fresh: true, waypoint: { x: 9000, z: -9000 } });
   ok(far && far.waypoint.x === 878 && far.waypoint.z === -878, 'a waypoint is clamped to the walking bounds');
   const cleared = validateSave({ ...placed, waypoint: null });
   ok(cleared && cleared.waypoint === null, 'clearing the waypoint stores null');
-  ok(migrate({ v: 18, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 18, seed: 1 })) === null, 'a v18 save is rejected');
+  ok(migrate({ v: 19, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 19, seed: 1 })) === null, 'a v19 save is rejected');
 }
 
 {

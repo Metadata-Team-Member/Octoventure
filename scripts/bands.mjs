@@ -106,7 +106,7 @@ ok(w.regions.ensure(0, 0, 5000) === 0, 'no far tiles');
     env: { t: 0.5, abs: 1, kind: 'clear', target: 'clear', timer: 5, heat: 0, rain: 0, dark: 0 },
     lv: { xp: 450, b: ['wander', 'sea'], st: { cells: 40, biomes: ['beach'] } }, journal: { seen: ['ant'], tab: 'bag' } };
   const m = readSaveText(JSON.stringify(v9));
-  ok(SAVE_VERSION === 17 && m && m.v === 17 && m.fresh && m.octo.x === null, 'a v9 save migrates to the current save with no old position');
+  ok(SAVE_VERSION === 18 && m && m.v === 18 && m.fresh && m.octo.x === null, 'a v9 save migrates to the current save with no old position');
   ok(m.inv.counts.kelp === 3 && m.inv.counts.pebble === 1 && m.lv.xp === 450 && m.lv.b.join() === 'wander,sea' && m.journal.seen.includes('ant') && m.shells.n === 4 && m.babies.length === 3, 'items, levels, badges, journal and tallies are kept');
   const W2 = new WorldData(CONFIG.worldSeed); W2.setSpawn(3000, -9000);
   ok(W2.start.x === WALK_BOUNDS.east && W2.start.z === WALK_BOUNDS.north, 'a far-away saved position is moved back inside the map');

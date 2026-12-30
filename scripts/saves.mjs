@@ -3,6 +3,7 @@ import puppeteer from 'puppeteer-core';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { makeNumbers } from '../src/systems/caseFile.js';
 
 const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 let failed = 0;
@@ -34,6 +35,8 @@ await page.click('#play');
 await E(() => { const G = window.__game; G.clearPredators(); G.freezeTime(true); G.setTime(0.45); G.setWeather('clear'); G.game.world.rain.length = 0; });
 await sleep(300);
 const seed1 = await E(() => window.__game.seed);
+const freshNumbers = await E(() => window.__game.game.caseFile?.numbers);
+ok(seed1 === 45 && JSON.stringify(freshNumbers) === JSON.stringify(makeNumbers(45)), 'a new game keeps mystery numbers for world seed 45');
 
 // ================================================================ play a little, then it is saved on pause / Tab
 let before;
@@ -62,11 +65,11 @@ let before;
     g.rangeBest = 17;
     g.syncShopArmour();
     G.teleport(o.x + 9, o.z + 4); g.advance(1.5);
-    return { id: tk, pos: { x: o.x, z: o.z }, health: o.health, inv: g.inv.toJSON(), den: g.abilities.dens.length, buff: { ...o.buff }, ink: o.inkCharges, shells: g.progress.shells, babies: g.progress.babies, t: g.env.t, kind: g.env.kind, explored: g.explored.size, run: g.runTime, armor: o.armor };
+    return { id: tk, pos: { x: o.x, z: o.z }, health: o.health, inv: g.inv.toJSON(), den: g.abilities.dens.length, buff: { ...o.buff }, ink: o.inkCharges, shells: g.progress.shells, babies: g.progress.babies, t: g.env.t, kind: g.env.kind, explored: g.explored.size, run: g.runTime, armor: o.armor, caseN: g.caseFile?.numbers, caseC: (g.caseFile?.clues || []).join(), caseR: !!g.caseFile?.revealed };
   });
   await page.keyboard.press('Tab'); await sleep(300);
   const s = await saved();
-  ok(!!s && s.v === 17 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
+  ok(!!s && s.v === 18 && s.seed === seed1, 'opening the satchel saves the game (versioned)');
   ok(s && s.pearls === 12 && s.chest.length === 1 && s.chest[0].id === 'kelp' && s.chest[0].n === 2 && s.armour.equipped === 'light' && s.pearlGot.join() === 'pearl0' && s.abilities.inkCannon === 2 && s.abilities.bubbleCannon === 1 && s.abilities.superBurst === 0 && s.rangeBest === 17, 'the save holds pearls, the chest, armour, which pearls were picked up, abilities and the range best');
   ok(s && Math.abs(s.octo.x - before.pos.x) < 0.1 && Math.abs(s.octo.z - before.pos.z) < 0.1 && Math.abs(s.octo.health - before.health) < 0.3, 'the save holds position and health');
   ok(s && s.got.includes(before.id) && s.shells.o.length + s.shells.r.length === 1 && s.babies.length === 1 && s.dens.length === 1 && s.fx.ink === 3 && s.inv.counts.crab === 2, `it holds ${s && JSON.stringify({ got: s.got.includes(before.id), so: s.shells.o.length + s.shells.r.length, b: s.babies.length, d: s.dens.length, ink: s.fx.ink, crab: s.inv.counts.crab })} what was taken, the shell, the baby, the den, the ink and the satchel`);// what was taken, the shell, the baby, the den, the ink and the satchel');
@@ -89,10 +92,11 @@ let before;
     const it = g.gather.items().find((q) => q.id === id);
     const shellsGot = g.world.shells.filter((s) => s.got).length;
     const babyFound = g.world.babies.filter((b) => b.found).length;
-    return { state: G.state, pos: { x: o.x, z: o.z }, health: o.health, inv: g.inv.toJSON(), den: g.abilities.dens.length, hide: g.world.hides.filter((h) => h.kind === 'den').length, buff: { ...o.buff }, ink: o.inkCharges, shells: g.progress.shells, armor: o.armor, babies: g.progress.babies, babyFound, shellsGot, t: g.env.t, kind: g.env.kind, taken: it?.got, slot: it?.slot, explored: g.explored.size, run: g.runTime, pearls: g.pearls, chest: g.chest, armour: g.armour, pearlGot: g.pearlGot, shop: o.shopArmor, bands: o._bandN, powers: g.powers, rangeBest: g.rangeBest };
+    return { state: G.state, pos: { x: o.x, z: o.z }, health: o.health, inv: g.inv.toJSON(), den: g.abilities.dens.length, hide: g.world.hides.filter((h) => h.kind === 'den').length, buff: { ...o.buff }, ink: o.inkCharges, shells: g.progress.shells, armor: o.armor, babies: g.progress.babies, babyFound, shellsGot, t: g.env.t, kind: g.env.kind, taken: it?.got, slot: it?.slot, explored: g.explored.size, run: g.runTime, pearls: g.pearls, chest: g.chest, armour: g.armour, pearlGot: g.pearlGot, shop: o.shopArmor, bands: o._bandN, powers: g.powers, rangeBest: g.rangeBest, caseN: g.caseFile?.numbers, caseC: (g.caseFile?.clues || []).join(), caseR: !!g.caseFile?.revealed };
   }, before.id);
   ok(a.state === 'playing' && Math.hypot(a.pos.x - before.pos.x, a.pos.z - before.pos.z) < 0.5, `Play continues at the saved spot (${Math.hypot(a.pos.x - before.pos.x, a.pos.z - before.pos.z).toFixed(2)} u off)`);
   ok(Math.abs(a.health - before.health) < 1.5, `health is as it was (${before.health.toFixed(1)} -> ${a.health.toFixed(1)})`);
+  ok(a.caseN && JSON.stringify(a.caseN) === JSON.stringify(before.caseN) && a.caseC === before.caseC && a.caseR === before.caseR, 'the case file survives a reload');
   ok(JSON.stringify(a.inv) === JSON.stringify(before.inv), 'the satchel is as it was');
   ok(a.den === 1 && a.hide === 1 && a.ink === 3 && a.buff.kelp > 50 && a.buff.shield === 0, `crafted items and active effects come back (den, ink x${a.ink}, kelp wrap ${a.buff.kelp.toFixed(0)} s left)`);
   ok(a.taken === true && a.slot === -1, 'what was picked up from the world stays gone');
@@ -112,7 +116,7 @@ let before;
 {
   const code = await E(async () => { const g = window.__game.game; const { } = {}; g.hud.el.codeIn.value = ''; await g.copyCode(); return g.hud.el.codeIn.value; });
   ok(/^OCTO1-[0-9a-f]{8}-[A-Za-z0-9_-]+$/.test(code), `Copy code makes a code (${code.length} chars)`);
-  const keep = await E(() => { const g = window.__game.game, o = g.octopus; return { seed: g.world.seed, x: o.x, z: o.z, crab: g.inv.count('crab') }; });
+  const keep = await E(() => { const g = window.__game.game, o = g.octopus; return { seed: g.world.seed, x: o.x, z: o.z, crab: g.inv.count('crab'), caseN: g.caseFile?.numbers }; });
   // forget everything, then paste
   await noAutosave(); await E((k) => localStorage.removeItem(k), KEY);
   await load();
@@ -130,8 +134,9 @@ let before;
   // the seed is the same before and after (one world), so wait for the rebuild itself: loading gone and the octopus back where it was
   await page.waitForFunction((k) => { const g = window.__game.game; return g.world.seed === k.seed && document.getElementById('loading').hidden && Math.abs(g.octopus.x - k.x) < 0.5 && g.state === 'playing'; }, { timeout: 60000 }, keep).catch(() => {});
   await sleep(300);
-  const p = await E(() => { const g = window.__game.game, o = g.octopus; return { seed: g.world.seed, x: o.x, z: o.z, crab: g.inv.count('crab'), state: g.state, paused: g.paused, loading: !document.getElementById('loading').hidden }; });
+  const p = await E(() => { const g = window.__game.game, o = g.octopus; return { seed: g.world.seed, x: o.x, z: o.z, crab: g.inv.count('crab'), state: g.state, paused: g.paused, loading: !document.getElementById('loading').hidden, caseN: g.caseFile?.numbers }; });
   ok(p.seed === keep.seed && Math.abs(p.x - keep.x) < 0.5 && p.crab === keep.crab && p.state === 'playing' && !p.loading, `a pasted code rebuilds that world and carries on (${JSON.stringify({ keep, p })})`);
+  ok(p.caseN && JSON.stringify(p.caseN) === JSON.stringify(keep.caseN), 'a pasted code keeps the case file numbers');
 }
 
 // ================================================================ a save from the previous (per-seed world) game is carried into the one world
@@ -152,7 +157,7 @@ let before;
   ok(p.state === 'playing' && Math.hypot(p.x - p.sx, p.z - p.sz) < 1 && Math.hypot(p.x - 120.5, p.z + 33.25) > 5, 'the old position is gone: the octopus begins at a start point of the one world');
   ok(p.crab === 2 && p.kelp === 3 && p.shield === 1 && p.ink === 2 && p.venom === true && p.kelpBuff > 30 && p.babies === 2 && p.shells === 3 && p.dens === 0 && p.run > 800, 'but the satchel, effects, babies, shells and clock were kept');
   await E(() => { const g = window.__game.game; g.setPaused(true); });
-  const v2 = await saved(); ok(v2 && v2.v === 17 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
+  const v2 = await saved(); ok(v2 && v2.v === 18 && v2.fresh !== true && Number.isFinite(v2.octo.x), 'the next autosave is a normal current-version save with a position');
 }
 
 // ================================================================ damaged / future saves, new start, death
@@ -206,10 +211,16 @@ ok(problems.length === 0, 'no console errors or warnings' + (problems.length ? '
     abilities: { inkCannon: 1, bubbleCannon: 0, superBurst: 0 }, rangeBest: 4,
   };
   const up = readSaveText(JSON.stringify(v15));
-  ok(up && up.v === 17 && Array.isArray(up.plotDecor) && up.plotDecor.length === 0 && up.decor.length === 1 && up.decor[0].id === 'pebble' && up.abilities.inkCannon === 1 && up.rangeBest === 4, 'a v15 save loads with an empty home-decor list and keeps placed den decor');
-  ok(migrate({ v: 18, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 18, seed: 1 })) === null, 'a v18 save is rejected');
+  ok(up && up.v === 18 && Array.isArray(up.plotDecor) && up.plotDecor.length === 0 && up.decor.length === 1 && up.decor[0].id === 'pebble' && up.abilities.inkCannon === 1 && up.rangeBest === 4, 'a v15 save loads with an empty home-decor list and keeps placed den decor');
+  ok(migrate({ v: 19, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 19, seed: 1 })) === null, 'a v19 save is rejected');
   const messy = validateSave({ ...up, plotDecor: ['jellyLantern', 'nope', 'jellyLantern', 'miniFountain', 4] });
   ok(messy && messy.plotDecor.join() === 'jellyLantern,miniFountain', 'home decor ids are deduped and unknown ids are dropped');
+  const v17 = {
+    v: 17, seed: 45, fresh: true, saved: 1,
+    missions: { met: ['sea', 'bush'], states: { ocean_baby_tide: 'completed', bush_predator_deter: 'completed' }, progress: {}, pinned: null, perks: [], trophies: [], nextNpc: null, nextFrom: null },
+  };
+  const earned = readSaveText(JSON.stringify(v17));
+  ok(earned && earned.v === 18 && earned.caseFile.clues.join() === 'sea,bush' && earned.caseFile.revealed === false && earned.caseFile.numbers.sea >= 1, 'a v17 save loads as version 18 with its earned clues');
 }
 console.log(failed ? `${failed} check(s) FAILED` : 'all save checks passed');
 await browser.close();
