@@ -54,9 +54,10 @@ import { SeaCaves } from './world/seaCaves.js';
 import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
-import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext } from './systems/missions.js';
+import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext, npcById } from './systems/missions.js';
 import { rewardEntries } from './systems/rewardInfo.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
+import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from './systems/caseFile.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
@@ -181,6 +182,7 @@ export class Game {
     this.shots = [];
     this._atRange = false;
     this.missions = emptyMissions();
+    this.caseFile = emptyCaseFile(CONFIG.worldSeed);
     this.session = null;
     this.talking = false;
     document.getElementById('mission-pin')?.addEventListener('click', () => { this._pinFold = !this._pinFold; this.updatePin(); });
@@ -503,6 +505,7 @@ void main(){
     this.levels.reset(); this.levels.allBiomes = BIOMES.length; this.freshBadges.clear(); this.lv = { babies: 0, shells: 0, cowries: 0, biomeT: 0, rain: 0, chased: false, calmT: 0 };
     this.journal.reset();
     this.missions = emptyMissions();
+    this.caseFile = emptyCaseFile(s);
     this.waypoint = null;
     this._stepSeen = null;
     this.stalls = emptyMarket();
@@ -1602,6 +1605,49 @@ void main(){
     });
     this.saveSoon?.('mission');
   }
+  noteCaseClues() {
+    if (!this.caseFile) return;
+    const added = syncClues(this.caseFile, this.missions);
+    for (const id of added) {
+      const clue = clueByElder(id);
+      const who = npcById(id);
+      if (!clue || !who) continue;
+      this.playHud?.rewardToast?.({
+        heading: 'New clue for your Case File',
+        subtitle: clue.title,
+        description: clue.text,
+        entries: [
+          { icon: 'case_' + clue.shape, label: `Mystery number ${this.caseFile.numbers[id]}` },
+          { icon: 'case_file', label: 'From ' + who.name },
+        ],
+        icon: 'case_file',
+      });
+    }
+    if (added.length) this.saveSoon?.('case');
+  }
+  caseRevealLines() {
+    const code = orderedCode(this.caseFile) || '';
+    const shown = code.split('').join(' - ');
+    return [
+      'I\'ve laid out every clue you gathered, and they all point the same way.',
+      'The old factory in the wasteland was left running long ago, and nobody looks after it now. Its machines keep going, and oil drips from them into the river, which carries it all the way down to the sea.',
+      'Each friend gave you a number marked with a shape. The shapes show the order: star, circle, hexagon, triangle, diamond, square.',
+      `The code is ${shown}.`,
+      'The factory door has a combination lock. We\'ll work out how to open it together soon.',
+    ];
+  }
+  offerCaseReveal(session, afterHandIn) {
+    if (!session || session.npcId !== 'waste' || !this.caseFile || this.caseFile.revealed) return;
+    if (!hasAllClues(this.caseFile)) return;
+    if (!afterHandIn && session.offer?.mode === 'turnin') {
+      session.caseRevealPending = true;
+      return;
+    }
+    session.lines.push(...this.caseRevealLines());
+    this.caseFile.revealed = true;
+    session.caseRevealPending = false;
+    this.saveSoon?.('case');
+  }
   openTalk(npcId) {
     if (!this.missions) return;
     const session = beginTalk(npcId, this.missions);
@@ -1612,6 +1658,7 @@ void main(){
     }
     const extra = this.favourLine(npcId);
     if (extra) session.lines.push(extra);
+    this.offerCaseReveal(session, false);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;
@@ -1845,11 +1892,13 @@ void main(){
   }
   dialogueAct(action) {
     if (!this.session) return;
-    const res = actTalk(this.session, action, this.missions);
+    const res = actTalk(this.session, action, this.missions, this.caseFile);
     if (res.player) this.npcs?.pulse(false);
     else if (!res.closed) this.npcs?.pulse(true);
     this.audio?.telepathy?.();
     if (res.reward) this.grantMission(res.reward);
+    this.noteCaseClues();
+    if (action === 'turnin' && res.reward && this.session && !this.session.closed) this.offerCaseReveal(this.session, true);
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);
       if (n) this.npcs.play(n, 'celebrate', true);

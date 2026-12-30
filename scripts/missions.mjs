@@ -6,6 +6,7 @@ import {
   badgeFor, npcHasCompleted, biomeDoneCount, progressLabel, nextGiver, cleanMissions,
 } from '../src/systems/missions.js';
 import { begin, view, act } from '../src/systems/dialogue.js';
+import { emptyCaseFile, syncClues, CLUES } from '../src/systems/caseFile.js';
 import { NPC_DEFS, npcTemplate } from '../src/world/npcModel.js';
 import { SAVE_VERSION, readSaveText, validateSave } from '../src/systems/save.js';
 
@@ -249,13 +250,13 @@ function done(s, id) {
 }
 
 {
-  ok(SAVE_VERSION === 17, 'save version is 16');
+  ok(SAVE_VERSION === 18, 'save version is 16');
   const cur = readSaveText(JSON.stringify({ v: 0, seed: 7, pos: { x: 3, z: 4 }, hp: 70 }));
-  ok(cur && cur.v === 17 && cur.missions && cur.missions.met.length === 0 && cur.missions.pinned === null, 'a v0 save arrives at the current save with an empty missions block');
+  ok(cur && cur.v === 18 && cur.missions && cur.missions.met.length === 0 && cur.missions.pinned === null, 'a v0 save arrives at the current save with an empty missions block');
   const v10 = JSON.parse(JSON.stringify(cur));
   v10.v = 10; v10.fresh = false; v10.octo.x = 12.25; v10.octo.z = -8.5; delete v10.missions;
   const up = readSaveText(JSON.stringify(v10));
-  ok(up && up.v === 17 && up.fresh === false && up.octo.x === 12.25 && up.octo.z === -8.5 && up.missions.perks.length === 0 && up.missions.states && !Object.keys(up.missions.states).length, 'v10 keeps its position and gains empty missions');
+  ok(up && up.v === 18 && up.fresh === false && up.octo.x === 12.25 && up.octo.z === -8.5 && up.missions.perks.length === 0 && up.missions.states && !Object.keys(up.missions.states).length, 'v10 keeps its position and gains empty missions');
   ok(JSON.stringify(validateSave(up)) === JSON.stringify(up), 'a migrated v11 save is stable');
   const round = readSaveText(JSON.stringify(up));
   ok(JSON.stringify(round) === JSON.stringify(up), 'missions round-trip through text');
@@ -360,6 +361,45 @@ function done(s, id) {
   const done = fresh();
   for (const id of MISSION_IDS) done.states[id] = 'completed';
   ok(nextGiver(done, 'sea') === null, 'nothing remains after every tale');
+}
+
+{
+  for (const clue of CLUES) {
+    const s = fresh();
+    const ids = ORDER[clue.elder];
+    s.states[ids[0]] = 'completed';
+    s.states[ids[1]] = 'completed';
+    const early = emptyCaseFile(45);
+    ok(syncClues(early, s).length === 0, `${clue.elder} earns nothing before the third tale`);
+    s.states[ids[2]] = 'ready_to_turn_in';
+    ok(syncClues(early, s).length === 0, `${clue.elder} earns nothing until the third tale is handed in`);
+    turnIn(s, ids[2]);
+    ok(syncClues(early, s).join() === clue.elder, `${clue.elder}'s final mission earns exactly that clue`);
+    const cf = emptyCaseFile(45);
+    const talk = { npcId: clue.elder, offer: { id: ids[2], mode: 'turnin' }, lines: [], i: 0, closed: false };
+    s.states[ids[2]] = 'ready_to_turn_in';
+    const res = act(talk, 'turnin', s, cf);
+    ok(res.reward && talk.lines.includes(clue.line) && talk.lines.some((l) => l.includes('mystery number') && l.includes(clue.shapeName)), `${clue.elder} says the clue and the mystery number`);
+    cf.clues.push(clue.elder);
+    s.states[ids[2]] = 'ready_to_turn_in';
+    const repeat = { npcId: clue.elder, offer: { id: ids[2], mode: 'turnin' }, lines: [], i: 0, closed: false };
+    act(repeat, 'turnin', s, cf);
+    ok(!repeat.lines.some((l) => l === clue.line || /mystery number/.test(l)), `${clue.elder}'s clue is said only once`);
+  }
+  const none = emptyCaseFile(45);
+  const extras = fresh();
+  extras.states.chain_reef_relay = 'completed';
+  extras.states.finale_octo_council = 'completed';
+  ok(syncClues(none, extras).length === 0, 'the relay and the finale earn no clue');
+  const sea = fresh();
+  sea.states.ocean_first_den = 'ready_to_turn_in';
+  const first = { npcId: 'sea', offer: { id: 'ocean_first_den', mode: 'turnin' }, lines: [], i: 0, closed: false };
+  const file = emptyCaseFile(45);
+  act(first, 'turnin', sea, file);
+  ok(!first.lines.some((l) => /Case File|mystery number/.test(l)), 'an earlier hand-in does not mention the Case File');
+  const stay = fresh();
+  stay.states.ocean_first_den = 'completed';
+  ok(nextGiver(stay, 'sea') === 'sea', 'clues do not change who gives the next mission');
 }
 
 console.log(`mission checks passed (${checks} assertions).`);

@@ -6,6 +6,7 @@ import {
   accept, meet, missionById, npcById, npcPlace, onEvent, pickOffer, statusOf, badgeFor, turnIn,
 } from './missions.js';
 import { rewardEntries } from './rewardInfo.js';
+import { CLUES } from './caseFile.js';
 
 const GREET = {
   sea: 'G\'day, little blue. The reef hears you before I do. On a dark night the reef lights glow.',
@@ -54,6 +55,15 @@ function body(npcId, offer, state) {
   return `${g} ${m.title} is still on the go. ${m.blurb}`;
 }
 
+function clueForTurnIn(id, caseFile) {
+  if (!caseFile) return null;
+  const clue = CLUES.find((c) => c.mission === id);
+  if (!clue || (Array.isArray(caseFile.clues) && caseFile.clues.includes(clue.elder))) return null;
+  const n = caseFile.numbers && caseFile.numbers[clue.elder];
+  if (!Number.isInteger(n)) return null;
+  return clue;
+}
+
 export function begin(npcId, state) {
   meet(state, npcId);
   const ready = onEvent(state, 'relay', { npc: npcId });
@@ -95,7 +105,7 @@ function rewardView(session) {
   return { rewardTitle: '', rewards: [] };
 }
 
-export function act(session, action, state) {
+export function act(session, action, state, caseFile) {
   if (!session || session.closed) return { closed: true };
   if (action === 'close') { session.closed = true; return { closed: true }; }
   if (action === 'next') {
@@ -133,6 +143,11 @@ export function act(session, action, state) {
       else follow = 'That is the last of the tales. Thank you, little blue. The coast is yours.';
       session.lines = ['There we go. Rings up, everyone. Lovely work!', follow];
       session.reward = reward;
+      const earned = clueForTurnIn(id, caseFile);
+      if (earned) {
+        session.lines.push(earned.line);
+        session.lines.push(`They also gave you a mystery number: ${caseFile.numbers[earned.elder]}. It's marked with a ${earned.shapeName}.`);
+      }
     } else {
       session.lines = sentences('Hang on, that one isn\'t ready yet.');
     }
