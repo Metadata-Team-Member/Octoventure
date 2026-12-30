@@ -25,3 +25,9 @@ Modelling choices:
 - Brain-coral valleys are carved into the dome and coloured darker, so the maze reads in greyscale.
 - Table and plate corals keep thin edges and a lighter rim.
 - Each coral type stays one instanced mesh, as before.
+
+## New species and cluster reef
+
+Pillar coral, tube sponge, fire coral, mushroom coral, coralline algae and the
+cluster reef are described in `REEF_SPECIES_NOTES.md`, with file paths, node names,
+triangle counts and wiring notes.
