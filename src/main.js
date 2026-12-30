@@ -63,6 +63,8 @@ import { installPropsFarmFromUrl } from './world/propsFarmModel.js';
 import propsFarmUrl from './assets/models/props_farm.glb?url';
 import { installFactoryFromUrl } from './world/factoryModel.js';
 import factoryUrl from './assets/models/factory_exterior.glb?url';
+import { installFiltrationFromUrl } from './world/filtrationModel.js';
+import filtrationUrl from './assets/models/filtration_unit.glb?url';
 import { installReefModelsFromUrls } from './world/reefSpeciesModel.js';
 import { installPropsStreetFromUrl } from './world/propsStreetModel.js';
 import propsStreetUrl from './assets/models/props_street.glb?url';
@@ -135,6 +137,7 @@ async function boot() {
   try { await installHumanFromUrl(humanUrl); } catch { /* humans keep code shape */ }
   try { await installPropsFarmFromUrl(propsFarmUrl); } catch { /* farm props keep code shapes */ }
   try { await installFactoryFromUrl(factoryUrl); } catch { /* factory keeps the older shape */ }
+  try { await installFiltrationFromUrl(filtrationUrl); } catch { /* the river bank stays empty */ }
   try { await installPropsStreetFromUrl(propsStreetUrl); } catch { /* street props keep code shapes */ }
   try { await installPropsBeachFromUrl(propsBeachUrl); } catch { /* beach props keep code shapes */ }
   try { await installReefLifeFromUrl(reefLifeUrl); } catch { /* reef life keeps code shapes */ }

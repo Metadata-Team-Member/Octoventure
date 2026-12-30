@@ -22,10 +22,11 @@ import { cleanPlotDecor } from './plotDecor.js';
 import { cleanCaseFile } from './caseFile.js';
 import { cleanFactoryUnlocked } from './factoryLock.js';
 import { cleanFactoryInterior, emptyFactoryInterior } from './factoryInterior.js';
+import { cleanFiltration, filtrationBlock } from './filtration.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -144,6 +145,11 @@ export const MIGRATIONS = {
     next.factoryInterior = { valves: [false, false, false], parts: [false, false, false], complete: false, vesperSaid: false, inside: false };
     return next;
   },
+  // v21 records the river-mouth filtration station.
+  20: (o) => ({
+    ...o, v: 21,
+    filtration: { built: false, progress: 0, wastePackaged: false },
+  }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
 
@@ -281,6 +287,10 @@ export function validateSave(o) {
   const sh = o.shells || {};
   const inv = new Inventory().load(o.inv).toJSON();
   const cells = Array.isArray(o.explored) ? o.explored.filter((n) => Number.isInteger(n) && n >= 0 && n < 1e9).slice(0, MAX_CELLS) : [];
+  const factoryUnlocked = cleanFactoryUnlocked(o.factoryUnlocked, cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions)));
+  const factoryInterior = cleanFactoryInterior(o.factoryInterior, factoryUnlocked);
+  const filtration = cleanFiltration(o.filtration, factoryInterior.complete);
+  const filtrationSave = { built: filtration.built, progress: filtration.progress, wastePackaged: filtration.wastePackaged };
   return {
     v: SAVE_VERSION, seed, fresh, saved: num(o.saved, 0, 4e12, 0),
     octo: { x: fresh ? null : p.x, z: fresh ? null : p.z, heading: num(p.heading, -1000, 1000, 0), health: num(p.health, 1, 100, 100), energy: num(p.energy, 0, 100, 100) },
@@ -318,8 +328,9 @@ export function validateSave(o) {
     plotDecor: cleanPlotDecor(o.plotDecor),
     waypoint: cleanWaypoint(o.waypoint),
     caseFile: cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions)),
-    factoryUnlocked: cleanFactoryUnlocked(o.factoryUnlocked, cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions))),
-    factoryInterior: cleanFactoryInterior(o.factoryInterior, cleanFactoryUnlocked(o.factoryUnlocked, cleanCaseFile(o.caseFile, seed, cleanMissions(o.missions)))),
+    factoryUnlocked,
+    factoryInterior,
+    filtration: filtrationSave,
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -380,6 +391,7 @@ export function snapshot(game) {
     caseFile: cleanCaseFile(game.caseFile, w.seed, game.missions),
     factoryUnlocked: cleanFactoryUnlocked(game.factoryUnlocked === true, game.caseFile),
     factoryInterior: interior,
+    filtration: filtrationBlock(game.filtration, interior.complete),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -455,6 +467,7 @@ export function applySave(game, s) {
   game.caseFile = cleanCaseFile(s.caseFile, s.seed, game.missions);
   game.factoryUnlocked = cleanFactoryUnlocked(s.factoryUnlocked, game.caseFile);
   game.factoryInterior = cleanFactoryInterior(s.factoryInterior, game.factoryUnlocked);
+  game.filtration = cleanFiltration(s.filtration, game.factoryInterior.complete);
   if (game.factoryInterior.inside && game.factoryUnlocked) game._pendingFactoryEnter = true;
   if (s.babies?.length) game.journal.seeHow('baby');
   const e = game.env, E = s.env;
