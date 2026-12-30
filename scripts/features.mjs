@@ -194,23 +194,61 @@ const uiBefore = await E(() => document.body.innerText.trim());
   const r = await E(() => {
     const G = window.__game, g = G.game, o = g.octopus;
     const t = G.teleportToClimbable('fence'); g.advance(0.05);
-    const c = t.c; G.pressKey('KeyW'); let climbed = false, leaped = false, onRail = false, peak = 0;
-    for (let i = 0; i < 100; i++) {
+    const c = t.c;
+    const railY = c.fence?.railY ?? (o.y + 2);
+    G.pressKey('KeyW');
+    let climbed = false, leaped = false, onRail = false, peak = 0;
+    for (let i = 0; i < 120; i++) {
       g.advance(0.05);
       if (o.climb) leaped = true;
-      if (o.fenceClimb) { climbed = true; if (o.fenceClimb.phase === 'rail') onRail = true; peak = Math.max(peak, o.y - g.world.heightAt(o.x, o.z)); }
+      if (o.fenceClimb) {
+        climbed = true;
+        if (o.fenceClimb.phase === 'rail') onRail = true;
+        peak = Math.max(peak, o.y - g.world.heightAt(o.x, o.z));
+      }
     }
     G.releaseKey('KeyW');
-    o.fenceClimb = null;
-    // Now squeeze under the fence onto the other side
+    const lx0 = o.fenceClimb?.lx;
+    for (let i = 0; i < 20; i++) g.advance(0.05);
+    const stayed = o.fenceClimb?.phase === 'rail' && Math.abs((o.fenceClimb?.lx ?? 0) - (lx0 ?? 0)) < 0.15;
+    G.pressKey('KeyD');
+    for (let i = 0; i < 12; i++) g.advance(0.05);
+    const lxD = o.fenceClimb?.lx;
+    G.releaseKey('KeyD');
+    G.pressKey('KeyA');
+    for (let i = 0; i < 12; i++) g.advance(0.05);
+    const lxA = o.fenceClimb?.lx;
+    G.releaseKey('KeyA');
+    const bothWays = onRail && lxD != null && lxA != null && Math.abs(lxD - lxA) > 0.4;
+    G.pressKey('KeyS');
+    let landed = false;
+    for (let i = 0; i < 40; i++) {
+      g.advance(0.05);
+      if (!o.fenceClimb) { landed = true; break; }
+    }
+    G.releaseKey('KeyS');
+    const cool = o.fenceCooldown || 0;
+    G.pressKey('KeyW');
+    let reclimb = false;
+    for (let i = 0; i < 8; i++) {
+      g.advance(0.05);
+      if (o.fenceClimb) reclimb = true;
+    }
+    G.releaseKey('KeyW');
+    // Squeeze under a fresh fence onto the other side. Cooldown must not block a squeeze.
+    o.fenceCooldown = 0;
     G.teleportToClimbable('fence'); g.advance(0.05);
     G.pressKey('KeyZ'); G.pressKey('KeyW');
     for (let i = 0; i < 80; i++) g.advance(0.05);
-    G.releaseKey('KeyW'); G.releaseKey('KeyZ'); for (let i = 0; i < 30; i++) g.advance(0.05);
+    G.releaseKey('KeyW'); G.releaseKey('KeyZ');
+    for (let i = 0; i < 30; i++) g.advance(0.05);
     const along = (o.x - c.x) * t.dx + (o.z - c.z) * t.dz;
-    return { climbed, leaped, onRail, peak, squeezedUnder: along > t.depth };
+    return { climbed, leaped, onRail, peak, stayed, bothWays, landed, cool, reclimb, squeezedUnder: along > t.depth, y: o.y, railY };
   });
   ok(r.climbed && r.onRail && !r.leaped && r.peak > 1.5, `pushing a fence post climbs onto the top rail without leaping (peak ${r.peak.toFixed(1)} m)`);
+  ok(r.stayed, 'letting go of W keeps the octopus on the rail');
+  ok(r.bothWays, 'the octopus walks both ways along the rail');
+  ok(r.landed && r.cool > 0.3 && !r.reclimb, 'holding S steps off, and a fresh push does not climb during the cooldown');
   ok(r.squeezedUnder, 'holding Squeeze slips under the fence onto the other side');
 }
 
