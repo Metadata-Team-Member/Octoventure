@@ -23,10 +23,11 @@ import { cleanCaseFile } from './caseFile.js';
 import { cleanFactoryUnlocked } from './factoryLock.js';
 import { cleanFactoryInterior, emptyFactoryInterior } from './factoryInterior.js';
 import { cleanFiltration, filtrationBlock } from './filtration.js';
+import { cleanFinale, finaleBlock } from './finale.js';
 
 export const SAVE_KEY = 'octo.save.v2';
 export const LEGACY_KEYS = ['octo.save.v1'];          // older games kept their save here; it is carried forward on first load, then removed
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 const WEATHER_KINDS = ['clear', 'heatwave', 'rain', 'storm'];
 const BUFFS = ['shield', 'jar', 'kelp', 'mimic', 'feast', 'tonic'];
 const MAX_TRAIL = 1200;
@@ -149,6 +150,12 @@ export const MIGRATIONS = {
   20: (o) => ({
     ...o, v: 21,
     filtration: { built: false, progress: 0, wastePackaged: false },
+  }),
+  // v22 records the lava-cavern finale: the waste, the celebration, and whether the octopus was inside.
+  21: (o) => ({
+    ...o,
+    v: 22,
+    finale: { wasteDisposed: false, celebrated: false, inside: false },
   }),
   2: (o) => ({ ...o, v: 3, lv: { xp: 0, b: [], st: { cells: Array.isArray(o.explored) ? o.explored.length : 0, babies: Array.isArray(o.babies) ? o.babies.length : 0, sea: !!o.sea, shells: Number(o.shells?.n) || 0 } } }),
 };
@@ -291,6 +298,7 @@ export function validateSave(o) {
   const factoryInterior = cleanFactoryInterior(o.factoryInterior, factoryUnlocked);
   const filtration = cleanFiltration(o.filtration, factoryInterior.complete);
   const filtrationSave = { built: filtration.built, progress: filtration.progress, wastePackaged: filtration.wastePackaged };
+  const finale = finaleBlock(o.finale, filtrationSave.wastePackaged);
   return {
     v: SAVE_VERSION, seed, fresh, saved: num(o.saved, 0, 4e12, 0),
     octo: { x: fresh ? null : p.x, z: fresh ? null : p.z, heading: num(p.heading, -1000, 1000, 0), health: num(p.health, 1, 100, 100), energy: num(p.energy, 0, 100, 100) },
@@ -331,6 +339,7 @@ export function validateSave(o) {
     factoryUnlocked,
     factoryInterior,
     filtration: filtrationSave,
+    finale,
   };
 }
 /** parse -> migrate -> validate (null when anything is wrong) */
@@ -347,10 +356,12 @@ export function snapshot(game) {
   const o = game.octopus, w = game.world, env = game.env, inv = game.inv;
   const indoors = game.places?.indoor && game.places.outdoor;
   const inFactory = !!(game.factoryInside && game._factoryOutdoor);
-  const px = indoors ? game.places.outdoor.x : inFactory ? game._factoryOutdoor.x : o.x;
-  const pz = indoors ? game.places.outdoor.z : inFactory ? game._factoryOutdoor.z : o.z;
-  const heading = inFactory ? game._factoryOutdoor.heading : o.heading;
+  const inLava = !!(game.lavaInside && game._lavaOutdoor);
+  const px = indoors ? game.places.outdoor.x : inFactory ? game._factoryOutdoor.x : inLava ? game._lavaOutdoor.x : o.x;
+  const pz = indoors ? game.places.outdoor.z : inFactory ? game._factoryOutdoor.z : inLava ? game._lavaOutdoor.z : o.z;
+  const heading = inFactory ? game._factoryOutdoor.heading : inLava ? (game._lavaOutdoor.heading ?? 0) : o.heading;
   const interior = cleanFactoryInterior({ ...(game.factoryInterior || emptyFactoryInterior()), inside: !!game.factoryInside }, game.factoryUnlocked === true);
+  const filtration = filtrationBlock(game.filtration, interior.complete);
   const got = []; for (const g of game.gather.collected) got.push(g);
   const shellO = [], shellR = [];
   w.shells.forEach((s, i) => { if (!s.got) return; if (s.reg) { if (s.id) shellR.push(s.id); } else shellO.push(i); });
@@ -391,7 +402,8 @@ export function snapshot(game) {
     caseFile: cleanCaseFile(game.caseFile, w.seed, game.missions),
     factoryUnlocked: cleanFactoryUnlocked(game.factoryUnlocked === true, game.caseFile),
     factoryInterior: interior,
-    filtration: filtrationBlock(game.filtration, interior.complete),
+    filtration,
+    finale: finaleBlock({ ...(game.finale || {}), inside: !!game.lavaInside }, filtration.wastePackaged),
     env: { t: +env.t.toFixed(4), abs: +env.abs.toFixed(1), kind: env.kind, target: env.target, timer: +env.timer.toFixed(1), heat: +env.heat.toFixed(3), rain: +env.rain.toFixed(3), dark: +env.dark.toFixed(3) },
   };
 }
@@ -468,7 +480,9 @@ export function applySave(game, s) {
   game.factoryUnlocked = cleanFactoryUnlocked(s.factoryUnlocked, game.caseFile);
   game.factoryInterior = cleanFactoryInterior(s.factoryInterior, game.factoryUnlocked);
   game.filtration = cleanFiltration(s.filtration, game.factoryInterior.complete);
+  game.finale = cleanFinale(s.finale, game.filtration.wastePackaged);
   if (game.factoryInterior.inside && game.factoryUnlocked) game._pendingFactoryEnter = true;
+  if (game.finale.inside) game._pendingLavaEnter = true;
   if (s.babies?.length) game.journal.seeHow('baby');
   const e = game.env, E = s.env;
   e.t = E.t; e.abs = E.abs; e.kind = E.kind; e.target = E.target; e.timer = E.timer; e.heat = E.heat; e.rain = E.rain; e.dark = E.dark;

@@ -155,12 +155,51 @@ export function drawLandmark(ctx, x, y, kind, s = 7) {
       ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.75);
     }
     ctx.stroke();
+  } else if (kind === 'lava') {
+    ctx.fillStyle = '#d85a32';
+    ctx.beginPath();
+    ctx.moveTo(x, y - s * 1.15);
+    ctx.lineTo(x + s * 0.95, y + s * 0.72);
+    ctx.lineTo(x - s * 0.95, y + s * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = '#f2fbff';
+    ctx.stroke();
+    ctx.fillStyle = '#f2fbff';
+    starPath(ctx, x, y + s * 0.02, s * 0.32, s * 0.13);
+    ctx.fill();
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = '#1a1208';
+    ctx.stroke();
   } else {
     ctx.fillStyle = '#3d8fe0';
     ctx.beginPath(); ctx.arc(x, y, s * 0.72, 0, 6.28); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, s * 0.28, 0, 6.28); ctx.stroke();
   }
   ctx.restore();
+}
+
+function paintLavaLabels(ctx, marks, to) {
+  const out = [];
+  ctx.save();
+  ctx.font = '700 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#1a1208';
+  ctx.fillStyle = '#f2fbff';
+  for (const m of marks || []) {
+    if (m.kind !== 'lava' || !m.label) continue;
+    const [x, y] = to(m.x, m.z);
+    const ly = y - 16;
+    ctx.strokeText(m.label, x, ly);
+    ctx.fillText(m.label, x, ly);
+    out.push({ label: m.label, x, y: ly, kind: 'lava' });
+  }
+  ctx.restore();
+  return out;
 }
 
 function paintLandmarks(ctx, marks, to, clip) {
@@ -310,11 +349,12 @@ export function drawMap(ctx, W, H, d) {
     const to = (x, z) => [ox + (x - minX) * sc, oz + (z - minZ) * sc];
     const unproject = (px, py) => ({ x: minX + (px - ox) / (sc || 1), z: minZ + (py - oz) / (sc || 1) });
     paintLandmarks(ctx, marks, to, null);
+    const lavaLabels = paintLavaLabels(ctx, marks, to);
     paintMarker(ctx, asSpot(d, d.waypoint), to, null, 'drop');
     paintMarker(ctx, asSpot(d, d.target), to, null, 'diamond');
     compass(ctx, W - 54, H - 64, 26);
     if (d.me) markHere(ctx, ...to(me.x, me.z));
-    return { labels: [], project: to, unproject };
+    return { labels: lavaLabels, project: to, unproject };
   }
   let minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
   for (const q of cells) { minX = Math.min(minX, q.x); minZ = Math.min(minZ, q.z); maxX = Math.max(maxX, q.x); maxZ = Math.max(maxZ, q.z); }
@@ -425,14 +465,15 @@ export function drawMap(ctx, W, H, d) {
   for (const l of labels) arcText(ctx, l.label, l.x, l.y, l.ang, l.bend);
   ctx.restore();
 
-  // ---- 6. you-are-here: a little octopus head in blue ink with a heading tick
-  if (d.me) markHere(ctx, ...to(d.me.x, d.me.z));
+  // ---- 6. pins, then the octopus so a landmark never covers the marker
   paintLandmarks(ctx, d.landmarks, to, null);
+  const lavaLabels = paintLavaLabels(ctx, d.landmarks, to);
   paintMarker(ctx, asSpot(d, d.waypoint), to, null, 'drop');
   paintMarker(ctx, asSpot(d, d.target), to, null, 'diamond');
   compass(ctx, W - 56, H - 66, 30);
+  if (d.me) markHere(ctx, ...to(d.me.x, d.me.z));
   const unproject = (px, py) => ({ x: minX + (px - ox) / (sc || 1), z: minZ + (py - oz) / (sc || 1) });
-  return { labels, project: to, unproject };
+  return { labels: labels.concat(lavaLabels), project: to, unproject };
 }
 
 /** world units from the octopus to the rim. About 140 m across the disc. */

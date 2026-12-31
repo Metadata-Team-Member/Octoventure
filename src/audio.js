@@ -121,6 +121,7 @@ export class GameAudio {
     } else e.g.gain.setTargetAtTime(0, now, 0.2);
     this._factoryHum(now, k.factory, !!k.indoor);
     this._pumpLoop(now, k.pump);
+    this._lavaRumble(now, k.lava, dt);
   }
 
   _ensureFactoryHum() {
@@ -179,6 +180,47 @@ export class GameAudio {
     const wobble = 0.85 + 0.15 * Math.sin(this.t * 7);
     this._pump.g.gain.setTargetAtTime(gain * wobble, now, 0.2);
     this._pump.a.frequency.setTargetAtTime(90 + 10 * Math.sin(this.t * 3), now, 0.2);
+  }
+
+  _ensureLava() {
+    if (this._lavaGain || !this.ctx) return;
+    const c = this.ctx;
+    const g = c.createGain(); g.gain.value = 0; g.connect(this.master);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180; lp.Q.value = 0.6;
+    lp.connect(g);
+    const a = c.createOscillator(); a.type = 'sine'; a.frequency.value = 52; a.connect(lp); a.start();
+    const b = c.createOscillator(); b.type = 'sine'; b.frequency.value = 78; b.connect(lp); b.start();
+    this._lavaGain = g;
+    this._lavaCrack = 1.4;
+  }
+  /** Quiet magma bed. Silent as soon as the octopus leaves the cavern. */
+  _lavaRumble(now, lava, dt) {
+    if (!lava?.inside) {
+      if (this._lavaGain) this._lavaGain.gain.setTargetAtTime(0, now, 0.25);
+      return;
+    }
+    this._ensureLava();
+    if (!this._lavaGain) return;
+    const wobble = 0.88 + 0.12 * Math.sin(this.t * 1.3);
+    this._lavaGain.gain.setTargetAtTime(0.028 * wobble, now, 0.45);
+    this._lavaCrack -= dt || 0;
+    if (this._lavaCrack <= 0) {
+      this._lavaCrack = 2.2 + 0.9 * (0.5 + 0.5 * Math.sin(this.t * 0.37));
+      this.noise(0.06, 1500, 0.009, null, 2.6);
+    }
+  }
+  /** A short sizzle and a crystalline chime when the canister meets the lava. */
+  lavaSizzle() {
+    this.noise(0.5, 1700, 0.04, null, 1.6);
+    this.tone(880, 0.1, 'sine', 0.045);
+    this.tone(1320, 0.16, 'triangle', 0.035, 0, 0.08);
+    this.tone(1760, 0.2, 'sine', 0.028, 0, 0.16);
+  }
+  /** A short cheer of tones when Coralhaven starts the celebration. Not a music track. */
+  finaleFanfare() {
+    const notes = [523, 659, 784, 1046];
+    for (let i = 0; i < notes.length; i++) this.tone(notes[i], 0.22, 'triangle', 0.045, 0, i * 0.14);
+    this.tone(784, 0.36, 'sine', 0.035, 0, 0.56);
   }
 
   valveShut() {

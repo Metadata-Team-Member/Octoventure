@@ -18,6 +18,7 @@ import { NPCS, badgeFor, emptyMissions, missionById, npcMissionIds, progressLabe
 import { rewardEntries } from '../systems/rewardInfo.js';
 import { CLUES, orderedCode, hasAllClues } from '../systems/caseFile.js';
 import { CHECKLIST } from '../systems/factoryInterior.js';
+import { FINALE_CHECKS } from '../systems/finale.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -777,6 +778,7 @@ export class Satchel {
       section.append(line, order, lock);
       if (this.game.factoryUnlocked) this.renderFactoryChecklist(section);
       if (this.game.factoryInterior?.complete) this.renderRiverFiltration(section);
+      if (this.game.factoryInterior?.complete && this.game.filtration?.wastePackaged) this.renderFinale(section);
     } else if (found.size) {
       const hint = document.createElement('p');
       hint.className = 'case-order';
@@ -856,6 +858,30 @@ export class Satchel {
       ? '✓ Vesper packaged the filtered waste in a sealed canister.'
       : 'Filtered waste: not packaged yet';
     box.append(h, built, label, bar, ticks, waste);
+    section.append(box);
+  }
+
+  renderFinale(section) {
+    const fin = this.game.finale || {};
+    const packaged = !!this.game.filtration?.wastePackaged;
+    const on = {
+      found: packaged,
+      disposed: packaged && !!fin.wasteDisposed,
+      celebrated: packaged && !!fin.celebrated,
+    };
+    const box = el('div', 'case-shut case-finale');
+    const h = document.createElement('h4');
+    h.textContent = 'Lava cavern';
+    box.append(h);
+    for (const row of FINALE_CHECKS) {
+      const line = el('div', 'case-row');
+      const mark = document.createElement('i');
+      mark.innerHTML = icon(row.icon);
+      const name = document.createElement('span');
+      name.textContent = (on[row.key] ? '✓ ' : '') + row.label;
+      line.append(mark, name);
+      box.append(line);
+    }
     section.append(box);
   }
 
