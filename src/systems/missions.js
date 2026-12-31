@@ -50,6 +50,18 @@ export const MISSIONS = [
   { id: 'finale_octo_council', npc: 'sea', turn: 'sea', title: 'Council of Six Tides', blurb: 'When every elder has a finished tale, return to Nana Pearl.', reward: reward(400, [], [], ['Grand Octoventure Crown', 'Six Tides Legend']) },
 ];
 
+// Story trophies are kept outside the mission list: the story itself gives them.
+export const FINALE_REWARD = reward(0, [], [], ['Reef Hero']);
+
+/** Give a story reward once. Returns true if anything new was added. */
+export function grantStoryReward(state, story) {
+  if (!state || !Array.isArray(state.trophies)) return false;
+  let added = false;
+  for (const p of story.perks) if (!state.perks.includes(p)) { state.perks.push(p); added = true; }
+  for (const t of story.trophies) if (!state.trophies.includes(t)) { state.trophies.push(t); added = true; }
+  return added;
+}
+
 export const MISSION_IDS = MISSIONS.map((m) => m.id);
 const BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 

@@ -1,9 +1,9 @@
 // Placeable ids that are not satchel items: mission trophies and market decor.
 import { ALL_ITEMS } from './items.js';
 import { MARKET_GOODS } from './market.js';
-import { MISSIONS } from './missions.js';
+import { MISSIONS, FINALE_REWARD } from './missions.js';
 
-export const TROPHY_IDS = Object.freeze([...new Set(MISSIONS.flatMap((m) => m.reward.trophies))]);
+export const TROPHY_IDS = Object.freeze([...new Set([...MISSIONS.flatMap((m) => m.reward.trophies), ...FINALE_REWARD.trophies])]);
 export const MARKET_DECOR_IDS = Object.freeze(MARKET_GOODS.filter((g) => g.kind === 'decor').map((g) => g.id));
 const KEEP = new Set([...TROPHY_IDS, ...MARKET_DECOR_IDS]);
 const EVENT_DECOR = new Set(['starpebble']);

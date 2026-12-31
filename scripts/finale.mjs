@@ -8,6 +8,8 @@ import {
   cleanFinale, emptyFinale, lavaEntranceSite, lavaPathX, clampLavaWalk, finaleBlock,
 } from '../src/systems/finale.js';
 import { readSaveText, SAVE_VERSION, migrate } from '../src/systems/save.js';
+import { isTrophy, isKeep, isDecorId } from '../src/systems/placeables.js';
+import { FINALE_REWARD, grantStoryReward, emptyMissions } from '../src/systems/missions.js';
 
 let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
@@ -39,6 +41,20 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   ok(up && up.v === 22 && up.finale && up.finale.wasteDisposed === false && up.finale.celebrated === false && up.finale.inside === false, 'a v21 save migrates with an empty finale');
   ok(migrate({ v: 23, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 23, seed: 1 })) === null, 'a v23 save is ignored');
   ok(emptyFinale().wasteDisposed === false, 'a new finale is empty');
+
+  ok(isTrophy('Reef Hero') && isKeep('Reef Hero') && isDecorId('Reef Hero'), 'Reef Hero is a registered trophy, keepsake and decor item');
+  const fresh = emptyMissions();
+  ok(grantStoryReward(fresh, FINALE_REWARD) && !grantStoryReward(fresh, FINALE_REWARD) && fresh.trophies.join() === 'Reef Hero', 'the finale reward gives Reef Hero once');
+  ok(FINALE_REWARD.items.length === 0 && FINALE_REWARD.xp === 0 && !('pearls' in FINALE_REWARD), 'the finale reward gives no pearls or other items');
+  const old = { ...v21, v: 22, pearls: 7, missions: { ...emptyMissions(), trophies: ['Pearl Pin', 'Reef Hero'] }, finale: { wasteDisposed: true, celebrated: true, inside: false } };
+  const oldRead = readSaveText(JSON.stringify(old));
+  ok(oldRead && oldRead.missions.trophies.join() === 'Pearl Pin,Reef Hero' && oldRead.pearls === 7, 'an earlier save keeps its Reef Hero trophy and pearls');
+  const unfinished = readSaveText(JSON.stringify({ ...old, missions: emptyMissions(), finale: emptyFinale() }));
+  ok(unfinished && !unfinished.missions.trophies.includes('Reef Hero'), 'an unfinished story does not get Reef Hero');
+  const placed = readSaveText(JSON.stringify({ ...oldRead, decor: [{ id: 'Reef Hero', x: 1, z: 2, rot: 0, denx: 1, denz: 2 }] }));
+  ok(placed && placed.decor.length === 1 && placed.decor[0].id === 'Reef Hero', 'placed Reef Hero decor survives a save');
+  const carried = readSaveText(JSON.stringify({ ...oldRead, carry: 'Reef Hero' }));
+  ok(carried && carried.carry === 'Reef Hero', 'a carried Reef Hero survives a save');
 }
 
 const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
@@ -248,6 +264,21 @@ ok(party.lines.filter((l) => l.includes('You did it, little blue')).length === 1
 ok(party.trophies.includes('Reef Hero') && party.same && party.on && party.draws === 3 && party.calls <= 300, `Reef Hero, no pearls, celebration stays under 300 draws (${party.calls})`);
 ok(/Story complete/.test(party.text), 'the Case File marks the story complete');
 
+const hero = await E(() => {
+  const g = window.__game.game;
+  g.satchel.renderKeeps();
+  const btn = [...g.satchel.keeps.querySelectorAll('button.keep')].find((b) => b.dataset.id === 'Reef Hero');
+  const carried = g.decor.beginCarry('Reef Hero');
+  const holding = g.decor.carry;
+  g.decor.stow();
+  const placed = g.decor.placeKeep('Reef Hero', 2, 2);
+  const i = g.decor.list.findIndex((p) => p.id === 'Reef Hero');
+  const mesh = i >= 0 && !!g.decor.list[i].mesh && g.decor.list[i].mesh.children.length > 0;
+  if (i >= 0) { g.decor.pickup(i); g.decor.stow(); }
+  return { bag: !!btn && btn.dataset.kind === 'trophy', carried, holding, placed, mesh, count: g.missions.trophies.filter((t) => t === 'Reef Hero').length };
+});
+ok(hero.bag && hero.carried && hero.holding === 'Reef Hero' && hero.placed && hero.mesh && hero.count === 1, 'Reef Hero shows in the satchel and can be placed as decor ' + JSON.stringify(hero));
+
 const kept = await E(async () => {
   const G = window.__game, g = G.game;
   const site = G.lavaSite();
@@ -277,6 +308,17 @@ const kept = await E(async () => {
   };
 });
 ok(kept.inside && !kept.interior && Math.abs(kept.ox + 140) < 1.5 && kept.code, `a save inside stores the outdoor threshold (${kept.ox}, ${kept.oz})`);
+const legacyHero = await E(() => {
+  const G = window.__game, snap = G.snapshot();
+  const old = JSON.parse(JSON.stringify(snap));
+  old.missions.trophies = ['Pearl Pin', 'Reef Hero'];
+  const a = G.readSave(JSON.stringify(old));
+  const missing = JSON.parse(JSON.stringify(snap));
+  missing.missions.trophies = ['Pearl Pin'];
+  const b = G.readSave(JSON.stringify(missing));
+  return { a: a && a.missions.trophies.join(), b: b && b.missions.trophies.join(), same: !!a && !!b && a.pearls === snap.pearls && b.pearls === snap.pearls };
+});
+ok(legacyHero.a === 'Pearl Pin,Reef Hero' && legacyHero.b === 'Pearl Pin,Reef Hero' && legacyHero.same, 'finished stories keep or recover Reef Hero when loaded, without changing pearls');
 ok(kept.repaired && kept.repaired.wasteDisposed === false && kept.repaired.celebrated === false && kept.repaired.inside === true && kept.future === null, 'a damaged finale is repaired and a v23 save is ignored');
 
 await page.goto(pathToFileURL(resolve('play/index.html')).href, { waitUntil: 'load', timeout: 120000 });

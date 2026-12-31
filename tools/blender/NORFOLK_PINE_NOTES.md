@@ -8,7 +8,7 @@ green discs stacked up it. They are now modelled after a real Norfolk pine:
 - branches in evenly spaced horizontal tiers (whorls), 5-7 branches per tier
 - branches nearly horizontal, the lower ones sagging a little and lifting at the tip,
   the upper ones angled upward
-- foliage as rows of small upturned sprays along each branch (the "bottlebrush" look),
+- foliage as overlapping soft clumps along each branch (mostly upturned, some spreading sideways, a few hanging down) (the "bottlebrush" look),
   mid-to-deep green with lighter yellow-green tips
 - a narrow conical outline, short tiers near the top and a slim spire, bare trunk at the bottom
 - clear gaps between the tiers, so sky shows through
@@ -43,14 +43,14 @@ positions, scale range (1.5-2.2), rotation, tint and trunk colliders are unchang
 | --- | --- |
 | old `norfolk` | 228 |
 | old `lod_norfolk` | 93 |
-| `norfolk` | 3451 |
-| `norfolk_b` | 3115 |
-| `norfolk_c` | 3625 |
-| `lod_norfolk` | 416 |
-| `lod_norfolk_b` | 384 |
-| `lod_norfolk_c` | 431 |
+| `norfolk` | 4209 |
+| `norfolk_b` | 3828 |
+| `norfolk_c` | 4345 |
+| `lod_norfolk` | 711 |
+| `lod_norfolk_b` | 647 |
+| `lod_norfolk_c` | 741 |
 
-`trees.glb` grows from about 154 KB to about 826 KB. The other trees in the file are
+`trees.glb` grows from about 154 KB to about 1,092 KB. The other trees in the file are
 byte-for-byte unchanged.
 
 Each pine is one mesh with vertex colours, drawn instanced, like the other trees. The three

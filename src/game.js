@@ -55,7 +55,7 @@ import { SeaCaves } from './world/seaCaves.js';
 import { Guide } from './systems/guide.js';
 import { jettyDeckAt } from './world/jettyModel.js';
 import { todayKey, favourFor, favourById, stampDay } from './systems/tide.js';
-import { emptyMissions, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext, npcById } from './systems/missions.js';
+import { emptyMissions, FINALE_REWARD, grantStoryReward, onEvent, tick as missionTick, missionById, progressLabel, npcMark as npcMarkOf, noteStepCues, stepStatus, stepWhere, trackedId, reconcileCrafts, activeNext, npcById } from './systems/missions.js';
 import { rewardEntries } from './systems/rewardInfo.js';
 import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from './systems/caseFile.js';
@@ -2488,7 +2488,7 @@ void main(){
     if (!this.finale || this.finale.celebrated) return false;
     this.finale.celebrated = true;
     this.finale.inside = !!this._lavaInside;
-    if (this.missions && !this.missions.trophies.includes('Reef Hero')) this.missions.trophies.push('Reef Hero');
+    grantStoryReward(this.missions, FINALE_REWARD);
     this.playHud?.rewardToast?.(HERO_TOAST);
     if (!this._finaleFanfare) {
       this._finaleFanfare = true;
