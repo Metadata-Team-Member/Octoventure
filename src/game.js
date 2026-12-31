@@ -62,7 +62,10 @@ import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from 
 import { canUseLock, checkLock, correctWheels, emptyWheels, DOOR_OPEN_ANGLE, factoryDoorPoint } from './systems/factoryLock.js';
 import { emptyFactoryInterior, VALVES, PARTS, toxinFillMult, inToxinPool, inCleanBasin, inWing2, nearValve, nearPart, nearExit, FACTORY_SPAWN } from './systems/factoryInterior.js';
 import { emptyFiltration, filtrationSite, foundationLine, advanceFiltration as stepFiltration, jumpFiltration, riverColour } from './systems/filtration.js';
+import { emptyFinale, lavaEntranceSite, entranceLocal, entranceReturn, createLavaProxy, clampLavaCamera, lavaNearDrop, lavaNearExitTalk, lavaWalksOut, ALCOVE_PROMPT, ENTER_PROMPT, LEAVE_PROMPT, DROP_PROMPT, INSPECT_LINE, BLOCKED_LINE, DROP_TOAST, HERO_TOAST, FINALE_LINES, WARM_LINES } from './systems/finale.js';
 import { createFiltration } from './world/filtrationModel.js';
+import { createLavaEntrance, createLavaCavern, installLavaCavernFromUrl, lavaCavernAssetUrl } from './world/lavaModel.js';
+import { createCelebration } from './world/celebration.js';
 import { createFactoryProxy, clampFactoryCamera, factoryFloor } from './world/factoryInteriorColliders.js';
 import { installInteriorFromUrl, createFactoryInterior, interiorAssetUrl } from './world/factoryInteriorModel.js';
 import { openFactoryDoorCollider } from './world/factoryColliders.js';
@@ -201,6 +204,23 @@ export class Game {
     this._filtrationView = null;
     this._filtrationSeated = false;
     this._filtrationCols = null;
+    this.finale = emptyFinale();
+    this.lavaSite = null;
+    this._lavaEntrance = null;
+    this._lavaCavern = null;
+    this._lavaSeated = false;
+    this._lavaCol = null;
+    this._lavaInside = false;
+    this._lavaOutdoor = null;
+    this._lavaLoading = null;
+    this._lavaReady = false;
+    this._lavaPhase = null;
+    this._lavaPhaseT = 0;
+    this._pendingLavaEnter = false;
+    this._lavaExitArmed = false;
+    this._finaleFanfare = false;
+    this.lavaProxy = createLavaProxy();
+    this._celebration = null;
     this._factoryInside = false;
     this._factoryOutdoor = null;
     this._factoryView = null;
@@ -554,6 +574,19 @@ void main(){
     this._filtrationSeated = false;
     this._filtrationCols = null;
     if (this._filtrationView) { this._filtrationView.dispose(); this._filtrationView = null; }
+    this.finale = emptyFinale();
+    this.lavaSite = null;
+    this._lavaSeated = false;
+    this._lavaCol = null;
+    this._lavaInside = false;
+    this._lavaOutdoor = null;
+    this._lavaPhase = null;
+    this._lavaPhaseT = 0;
+    this._pendingLavaEnter = false;
+    this._lavaExitArmed = false;
+    this._finaleFanfare = false;
+    if (this._lavaEntrance) { this._lavaEntrance.dispose(); this._lavaEntrance = null; }
+    if (this._lavaCavern) this._lavaCavern.group.visible = false;
     this._factoryInside = false;
     this._factoryOutdoor = null;
     this._facPhase = null;
@@ -614,10 +647,18 @@ void main(){
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
     this.syncFactoryDoor(true);
     this.seatFiltration();
+    this.seatLavaEntrance();
+    this.ensureCelebration();
+    this._celebration?.setOn(!!this.finale?.celebrated && !this._pendingLavaEnter);
     if (this._pendingFactoryEnter) {
       const o0 = this.octopus;
       this._factoryOutdoor = o0 ? { x: o0.x, z: o0.z, y: o0.y, heading: o0.heading } : null;
       void this._finishPendingEnter();
+    }
+    if (this._pendingLavaEnter) {
+      const o1 = this.octopus;
+      this._lavaOutdoor = o1 ? { x: o1.x, z: o1.z, y: o1.y, heading: o1.heading } : this.rememberLavaDoor();
+      void this._finishPendingLava();
     }
     // banded: every game begins in the sea, so the sea moment is the homecoming (back to the water after going inland, to the town or beyond)
     this.inland = !this.world.banded || [...this.explored].some((n) => { const c = unpackCell(n); return this.world.bandAt(c.ix * 100 + 50, c.iz * 100 + 50) >= 2; });
@@ -839,7 +880,7 @@ void main(){
     const control = { mx: fx * inp.f + rx * inp.r, mz: fz * inp.f + rz * inp.r, sprint: inp.sprint, camo: inp.camo, climbKey: inp.climb, pitch: this.input.pitch };
     if (!playing) { control.mx = control.mz = 0; control.camo = false; control.sprint = false; }
 
-    if (this.places?.locking || this._facPhase) { control.mx = 0; control.mz = 0; control.sprint = false; }
+    if (this.places?.locking || this._facPhase || this._lavaPhase) { control.mx = 0; control.mz = 0; control.sprint = false; }
     let justOpened = false;
     let openedLock = false;
     if (this.factoryLockOpen && (!o?.alive || this.state !== 'playing')) this.closeFactoryLock();
@@ -848,6 +889,7 @@ void main(){
       else this.factoryLockUi?.readPad(inp.gp);
     } else if (playing && !this.places?.indoor && !this.session && !this.marketOpen && !this.chestOpen && !this.armourOpen && !this.abilityOpen && !this.plotDecorOpen && !this.factoryLockOpen && inp.talk) {
       if (this._factoryInside) { this.onFactoryInteriorTalk(); justOpened = true; }
+      else if (this._lavaInside) { this.onLavaTalk(); justOpened = true; }
       else {
       const near = this.npcs?.nearest(o.x, o.z, 3.8);
       if (near) { this.openTalk(near.id); justOpened = true; }
@@ -861,6 +903,7 @@ void main(){
       else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
       else if (this.factoryDoorNear()) { this.onFactoryTalk(); openedLock = !!this.factoryLockOpen; justOpened = true; }
       else if (this.filtrationNear() && this.filtrationPrompt()) { this.onFiltrationTalk(); justOpened = true; }
+      else if (this.lavaEntranceNear()) { this.onLavaEntranceTalk(); justOpened = true; }
       }
     }
     const talking = !!(playing && this.session && !this.session.closed);
@@ -876,6 +919,8 @@ void main(){
     const wasCamo = o.camoWanted, wasHealth = o.health, wasWater = o.waterKind;
     const indoors = !!this.places?.indoor;
     const inFactory = !!this._factoryInside;
+    const inLava = !!this._lavaInside;
+    const awayLevel = inFactory || inLava;
     if (inFactory && (this._toxin || 0) > 0.75) { control.mx *= 0.85; control.mz *= 0.85; }
     o.reducedMotion = !!this.reduced;
     if (this._camoPulse > 0) { this._camoPulse = Math.max(0, this._camoPulse - dt); control.camo = true; }
@@ -889,7 +934,7 @@ void main(){
     o.nookRain = !!(nook && nook.id === 'jetty' && this.env?.raining);
     const climbing = !!o.climb;
     if (this.state === 'menu') { o.update(dt, control, world); }
-    else o.update(dt, control, inFactory ? this.factoryProxy : indoors ? this.places.proxy : world);
+    else o.update(dt, control, inLava ? this.lavaProxy : inFactory ? this.factoryProxy : indoors ? this.places.proxy : world);
     if (inFactory && climbing && !o.climb) {
       const top = factoryFloor(o.x, o.z, 3);
       if (top > o.y + 0.35) o.y = top;
@@ -908,7 +953,7 @@ void main(){
       o.y = world.heightAt(o.x, o.z);
     }
     this.reef?.update(dt, this);
-    if (playing && !this.places?.indoor && !inFactory) this.decor?.update(dt);
+    if (playing && !this.places?.indoor && !awayLevel) this.decor?.update(dt);
 
     if (playing) {
       this.runTime += dt;
@@ -918,10 +963,12 @@ void main(){
       }
       if (this._welcome > 0) this._welcome -= dt;
       this.tickFavour(dt);
-      if (!inFactory) this.places?.update(dt, o);
+      if (!awayLevel) this.places?.update(dt, o);
       if (this._facPhase) this.stepFactoryPhase(dt);
+      else if (this._lavaPhase) this.stepLavaPhase(dt);
       else if (inFactory) this.tickFactoryInterior(dt, o);
-      const away = !!(this.places?.indoor || inFactory);
+      else if (inLava) this.tickLava(dt, o);
+      const away = !!(this.places?.indoor || awayLevel);
       if (!away) {
         const cell = exploreCell(o.x, o.z);
         if (!this.explored.has(cell)) { this.explored.add(cell); this.levels.did('cell'); }
@@ -1018,7 +1065,7 @@ void main(){
       }
       this.updateLevels(dt);
       this.tickPowers(dt);
-      if (!o.alive) { if (inFactory) this.factoryWoozy(); else this.onDeath(); }
+      if (!o.alive) { if (inFactory) this.factoryWoozy(); else if (inLava) this.lavaRest(); else this.onDeath(); }
       else if (!away && this.inland && world.isSea(o.x, o.z) && o.y < world.seaLevel - 0.2 && this.progress.markSea(this.runTime)) this.onSeaReached();
     } else {
       this.threat = damp(this.threat ?? 0, 0, 4, dt);
@@ -1036,15 +1083,15 @@ void main(){
     if (playing) this.decoy?.update(dt, world);
     this.shimmer.update(dt, o);
     this.seaBeat.update(dt, o, world.seaLevel);
-    if (playing && !this.places?.indoor && !inFactory) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
-    if (playing && !this.places?.indoor && !inFactory) this.rares?.update(dt, o);
-    if (this.state === 'playing' && !this.paused && o?.alive && !this.places?.indoor && !inFactory) {
+    if (playing && !this.places?.indoor && !awayLevel) { this.critters.preds = this.predators.list; this.critters.update(dt, o, world.night, world.raining ? (this.env?.rain || 1) : 0); }
+    if (playing && !this.places?.indoor && !awayLevel) this.rares?.update(dt, o);
+    if (this.state === 'playing' && !this.paused && o?.alive && !this.places?.indoor && !awayLevel) {
       this.ewokCaves?.update(dt, o);
       this.seaCaves?.update(dt, o);
     }
     if (playing) { this.updateJournal(); this.tickGuide(); this.noteDiscoveries(); }
-    if (!this.places?.indoor && !inFactory) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
-    if (!this.places?.indoor && !inFactory) {
+    if (!this.places?.indoor && !awayLevel) this.plankton?.update(dt, { night: world.night, biome: world.biomeAt(o.x, o.z), o, seaLevel: world.seaLevel });
+    if (!this.places?.indoor && !awayLevel) {
       if (this.village) {
         this.village._cam = this.camera;
         if (!this.village.bubbleAt) this.village.bubbleAt = (x, y, z) => this.fx?.rise?.(x, y, z);
@@ -1053,8 +1100,8 @@ void main(){
         this.village.update(dt, world, o);
       }
     }
-    if (playing && !this.places?.indoor && !inFactory) this.tickEvents(dt);
-    if (playing && this.missions && !this.places?.indoor && !inFactory) {
+    if (playing && !this.places?.indoor && !awayLevel) this.tickEvents(dt);
+    if (playing && this.missions && !this.places?.indoor && !awayLevel) {
       const band = world.bandAt(o.x, o.z);
       const ids = missionTick(this.missions, dt, {
         night: world.night > 0.55,
@@ -1076,18 +1123,27 @@ void main(){
     this.updateWayScreen();
     const tower = !!this.places?.tower;
     const remembered = this._factoryInside && this._factoryOutdoor;
+    const rememberedLava = this._lavaInside && this._lavaOutdoor;
     const viewAt = remembered
       ? { x: this._factoryOutdoor.x, y: this._factoryOutdoor.y ?? o.y, z: this._factoryOutdoor.z }
-      : (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
+      : rememberedLava
+        ? { x: this._lavaOutdoor.x, y: this._lavaOutdoor.y ?? o.y, z: this._lavaOutdoor.z }
+        : (!tower && this.places?.indoor && this.places.outdoor) ? { x: this.places.outdoor.x, y: o.y, z: this.places.outdoor.z } : { x: o.x, y: o.y, z: o.z };
     if (this.view) this.view.reducedMotion = !!this.reduced;
     this.syncFactoryWheels(false);
     if (!this.seaCaves?.indoor) this.view.update(dt, viewAt, this.camera);
     if (this.view) {
-      const hideWorld = (this.places?.indoor && !tower) || this.seaCaves?.indoor || this._factoryInside;
+      const hideWorld = (this.places?.indoor && !tower) || this.seaCaves?.indoor || this._factoryInside || this._lavaInside;
       this.view.root.visible = !hideWorld;
     }
     if (this._factoryView) this._factoryView.group.visible = !!this._factoryInside || this._facPhase === 'out';
     if (this._factoryView) this._factoryView.update(dt, { valves: this.factoryInterior.valves, parts: this.factoryInterior.parts, complete: this.factoryInterior.complete, reduced: !!this.reduced });
+    if (this._lavaCavern) this._lavaCavern.group.visible = !!this._lavaInside || this._lavaPhase === 'out';
+    if (this._lavaEntrance) this._lavaEntrance.apply({ revealed: !!this.filtration?.wastePackaged }, dt, !!this.reduced);
+    if (this._lavaCavern && (this._lavaInside || this._lavaPhase)) this._lavaCavern.apply(this.finale, dt, !!this.reduced);
+    const showParty = !!this.finale?.celebrated && !this._lavaInside && !this._factoryInside && !this._lavaPhase && !this._facPhase;
+    this._celebration?.setOn(showParty);
+    this._celebration?.update(dt, !!this.reduced);
     this.updateCamera(dt);
     if (!this.seaCaves?.indoor) this.updateAtmosphere(dt);
     this.hud.update(o);
@@ -1095,13 +1151,14 @@ void main(){
     this.tideClock?.update(this.env, this.clockHidden());
     this.minimap?.tick(dt);
     if (playing && o?.alive) this.tickFiltration(dt);
-    const coast = (this.places?.indoor || this._factoryInside) ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
+    const coast = (this.places?.indoor || this._factoryInside || this._lavaInside) ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
     if (playing) this.updateAmbient(dt);
     this.audio.update(dt, {
       coast, ambient: this.atmo.ambient, cam: this.camera, health: o.health, moving: o.moving, swim: o.swim, night: world.night,
-      indoor: !!(this.places?.indoor || this._factoryInside),
-      factory: this.factoryAudio(o),
+      indoor: !!(this.places?.indoor || this._factoryInside || this._lavaInside),
+      factory: this._lavaInside ? null : this.factoryAudio(o),
       pump: this.filtrationPump(o),
+      lava: this._lavaInside ? { inside: true } : null,
       car: this.carInfo ? { dist: this.carInfo.dist, x: this.carInfo.x, y: world.heightAt(this.carInfo.x, this.carInfo.z) + 1, z: this.carInfo.z, horn: this.carInfo.horn, speed: this.carInfo.speed } : null,
     });
     if (this.audio.croakBeat !== this._croakHeard) {
@@ -1112,12 +1169,16 @@ void main(){
       this._chirpHeard = this.audio.chirpBeat;
       if (!this.places?.indoor) this.critters?.songNear(this.camera.position);
     }
-    if (!this._factoryInside) this.npcs?.update(dt, o);
+    if (!this._factoryInside && !this._lavaInside) this.npcs?.update(dt, o);
     this.updatePin();
     const hint = document.getElementById('talk-hint');
     if (hint) {
       if (inFactory) {
         const line = this.factoryInteriorPrompt(o);
+        hint.hidden = !line;
+        if (line) hint.textContent = line;
+      } else if (inLava) {
+        const line = this.lavaInteriorPrompt(o);
         hint.hidden = !line;
         if (line) hint.textContent = line;
       } else {
@@ -1133,9 +1194,10 @@ void main(){
       const caveChest = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !this.places?.indoor && this.ewokCaves?.nearChest(o.x, o.z, 3.3);
       const factory = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && playing && !talking && !marketing && this.factoryDoorNear();
       const filt = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && !factory && playing && !talking && !marketing && this.filtrationNear() && this.filtrationPrompt();
-      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !factory && !filt && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      const lavaDoor = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && !factory && !filt && playing && !talking && !marketing && this.lavaEntranceNear();
+      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !factory && !filt && !lavaDoor && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
       this._atRange = !!(playing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 8));
-      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest || factory || filt);
+      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest || factory || filt || lavaDoor);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (chest) hint.textContent = 'Press E — Storage chest';
       else if (armour) hint.textContent = 'Press E — Armourer';
@@ -1147,12 +1209,14 @@ void main(){
       else if (caveChest) hint.textContent = 'E · Open Cave Chest (+20 Pearls)';
       else if (factory) hint.textContent = this.factoryPrompt();
       else if (filt) hint.textContent = this.filtrationPrompt();
+      else if (lavaDoor) hint.textContent = this.lavaEntrancePrompt();
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
       }
     }
-    if (playing && this.factoryUnlocked && !this._factoryInside && !this._factoryReady && !this._factoryLoading) this.preloadFactoryInterior(o);
-    if (playing && this.factoryUnlocked && !this.factoryLockOpen && !talking && !marketing && !this._factoryInside) this.noteDoorwayWalk();
+    if (playing && this.factoryUnlocked && !awayLevel && !this._factoryReady && !this._factoryLoading) this.preloadFactoryInterior(o);
+    if (playing && this.filtration?.wastePackaged && !this._lavaInside && !this._lavaReady && !this._lavaLoading) this.preloadLavaCavern(o);
+    if (playing && this.factoryUnlocked && !this.factoryLockOpen && !talking && !marketing && !awayLevel) this.noteDoorwayWalk();
     if (playing && this.marketOpen && !this.places?.indoor && !this.village?.stallNear(o.x, o.z, 4.4)) this.closeMarket();
     if (playing && this.chestOpen && !this.places?.indoor && !this.village?.chestNear(o.x, o.z, 4.4)) this.closeChest();
     if (playing && this.armourOpen && !this.places?.indoor && !this.village?.armourNear(o.x, o.z, 4.4)) this.closeArmour();
@@ -1504,8 +1568,10 @@ void main(){
     // swimming at depth: the camera drops down beside the octopus so the water is visible around it
     const dv = o.dive || 0;
     const want = _camWant.set(tx + off.x, ty + C.height * 0.4 * k + off.y * (1 - dv * 0.8) - dv * 0.5 * k, tz + off.z);
-    const caveFloorY = (!this.places?.indoor && !this._factoryInside && this.seaCaves?.cameraClamp(o, want, k)) ?? ((!this.places?.indoor && !this._factoryInside && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null);
+    const separated = this._factoryInside || this._lavaInside;
+    const caveFloorY = (!this.places?.indoor && !separated && this.seaCaves?.cameraClamp(o, want, k)) ?? ((!this.places?.indoor && !separated && this.ewokCaves) ? this.ewokCaves.cameraClamp(o, want, k) : null);
     if (this._factoryInside) clampFactoryCamera(o, want);
+    else if (this._lavaInside) clampLavaCamera(o, want);
     else if (caveFloorY == null) {
       const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
       if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
@@ -1513,11 +1579,12 @@ void main(){
     if (!this.camInit || snap) { this.camPos.copy(want); this.camInit = true; }
     else this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
     if (this._factoryInside) clampFactoryCamera(o, this.camPos);
+    else if (this._lavaInside) clampLavaCamera(o, this.camPos);
     else if (caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camPos, k);
     this.camera.position.copy(this.camPos);
     if (o.shake > 0.01) { const sk = o.shake * o.shake * 0.5 * k; this.camera.position.x += (Math.random() - 0.5) * sk; this.camera.position.y += (Math.random() - 0.5) * sk; this.camera.position.z += (Math.random() - 0.5) * sk; }
     if (o.thump > 0.01) this.camera.position.y -= o.thump * 0.35 * k * (Math.sin(performance.now() * 0.06) > 0 ? 1 : 0.4);
-    if (!this.debugCam && !this._factoryInside && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
+    if (!this.debugCam && !separated && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
     if (!this.debugCam) this.camPos.copy(this.camera.position);
     const inSeaCam = caveFloorY != null;
     const near = inSeaCam ? 0.08 : 0.22;
@@ -1777,7 +1844,7 @@ void main(){
     return { f, lx: o.x - f.x, lz: o.z - f.z, dy: Math.abs((o.y || 0) - f.y) };
   }
   factoryDoorNear() {
-    if (this.places?.indoor || this._factoryInside) return false;
+    if (this.places?.indoor || this._factoryInside || this._lavaInside) return false;
     const loc = this.factoryLocal();
     if (!loc || loc.dy > 3) return false;
     return loc.lx >= -0.2 && loc.lx <= 6.6 && loc.lz >= 7.2 && loc.lz <= 11.0;
@@ -1793,7 +1860,8 @@ void main(){
     return pad ? 'Press R3' : this.mobile ? 'Tap Talk' : 'Press E';
   }
   get factoryInside() { return !!this._factoryInside; }
-  get inSeparateLevel() { return !!(this.places?.indoor || this._factoryInside); }
+  get lavaInside() { return !!this._lavaInside; }
+  get inSeparateLevel() { return !!(this.places?.indoor || this._factoryInside || this._lavaInside); }
   onFactoryTalk() {
     if (this.factoryUnlocked) { void this.enterFactory(); return; }
     if (!canUseLock(this.caseFile)) {
@@ -2019,7 +2087,7 @@ void main(){
   setFactoryCutaway(on) {
     if (on) {
       if (this._cutHidden) return;
-      const keep = new Set([this.octopus?.group, this._factoryView?.group, this.sky, this.guide?.beacon, this.guide?.mesh].filter(Boolean));
+      const keep = new Set([this.octopus?.group, this._factoryView?.group, this._lavaCavern?.group, this.sky, this.guide?.beacon, this.guide?.mesh].filter(Boolean));
       const saved = [];
       const kids = this.scene?.children || [];
       for (let i = 0; i < kids.length; i++) {
@@ -2210,9 +2278,248 @@ void main(){
     session.factoryVesperPending = false;
     this.saveSoon?.('factory');
   }
+  rememberLavaDoor() {
+    return entranceReturn(this.lavaSite, this.world);
+  }
+  seatLavaEntrance() {
+    if (!this.world || this._lavaSeated) return;
+    this._lavaSeated = true;
+    const site = lavaEntranceSite(this.world);
+    this.lavaSite = site;
+    const view = createLavaEntrance(this.scene);
+    this._lavaEntrance = view;
+    if (!view || !site) return;
+    view.place(site.x, site.y, site.z, site.yaw);
+    view.apply({ revealed: !!this.filtration?.wastePackaged }, 0, !!this.reduced);
+    this.addLavaCollider();
+  }
+  addLavaCollider() {
+    const site = this.lavaSite;
+    if (!this.world || !site || this._lavaCol) return;
+    const c = entranceLocal(site, 0, -0.6);
+    this._lavaCol = this.world.addOrientedBox(c.x, c.z, 4.2, 2.6, site.yaw || 0, {
+      kind: 'lava', climb: false, ceiling: site.y + 6,
+    });
+  }
+  ensureCelebration() {
+    if (this._celebration || !this.scene) return;
+    const plan = this.village?.plan || { x: 0, z: 760 };
+    this._celebration = createCelebration(this.scene, plan);
+  }
+  lavaEntranceNear() {
+    const site = this.lavaSite, o = this.octopus;
+    if (!site || !o || this.places?.indoor || this._factoryInside || this._lavaInside || this._lavaPhase) return false;
+    const door = entranceLocal(site, 0, 2.2);
+    return Math.hypot(o.x - door.x, o.z - door.z) <= 2.6 && Math.abs((o.y || 0) - site.y) < 4;
+  }
+  lavaEntrancePrompt() {
+    const key = this.talkKey();
+    if (this.filtration?.wastePackaged) return key + ' — ' + ENTER_PROMPT;
+    return key + ' — ' + ALCOVE_PROMPT;
+  }
+  onLavaEntranceTalk() {
+    if (this._lavaPhase || this._lavaInside) return;
+    if (!this.filtration?.wastePackaged) { this.notice(INSPECT_LINE); return; }
+    void this.enterLava();
+  }
+  preloadLavaCavern(o) {
+    const site = this.lavaSite;
+    if (!site || !o || !this.filtration?.wastePackaged) return;
+    if (Math.hypot(o.x - site.x, o.z - site.z) > 30) return;
+    void this.ensureLavaCavern().catch(() => {});
+  }
+  async ensureLavaCavern() {
+    if (this._lavaCavern) return this._lavaCavern;
+    if (this._lavaLoading) return this._lavaLoading;
+    const job = (async () => {
+      await installLavaCavernFromUrl(lavaCavernAssetUrl());
+      const view = createLavaCavern(this.scene);
+      if (!view) throw new Error('cavern');
+      this._lavaCavern = view;
+      this._lavaReady = true;
+      view.group.visible = !!this._lavaInside;
+      return view;
+    })();
+    this._lavaLoading = job;
+    try { return await job; }
+    finally { if (this._lavaLoading === job) this._lavaLoading = null; }
+  }
+  async enterLava() {
+    if (!this.filtration?.wastePackaged || this._lavaInside || this._factoryInside || this.places?.indoor || this._lavaPhase || this._facPhase || this.state !== 'playing') return false;
+    try {
+      await this.ensureLavaCavern();
+    } catch {
+      this.notice(BLOCKED_LINE);
+      return false;
+    }
+    if (!this._lavaCavern) { this.notice(BLOCKED_LINE); return false; }
+    this._lavaOutdoor = this.rememberLavaDoor();
+    this._lavaPhase = 'in';
+    this._lavaPhaseT = 0;
+    return true;
+  }
+  leaveLava() {
+    if (!this._lavaInside || this._lavaPhase) return false;
+    this._lavaPhase = 'out';
+    this._lavaPhaseT = 0;
+    return true;
+  }
+  stepLavaPhase(dt) {
+    const o = this.octopus;
+    this._lavaPhaseT += dt;
+    const k = Math.min(1, this._lavaPhaseT / 0.3);
+    const el = document.getElementById('fade');
+    if (el) el.style.opacity = (k < 0.5 ? k * 2 : (1 - k) * 2).toFixed(3);
+    if (o) o.group.scale.setScalar(Math.max(0.05, (o.sz || 1) * (1 - Math.sin(k * Math.PI) * 0.65)));
+    if (k < 1) return;
+    if (this._lavaPhase === 'in') this.placeInsideLava();
+    else this.finishLeaveLava();
+    this._lavaPhase = null;
+    if (o) o.group.scale.setScalar(o.sz || 1);
+    if (el && !this.seaMoment && !this.grottoMoment) el.style.opacity = '0';
+  }
+  placeInsideLava() {
+    const o = this.octopus;
+    if (!o) return;
+    if (!this._lavaOutdoor) this._lavaOutdoor = this.rememberLavaDoor();
+    this._lavaInside = true;
+    if (this.finale) this.finale.inside = true;
+    this._lavaExitArmed = false;
+    o.x = 0;
+    o.y = 0;
+    o.z = -2.2;
+    o.heading = Math.PI;
+    o.speed = 0;
+    o.swim = 0;
+    o.dive = 0;
+    o.climb = null;
+    o.alive = true;
+    if (this.input) this.input.yaw = 0;
+    this.camInit = false;
+    this._celebration?.setOn(false);
+    if (this._lavaCavern) this._lavaCavern.group.visible = true;
+    if (this.view) this.view.root.visible = false;
+    this.setFactoryCutaway(true);
+  }
+  finishLeaveLava() {
+    const o = this.octopus;
+    const back = this._lavaOutdoor || this.rememberLavaDoor();
+    if (this.world && o && back) {
+      let r = this.world.resolve(back.x, back.z, 0.55);
+      o.x = r.x; o.z = r.z;
+      o.y = this.world.heightAt(o.x, o.z);
+      o.heading = 0;
+      o.speed = 0;
+      o.swim = 0;
+      o.dive = 0;
+      o.climb = null;
+    }
+    if (this.input) this.input.yaw = Math.PI;
+    this._lavaInside = false;
+    if (this.finale) this.finale.inside = false;
+    this.setFactoryCutaway(false);
+    if (this._lavaCavern) this._lavaCavern.group.visible = false;
+    if (this.view && o) {
+      this.view.root.visible = true;
+      this.view.flushAround(o.x, o.z, 80);
+    }
+    this.camInit = false;
+    this._celebration?.setOn(!!this.finale?.celebrated);
+  }
+  async _finishPendingLava() {
+    if (!this._pendingLavaEnter) return;
+    try {
+      await this.ensureLavaCavern();
+      if (!this._pendingLavaEnter) return;
+      this._pendingLavaEnter = false;
+      this.placeInsideLava();
+    } catch {
+      this._pendingLavaEnter = false;
+      if (this.finale) this.finale.inside = false;
+      this.notice(BLOCKED_LINE);
+    }
+  }
+  lavaInteriorPrompt(o) {
+    if (!o) return '';
+    if (!this.finale?.wasteDisposed && lavaNearDrop(o.x, o.z)) return this.talkKey() + ' — ' + DROP_PROMPT;
+    if (this._lavaExitArmed && lavaNearExitTalk(o.x, o.z)) return this.talkKey() + ' — ' + LEAVE_PROMPT;
+    return '';
+  }
+  onLavaTalk() {
+    const o = this.octopus;
+    if (!o || this._lavaPhase) return;
+    if (!this.finale?.wasteDisposed && lavaNearDrop(o.x, o.z)) { this.dropWaste(); return; }
+    if (this._lavaExitArmed && lavaNearExitTalk(o.x, o.z)) this.leaveLava();
+  }
+  dropWaste() {
+    if (!this._lavaInside || this.finale?.wasteDisposed || this._lavaPhase) return false;
+    this.finale.wasteDisposed = true;
+    this._lavaCavern?.beginDrop();
+    if (this.reduced) this._lavaCavern?.apply(this.finale, 2, true);
+    this.audio?.lavaSizzle?.();
+    this.playHud?.rewardToast?.(DROP_TOAST);
+    this.saveNow('finale');
+    return true;
+  }
+  tickLava(dt, o) {
+    if (!o) return;
+    if (Math.hypot(o.x, o.z + 2.2) >= 1.2) this._lavaExitArmed = true;
+    if (this._lavaExitArmed && lavaWalksOut(o.x, o.z)) { this.leaveLava(); return; }
+  }
+  lavaRest() {
+    const o = this.octopus;
+    if (!o || !this._lavaInside) return;
+    o.alive = true;
+    o.health = Math.max(70, o.health || 0);
+    o.deadT = 0;
+    o.lastDamage = null;
+    o.x = 0;
+    o.y = 0;
+    o.z = -2.2;
+    o.heading = Math.PI;
+    o.speed = 0;
+    o.climb = null;
+    this._lavaExitArmed = false;
+    this.camInit = false;
+    if (this.state === 'dead') this.state = 'playing';
+    this.notice('The cavern is warm. You rest a moment by the path.');
+  }
+  grantFinale() {
+    if (!this.finale || this.finale.celebrated) return false;
+    this.finale.celebrated = true;
+    this.finale.inside = !!this._lavaInside;
+    if (this.missions && !this.missions.trophies.includes('Reef Hero')) this.missions.trophies.push('Reef Hero');
+    this.playHud?.rewardToast?.(HERO_TOAST);
+    if (!this._finaleFanfare) {
+      this._finaleFanfare = true;
+      this.audio?.finaleFanfare?.();
+    }
+    this.ensureCelebration();
+    this._celebration?.setOn(!this._lavaInside);
+    this.saveNow('finale');
+    return true;
+  }
+  offerFinaleNana(session, afterHandIn) {
+    if (!session || session.npcId !== 'sea') return;
+    const fin = this.finale;
+    if (!fin?.wasteDisposed || fin.celebrated) return;
+    if (!afterHandIn && session.offer?.mode === 'turnin') {
+      session.finalePending = true;
+      return;
+    }
+    session.lines.push(...FINALE_LINES);
+    session.finalePending = false;
+    this.grantFinale();
+  }
+  warmFinaleLine(session) {
+    if (!session || !this.finale?.celebrated) return;
+    if (session.offer?.mode || session.finalePending) return;
+    const line = WARM_LINES[session.npcId];
+    if (line && !session.lines.includes(line)) session.lines.push(line);
+  }
   filtrationNear() {
     const s = this.filtrationSite, o = this.octopus;
-    if (!s || !o || this.places?.indoor || this._factoryInside) return false;
+    if (!s || !o || this.places?.indoor || this._factoryInside || this._lavaInside) return false;
     return Math.hypot(o.x - s.x, o.z - s.z) <= 2.6;
   }
   filtrationPrompt() {
@@ -2248,7 +2555,7 @@ void main(){
   }
   filtrationPaused() {
     if (this.paused || this.satchelOpen || this.session || this.factoryLockOpen) return true;
-    if (this.places?.indoor || this._factoryInside) return true;
+    if (this.places?.indoor || this._factoryInside || this._lavaInside) return true;
     if (typeof document !== 'undefined' && document.hidden) return true;
     return false;
   }
@@ -2373,6 +2680,9 @@ void main(){
     this.offerCaseReveal(session, false);
     this.offerFactoryVesper(session, false);
     this.offerFiltrationVesper(session, false);
+    const finaleAlready = !!this.finale?.celebrated;
+    this.offerFinaleNana(session, false);
+    if (finaleAlready) this.warmFinaleLine(session);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;
@@ -2616,6 +2926,7 @@ void main(){
       this.offerCaseReveal(this.session, true);
       this.offerFactoryVesper(this.session, true);
       this.offerFiltrationVesper(this.session, true);
+      this.offerFinaleNana(this.session, true);
     }
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);
@@ -2661,6 +2972,9 @@ void main(){
     const den = this.abilities?.dens?.[0];
     if (den) pins.push({ x: den.x, z: den.z, kind: 'home' });
     else if (w?.shell) pins.push({ x: w.shell.x, z: w.shell.z, kind: 'home' });
+    if (this.filtration?.wastePackaged && this.lavaSite) {
+      pins.push({ x: this.lavaSite.x, z: this.lavaSite.z, kind: 'lava', label: 'Secret Mountain Entrance' });
+    }
     return pins;
   }
   missionCtx() {

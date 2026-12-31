@@ -69,7 +69,7 @@ export function installDebugHooks(game) {
     interiorTeleport(x, z) {
       const o = game.octopus;
       o.x = x; o.z = z;
-      o.y = game.factoryProxy?.heightAt?.(x, z) ?? 0;
+      o.y = game._lavaInside ? 0 : (game.factoryProxy?.heightAt?.(x, z) ?? 0);
       game.camInit = false;
     },
     enterFactory() { return game.enterFactory(); },
@@ -93,6 +93,22 @@ export function installDebugHooks(game) {
     riverColor() { return game.view?.river?.material?.color?.getHex?.() || 0; },
     needleAngle() { return game._filtrationView?.needleDelta?.() || 0; },
     filtrationVisible(name) { return !!game._filtrationView?.visible(name); },
+    finaleState() {
+      const f = game.finale || {};
+      return { wasteDisposed: !!f.wasteDisposed, celebrated: !!f.celebrated, inside: !!f.inside || !!game._lavaInside };
+    },
+    lavaSite() {
+      const s = game.lavaSite;
+      return s ? { x: s.x, y: s.y, z: s.z, yaw: s.yaw || 0, fallback: !!s.fallback } : null;
+    },
+    enterLava() { return game.enterLava(); },
+    leaveLava() { return game.leaveLava(); },
+    dropWaste() { return game.dropWaste(); },
+    lavaVisible(name) {
+      if (game._lavaEntrance?.visible?.(name)) return true;
+      return !!game._lavaCavern?.visible?.(name);
+    },
+    celebrateNow() { return game.grantFinale(); },
     snapshot() { return takeSnapshot(game); },
     readSave(text) { return readSaveText(text); },
     migrate(o) { return migrateSave(o); },
