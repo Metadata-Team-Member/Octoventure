@@ -1,6 +1,6 @@
 import { blenderDriftwood } from './driftwoodModel.js';
 import { blenderFlowerPieces } from './flowerModel.js';
-import { blenderTree, TREE_KINDS } from './treeModel.js';
+import { blenderTree, TREE_KINDS, NORFOLK_VARIANTS } from './treeModel.js';
 import { blenderFlora } from './floraModel.js';
 // Every shared piece of geometry in one place, so the renderer (worldView / collect) and the placement audit use
 // exactly the same meshes.
@@ -55,5 +55,7 @@ export function buildGeoLib() {
 function blenderTrees(lod) {
   const out = {};
   for (const k of TREE_KINDS) { const g = blenderTree(k, lod); if (!g) return null; out[k] = g; }
+  // extra Norfolk Island pine variants, when the file has them (older files just repeat the first pine)
+  for (const k of NORFOLK_VARIANTS) out[k] = blenderTree(k, lod) ?? out.norfolk;
   return out;
 }
