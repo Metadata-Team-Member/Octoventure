@@ -14,6 +14,7 @@ Usage:
   blender --background --python tools/blender/trees.py -- --out src/assets/models/trees.glb
 """
 import argparse
+import os
 import math
 import sys
 import bpy
@@ -541,11 +542,17 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for lod in (False, True):
         for name, fn in KINDS.items():
+            if name == "norfolk":
+                continue  # the Norfolk Island pines come from norfolk_pine.py (three variants)
             b = Builder()
             fn(b, lod)
             obj = b.to_object(("lod_" if lod else "") + name)
             tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
             print("PIECE", obj.name, "tris", tris)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from norfolk_pine import build_pines
+    for name, tris in build_pines():
+        print("PIECE", name, "tris", tris)
     bpy.ops.export_scene.gltf(
         filepath=args.out, export_format="GLB", export_yup=True, export_apply=True, export_normals=True,
         export_materials="EXPORT", export_vertex_color="ACTIVE", export_texcoords=False, export_animations=False)

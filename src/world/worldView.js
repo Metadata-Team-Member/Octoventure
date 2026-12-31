@@ -20,6 +20,13 @@ import { smoothstep as ss, lerp, clamp } from '../util/rng.js';
 import { tint, merge, at, puff, rbox, rockGeometry } from './models.js';
 import { HUE_KINDS, LANDMARK_KINDS } from './props.js';
 import { buildGeoLib } from './geoLib.js';
+import { NORFOLK_VARIANTS } from './treeModel.js';
+
+/** which Norfolk Island pine variant (0..2) stands at a spot: a fixed hash of its position */
+function norfolkVariant(x, z) {
+  const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return Math.floor((h - Math.floor(h)) * NORFOLK_VARIANTS.length) % NORFOLK_VARIANTS.length;
+}
 import { applyFade, applyBend } from './fade.js';
 import { seat, instanceSpec, geoHeight, waterDisc, discMatrix, fitDisc, ringMin } from './placement.js';
 import { EDGE, HAVEN, SHORE_Z, walkBox, isDryWasteland } from './bands.js';
@@ -1165,9 +1172,19 @@ float havenNoise(vec2 p) {
     if (trees.length) {
       // Norfolk pines keep their own bark and foliage colours: the landmark haze tint (grey colour + fog emissive)
       // washed their dark vertex colours to flat pale grey. fog stays off like the other landmarks.
-      this.norfolkMat = this.track(toonMat({ vertexColors: true, roughness: 0.9, fog: false }));
-      const m = instancedSeat(this.world, this.geo.tree.norfolk, this.norfolkMat, trees, 'tree', 'norfolk', (o, c) => c.setScalar(o.tint));
-      m.castShadow = this.shadows; g.add(m);
+      // double-sided: the pine foliage is made of thin single-sided sprays
+      this.norfolkMat = this.track(toonMat({ vertexColors: true, roughness: 0.9, fog: false, side: THREE.DoubleSide }));
+      // three Norfolk Island pine variants (different heights, tier counts, slight asymmetry), picked from
+      // each tree's position so placement and the random sequence stay exactly as before
+      const variants = NORFOLK_VARIANTS.map(() => []);
+      for (const t of trees) variants[norfolkVariant(t.x, t.z)].push(t);
+      variants.forEach((list, vi) => {
+        if (!list.length) return;
+        const geo = this.geo.tree[NORFOLK_VARIANTS[vi]] ?? this.geo.tree.norfolk;
+        const m = instancedSeat(this.world, geo, this.norfolkMat, list, 'tree', 'norfolk', (o, c) => c.setScalar(o.tint));
+        m.name = NORFOLK_VARIANTS[vi];
+        m.castShadow = this.shadows; g.add(m);
+      });
     }
     const byKind = new Map();
     for (const p of this.landProps) {

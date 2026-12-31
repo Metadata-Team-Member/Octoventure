@@ -1,4 +1,5 @@
-// Blender tree models (src/assets/models/trees.glb, built by tools/blender/trees.py).
+// Blender tree models (src/assets/models/trees.glb, built by tools/blender/trees.py, with the
+// Norfolk Island pines from tools/blender/norfolk_pine.py).
 // One merged, vertex-coloured geometry per tree kind, near ("gum") and far ("lod_gum").
 // Same split as pearlModel.js so Node unit tests and the Vite single-file browser bundle both work.
 // If the file cannot be loaded, models.js keeps the earlier code-built trees.
@@ -7,7 +8,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const TREE_KINDS = ['pine', 'oak', 'palm', 'bush', 'gum', 'paperbark', 'mangrove', 'willow', 'norfolk', 'banksia', 'grasstree'];
-const NAME_RE = /^(lod_)?(pine|oak|palm|bush|gum|paperbark|mangrove|willow|norfolk|banksia|grasstree)$/;
+const NAME_RE = /^(lod_)?(pine|oak|palm|bush|gum|paperbark|mangrove|willow|norfolk|norfolk_b|norfolk_c|banksia|grasstree)$/;
+/** Norfolk Island pine variants (tools/blender/norfolk_pine.py); 'norfolk' is the first one */
+export const NORFOLK_VARIANTS = ['norfolk', 'norfolk_b', 'norfolk_c'];
 
 let _geos = null;
 

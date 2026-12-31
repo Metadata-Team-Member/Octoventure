@@ -12,7 +12,7 @@ import { Inventory, ALL_ITEMS } from './items.js';
 import { CONFIG } from '../config.js';
 import { Levels } from './levels.js';
 import { Journal } from './journal.js';
-import { cleanMissions } from './missions.js';
+import { cleanMissions, FINALE_REWARD, grantStoryReward } from './missions.js';
 import { WALK_BOUNDS } from '../world/bands.js';
 import { SEA_CAVE_SPECS, inspectSeaCave, seaCaveLocal, seaCaveWorld, seaCaveSafe, nearestSeaSafe, seaCaveDeckAt } from '../world/seaCaveSpots.js';
 import { isDecorId } from './placeables.js';
@@ -299,6 +299,9 @@ export function validateSave(o) {
   const filtration = cleanFiltration(o.filtration, factoryInterior.complete);
   const filtrationSave = { built: filtration.built, progress: filtration.progress, wastePackaged: filtration.wastePackaged };
   const finale = finaleBlock(o.finale, filtrationSave.wastePackaged);
+  const missions = cleanMissions(o.missions);
+  // Earlier saves already keep 'Reef Hero' in the trophies list; restore it if a finished story lacks it.
+  if (finale.celebrated) grantStoryReward(missions, FINALE_REWARD);
   return {
     v: SAVE_VERSION, seed, fresh, saved: num(o.saved, 0, 4e12, 0),
     octo: { x: fresh ? null : p.x, z: fresh ? null : p.z, heading: num(p.heading, -1000, 1000, 0), health: num(p.health, 1, 100, 100), energy: num(p.energy, 0, 100, 100) },
@@ -317,7 +320,7 @@ export function validateSave(o) {
     env: { t: num(e.t, 0, 1, 0.35), abs: num(e.abs, 0, 1e9, 0), kind: WEATHER_KINDS.includes(e.kind) ? e.kind : 'clear', target: WEATHER_KINDS.includes(e.target) ? e.target : 'clear', timer: num(e.timer, 0, 1e6, 60), heat: num(e.heat, 0, 1, 0), rain: num(e.rain, 0, 1, 0), dark: num(e.dark, 0, 1, 0) },
     lv: new Levels().load(o.lv).toJSON(),
     journal: new Journal().load(o.journal).toJSON(),
-    missions: cleanMissions(o.missions),
+    missions,
     home: cleanHome(o.home),
     events: cleanEventsBlock(o.events),
     guide: cleanGuide(o.guide),
@@ -481,6 +484,7 @@ export function applySave(game, s) {
   game.factoryInterior = cleanFactoryInterior(s.factoryInterior, game.factoryUnlocked);
   game.filtration = cleanFiltration(s.filtration, game.factoryInterior.complete);
   game.finale = cleanFinale(s.finale, game.filtration.wastePackaged);
+  if (game.finale.celebrated) grantStoryReward(game.missions, FINALE_REWARD);
   if (game.factoryInterior.inside && game.factoryUnlocked) game._pendingFactoryEnter = true;
   if (game.finale.inside) game._pendingLavaEnter = true;
   if (s.babies?.length) game.journal.seeHow('baby');
