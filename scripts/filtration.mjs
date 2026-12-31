@@ -13,7 +13,7 @@ let failed = 0;
 const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) failed++; };
 
 {
-  ok(SAVE_VERSION === 21, 'save version is 21');
+  ok(SAVE_VERSION === 22, 'save version is 22');
   const messy = cleanFiltration({ built: 'x', progress: 'no', wastePackaged: true }, true);
   ok(messy.built === false && messy.progress === 0 && messy.wastePackaged === false, 'a damaged filtration block is repaired');
   const locked = cleanFiltration({ built: true, progress: 80, wastePackaged: true }, false);
@@ -34,8 +34,8 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   ok(site && Math.abs(site.x - 228.96) < 0.08 && Math.abs(site.z - 403) < 0.08 && Math.abs(site.y - 0.27) < 0.05 && Math.abs(site.yaw + 0.028) < 0.004 && dry && site.dist === 11, `seed 45 site (${site.x.toFixed(2)}, ${site.z.toFixed(2)}) yaw ${site.yaw.toFixed(3)}`);
   const v20 = { v: 20, seed: 45, fresh: true, saved: 1, octo: { heading: 0, health: 80, energy: 70 }, run: 1, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false, lethal: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.3, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 } };
   const up = readSaveText(JSON.stringify(v20));
-  ok(up && up.v === 21 && up.filtration.built === false && up.filtration.progress === 0 && up.filtration.wastePackaged === false, 'a v20 save migrates with an empty filtration block');
-  ok(migrate({ v: 22, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 22, seed: 1 })) === null, 'a v22 save is ignored');
+  ok(up && up.v === 22 && up.filtration.built === false && up.filtration.progress === 0 && up.filtration.wastePackaged === false, 'a v20 save migrates with an empty filtration block');
+  ok(migrate({ v: 23, seed: 1 }) === null && readSaveText(JSON.stringify({ v: 23, seed: 1 })) === null, 'a v23 save is ignored');
 }
 
 const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
@@ -203,7 +203,7 @@ const book = await E(async () => {
   const junk = { ...snap, filtration: { built: true, progress: 12, wastePackaged: true } };
   junk.factoryInterior = { valves: [true, true, true], parts: [true, true, true], complete: true, vesperSaid: true, inside: false };
   const repaired = G.readSave(JSON.stringify(junk));
-  const future = G.migrate({ v: 22, seed: 45 });
+  const future = G.migrate({ v: 23, seed: 45 });
   return { text, wide, guide, early, atVesper, lines, packaged, canister, canCol, again, after, migrated: migrated && migrated.filtration, code: code && code.filtration, repaired: repaired && repaired.filtration, future, snap: snap.filtration };
 }, );
 ok(/River filtration/.test(book.text) && /Clean-up: 50%/.test(book.text) && /25%/.test(book.text) && /50%/.test(book.text) && /75%/.test(book.text) && /100%/.test(book.text) && /not packaged yet/.test(book.text) && !book.wide, `the Case File shows the clean-up (${book.text.replace(/\s+/g, ' ').slice(0, 180)})`);
@@ -213,7 +213,7 @@ ok(book.atVesper && book.atVesper.label === 'Alchemist Vesper', 'at 100% the Gui
 ok(book.lines.filter((l) => l.includes('The river is clear again')).length === 1 && book.lines.some((l) => l.includes('secret entrance')) && book.packaged && book.canister && book.canCol && book.again === 0, 'Vesper packages the waste once and the canister appears');
 ok(/sealed canister/.test(book.after) && /✓ Built at the river mouth/.test(book.after), 'the Case File ticks the packaged waste');
 ok(book.migrated && book.migrated.built === false && book.code && book.code.built === true && book.code.progress === 100 && book.code.wastePackaged === true, 'a v20 save migrates empty, and a transfer code keeps the station');
-ok(book.repaired && book.repaired.progress === 12 && book.repaired.wastePackaged === false && book.future === null, 'a damaged block is repaired and a v22 save is ignored');
+ok(book.repaired && book.repaired.progress === 12 && book.repaired.wastePackaged === false && book.future === null, 'a damaged block is repaired and a v23 save is ignored');
 
 for (const size of [[390, 844], [844, 390]]) {
   await page.setViewport({ width: size[0], height: size[1] });
