@@ -48,7 +48,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   ok(cleanFactoryInterior({ valves: [true, true, true], parts: [true, true, true], inside: true }, false).inside === false, 'a locked door clears the interior block');
   const v19 = { v: 19, seed: 45, fresh: false, saved: 1, octo: { x: 12, z: -4, heading: 0.2, health: 80, energy: 70 }, run: 1, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false, lethal: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.3, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, factoryUnlocked: false };
   const up = readSaveText(JSON.stringify(v19));
-  ok(SAVE_VERSION === 20 && up && up.v === 20 && up.octo.x === 12 && up.factoryInterior.valves.join() === 'false,false,false' && up.factoryInterior.inside === false, 'a v19 save migrates to v20 with an empty factory');
+  ok(SAVE_VERSION === 21 && up && up.v === 21 && up.octo.x === 12 && up.factoryInterior.valves.join() === 'false,false,false' && up.factoryInterior.inside === false, 'a v19 save migrates to v20 with an empty factory');
 }
 
 const chrome = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);

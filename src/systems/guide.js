@@ -168,6 +168,16 @@ export class Guide {
       const door = factoryDoorPoint(w);
       if (door) return { x: door.x, z: door.z, y: door.y, label: 'Factory door' };
     }
+    const filt = g.filtration;
+    const site = g.filtrationSite;
+    if (g.factoryInterior?.complete && filt && !filt.built && site) {
+      return { x: site.x, z: site.z, y: (site.y || 0) + 0.7, label: 'River mouth' };
+    }
+    if (filt?.built && filt.progress >= 100 && !filt.wastePackaged) {
+      const who = g.placeOf?.('npc:waste');
+      if (who) return { x: who.x, z: who.z, label: 'Alchemist Vesper' };
+    }
+    const filtering = !!(filt?.built && filt.progress < 100);
     const nxt = activeNext(g.missions);
     if (nxt) {
       const p = g.placeOf?.('npc:' + nxt);
@@ -187,6 +197,7 @@ export class Guide {
       if (typeof where === 'string' && where.startsWith('ingredient:') && !p) return null;
       if (p) return p;
     }
+    if (filtering && site) return { x: site.x, z: site.z, y: (site.y || 0) + 0.9, label: 'Filtration station' };
     const met = g.missions?.met || [];
     const sea = (w.npcCamps || []).find((c) => c.id === 'sea');
     if (!met.includes('sea') && sea) return { x: sea.x, z: sea.z };

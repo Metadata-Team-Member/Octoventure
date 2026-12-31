@@ -120,6 +120,7 @@ export class GameAudio {
       if (car.horn && due('horn', 1.4)) this.horn(car.x, car.y ?? 0, car.z);
     } else e.g.gain.setTargetAtTime(0, now, 0.2);
     this._factoryHum(now, k.factory, !!k.indoor);
+    this._pumpLoop(now, k.pump);
   }
 
   _ensureFactoryHum() {
@@ -151,6 +152,33 @@ export class GameAudio {
     }
     const wobble = 1 + 0.15 * Math.sin(this.t * (Math.PI * 2 / 6));
     this._facHum.gain.setTargetAtTime(gain * wobble, now, 0.35);
+  }
+
+  _ensurePump() {
+    if (this._pump || !this.ctx) return;
+    const c = this.ctx;
+    const g = c.createGain(); g.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 480;
+    const p = this.panner(0, 0, 0);
+    lp.connect(g); g.connect(p);
+    const a = c.createOscillator(); a.type = 'sine'; a.frequency.value = 96; a.connect(lp); a.start();
+    const b = c.createOscillator(); b.type = 'triangle'; b.frequency.value = 192; b.connect(lp); b.start();
+    this._pump = { g, p, a };
+  }
+  _pumpLoop(now, pump) {
+    if (!pump?.on) {
+      if (this._pump) this._pump.g.gain.setTargetAtTime(0, now, 0.25);
+      return;
+    }
+    this._ensurePump();
+    if (!this._pump) return;
+    this.setPos(this._pump.p, pump.x, pump.y || 0, pump.z);
+    const dist = pump.dist ?? 999;
+    let gain = 0;
+    if (dist < 18) gain = 0.022 * (1 - dist / 18);
+    const wobble = 0.85 + 0.15 * Math.sin(this.t * 7);
+    this._pump.g.gain.setTargetAtTime(gain * wobble, now, 0.2);
+    this._pump.a.frequency.setTargetAtTime(90 + 10 * Math.sin(this.t * 3), now, 0.2);
   }
 
   valveShut() {

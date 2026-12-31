@@ -776,6 +776,7 @@ export class Satchel {
         : 'The factory lock has its wheels in a different order. Match each shape on the door to the number marked with that shape here. Press G for the Guide to the factory door.';
       section.append(line, order, lock);
       if (this.game.factoryUnlocked) this.renderFactoryChecklist(section);
+      if (this.game.factoryInterior?.complete) this.renderRiverFiltration(section);
     } else if (found.size) {
       const hint = document.createElement('p');
       hint.className = 'case-order';
@@ -809,6 +810,52 @@ export class Satchel {
       fin.textContent = 'The factory is shut down.';
       box.append(fin);
     }
+    section.append(box);
+  }
+
+  renderRiverFiltration(section) {
+    const f = this.game.filtration || { built: false, progress: 0, wastePackaged: false };
+    const box = el('div', 'case-shut case-river');
+    const h = document.createElement('h4');
+    h.textContent = 'River filtration';
+    const built = document.createElement('p');
+    built.className = 'case-order';
+    built.textContent = f.built ? '✓ Built at the river mouth' : 'Not built yet';
+    const pct = Math.round(Math.max(0, Math.min(100, f.progress || 0)));
+    const label = document.createElement('p');
+    label.className = 'case-order';
+    label.textContent = 'Clean-up: ' + pct + '%';
+    const bar = document.createElement('div');
+    bar.className = 'river-bar';
+    bar.setAttribute('role', 'meter');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-valuenow', String(pct));
+    bar.setAttribute('aria-label', 'Clean-up ' + pct + ' percent');
+    const fill = document.createElement('span');
+    fill.className = 'river-fill';
+    fill.style.width = pct + '%';
+    bar.append(fill);
+    const ticks = document.createElement('div');
+    ticks.className = 'river-ticks';
+    const marks = [
+      [25, 'circle'],
+      [50, 'triangle'],
+      [75, 'square'],
+      [100, 'diamond'],
+    ];
+    for (const [at, shape] of marks) {
+      const tick = document.createElement('span');
+      const reached = !!f.built && (f.progress || 0) >= at;
+      tick.textContent = (reached ? '✓ ' : '') + at + '% ' + shape;
+      ticks.append(tick);
+    }
+    const waste = document.createElement('p');
+    waste.className = 'case-order';
+    waste.textContent = f.wastePackaged
+      ? '✓ Vesper packaged the filtered waste in a sealed canister.'
+      : 'Filtered waste: not packaged yet';
+    box.append(h, built, label, bar, ticks, waste);
     section.append(box);
   }
 

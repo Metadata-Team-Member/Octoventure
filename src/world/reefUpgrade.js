@@ -1,5 +1,5 @@
 // Extra Coralhaven reef: five new species among the existing coral, and
-// rotated cluster mounds around the outer rim. Its own random stream, so
+// rotated cluster mounds just inside the rim wall. Its own random stream, so
 // the rest of the world stays put.
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng.js';
@@ -262,43 +262,54 @@ export function planReefUpgrade(world, plan, layout) {
     if (item) push(item, 0.45);
   }
 
-  // Cluster mounds outside the rim posts and inside the outer shelf.
+  // Cluster mounds just inside the rim wall, framing the village.
   const mouths = SEA_CAVE_SPECS.map((spec) => ({ x: spec.x, z: spec.z }));
-  const sweep = Math.PI * 2 - 1.7;
-  for (let i = 0; i < 10; i++) {
-    let placed = false;
-    for (let attempt = 0; attempt < 28 && !placed; attempt++) {
-      const jitter = (rnd() - 0.5) * 0.42;
-      const a = 0.85 + ((i + jitter) / 10) * sweep;
-      const rad = 71.5 + rnd() * 8.5;
-      const lx = Math.sin(a) * rad;
-      const lz = -Math.cos(a) * rad;
-      const s = 0.88 + rnd() * 0.24;
-      const foot = reefFoot(REEF_CLUSTER_NAME) * s;
-      if (lz < -62 * 0.42 + foot && Math.abs(lx) < 22 + foot) continue;
-      const x = cx + lx, z = cz + lz;
-      if (caveClose(x, z, foot)) continue;
-      let hitMouth = false;
-      for (const m of mouths) {
-        if ((m.x - x) ** 2 + (m.z - z) ** 2 < (80 + foot) ** 2) hitMouth = true;
-      }
-      if (hitMouth) continue;
-      if (plan.range && (x - plan.range.x) ** 2 + (z - plan.range.z) ** 2 < (10 + foot) ** 2) continue;
-      let overlap = false;
-      for (const c of out.clusters) {
-        if ((c.x - x) ** 2 + (c.z - z) ** 2 < (foot + reefFoot(REEF_CLUSTER_NAME) * c.s * 0.85) ** 2) overlap = true;
-      }
-      if (overlap) continue;
-      const span = groundSpan(world, plan, x, z, Math.min(3.1, foot * 0.72));
-      // The outer shelf rises from the bowl floor to the surrounding sand, so a
-      // wide mound always spans some of that slope. Skip only a sharp lip.
-      if (!Number.isFinite(span.low) || span.high - span.low > 1.45) continue;
-      out.clusters.push({
-        name: REEF_CLUSTER_NAME, x, z, y: span.low, rot: rnd() * Math.PI * 2, s,
-        h: reefHeight(REEF_CLUSTER_NAME) * s,
-      });
-      placed = true;
+  const sweep = Math.PI * 2 - 2.05;
+  const posts = plan.wall || [];
+  for (let n = 0; n < 240 && out.clusters.length < 10; n++) {
+    const a = 1.02 + rnd() * sweep;
+    const rad = 51.5 + rnd() * 4.5;
+    const s = 0.88 + rnd() * 0.24;
+    const foot = reefFoot(REEF_CLUSTER_NAME) * s;
+    const rot = rnd() * Math.PI * 2;
+    const lx = Math.sin(a) * rad;
+    const lz = -Math.cos(a) * rad;
+    const x = cx + lx, z = cz + lz;
+    if (rad + foot > 60.5) continue;
+    if (lz < -62 * 0.42 + foot && Math.abs(lx) < 22 + foot) continue;
+    if (caveClose(x, z, foot)) continue;
+    let blocked = false;
+    for (const m of mouths) {
+      if ((m.x - x) ** 2 + (m.z - z) ** 2 < (80 + foot) ** 2) blocked = true;
     }
+    if (blocked) continue;
+    if (plan.range && (x - plan.range.x) ** 2 + (z - plan.range.z) ** 2 < (8 + foot) ** 2) continue;
+    if (onTerrace(x, z, foot * 0.35)) continue;
+    for (const q of zones) {
+      const pad = q.r >= 2 ? 2.4 : 0.35;
+      const need = (q.r >= 2 ? foot * 0.45 + pad : foot * 0.22 + pad);
+      if ((q.x - x) ** 2 + (q.z - z) ** 2 < need * need) { blocked = true; break; }
+    }
+    if (blocked) continue;
+    for (const q of taken) {
+      if ((q.x - x) ** 2 + (q.z - z) ** 2 < (foot * 0.35 + q.r + 0.3) ** 2) { blocked = true; break; }
+    }
+    if (blocked) continue;
+    for (const post of posts) {
+      if ((post.x - x) ** 2 + (post.z - z) ** 2 < (foot + 0.7) ** 2) { blocked = true; break; }
+    }
+    if (blocked) continue;
+    for (const c of out.clusters) {
+      const other = reefFoot(REEF_CLUSTER_NAME) * c.s;
+      if ((c.x - x) ** 2 + (c.z - z) ** 2 < (foot * 0.78 + other * 0.7) ** 2) blocked = true;
+    }
+    if (blocked) continue;
+    const span = groundSpan(world, plan, x, z, Math.min(3.1, foot * 0.72));
+    if (!Number.isFinite(span.low) || span.high - span.low > 0.9) continue;
+    out.clusters.push({
+      name: REEF_CLUSTER_NAME, x, z, y: span.low, rot, s,
+      h: reefHeight(REEF_CLUSTER_NAME) * s,
+    });
   }
 
   out.ready = true;

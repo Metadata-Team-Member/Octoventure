@@ -61,6 +61,8 @@ import { begin as beginTalk, act as actTalk } from './systems/dialogue.js';
 import { emptyCaseFile, syncClues, hasAllClues, orderedCode, clueByElder } from './systems/caseFile.js';
 import { canUseLock, checkLock, correctWheels, emptyWheels, DOOR_OPEN_ANGLE, factoryDoorPoint } from './systems/factoryLock.js';
 import { emptyFactoryInterior, VALVES, PARTS, toxinFillMult, inToxinPool, inCleanBasin, inWing2, nearValve, nearPart, nearExit, FACTORY_SPAWN } from './systems/factoryInterior.js';
+import { emptyFiltration, filtrationSite, foundationLine, advanceFiltration as stepFiltration, jumpFiltration, riverColour } from './systems/filtration.js';
+import { createFiltration } from './world/filtrationModel.js';
 import { createFactoryProxy, clampFactoryCamera, factoryFloor } from './world/factoryInteriorColliders.js';
 import { installInteriorFromUrl, createFactoryInterior, interiorAssetUrl } from './world/factoryInteriorModel.js';
 import { openFactoryDoorCollider } from './world/factoryColliders.js';
@@ -194,6 +196,11 @@ export class Game {
     this.factoryLockOpen = false;
     this.factoryLockUi = new FactoryLockUI(this);
     this.factoryInterior = emptyFactoryInterior();
+    this.filtration = emptyFiltration();
+    this.filtrationSite = null;
+    this._filtrationView = null;
+    this._filtrationSeated = false;
+    this._filtrationCols = null;
     this._factoryInside = false;
     this._factoryOutdoor = null;
     this._factoryView = null;
@@ -542,6 +549,11 @@ void main(){
     this._lockWobble = false;
     this.factoryLockUi?.close();
     this.factoryInterior = emptyFactoryInterior();
+    this.filtration = emptyFiltration();
+    this.filtrationSite = null;
+    this._filtrationSeated = false;
+    this._filtrationCols = null;
+    if (this._filtrationView) { this._filtrationView.dispose(); this._filtrationView = null; }
     this._factoryInside = false;
     this._factoryOutdoor = null;
     this._facPhase = null;
@@ -601,6 +613,7 @@ void main(){
     if (save) { applySave(this, save); this.pendingSave = save; }
     else if (hadWorld && this.saveEnabled) clearSave();          // a brand new world replaces whatever was saved
     this.syncFactoryDoor(true);
+    this.seatFiltration();
     if (this._pendingFactoryEnter) {
       const o0 = this.octopus;
       this._factoryOutdoor = o0 ? { x: o0.x, z: o0.z, y: o0.y, heading: o0.heading } : null;
@@ -847,6 +860,7 @@ void main(){
       else if (this.seaCaves?.tryClaimReward(o, 3.6)) { justOpened = true; }
       else if (this.ewokCaves?.tryOpenChest(o, 3.3)) { justOpened = true; }
       else if (this.factoryDoorNear()) { this.onFactoryTalk(); openedLock = !!this.factoryLockOpen; justOpened = true; }
+      else if (this.filtrationNear() && this.filtrationPrompt()) { this.onFiltrationTalk(); justOpened = true; }
       }
     }
     const talking = !!(playing && this.session && !this.session.closed);
@@ -1080,12 +1094,14 @@ void main(){
     this.playHud?.update(dt);
     this.tideClock?.update(this.env, this.clockHidden());
     this.minimap?.tick(dt);
+    if (playing && o?.alive) this.tickFiltration(dt);
     const coast = (this.places?.indoor || this._factoryInside) ? 0.35 : clamp(1 + world.distToSea(o.x, o.z) / 420, 0, 1);
     if (playing) this.updateAmbient(dt);
     this.audio.update(dt, {
       coast, ambient: this.atmo.ambient, cam: this.camera, health: o.health, moving: o.moving, swim: o.swim, night: world.night,
       indoor: !!(this.places?.indoor || this._factoryInside),
       factory: this.factoryAudio(o),
+      pump: this.filtrationPump(o),
       car: this.carInfo ? { dist: this.carInfo.dist, x: this.carInfo.x, y: world.heightAt(this.carInfo.x, this.carInfo.z) + 1, z: this.carInfo.z, horn: this.carInfo.horn, speed: this.carInfo.speed } : null,
     });
     if (this.audio.croakBeat !== this._croakHeard) {
@@ -1116,9 +1132,10 @@ void main(){
       const bench = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && playing && !talking && !marketing && !this.places?.indoor && this.village?.benchNear(o.x, o.z);
       const caveChest = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && playing && !talking && !marketing && !this.places?.indoor && this.ewokCaves?.nearChest(o.x, o.z, 3.3);
       const factory = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && playing && !talking && !marketing && this.factoryDoorNear();
-      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !factory && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
+      const filt = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !caveChest && !factory && playing && !talking && !marketing && this.filtrationNear() && this.filtrationPrompt();
+      const climb = !quiet && !npcNear && !stall && !chest && !armour && !range && !ability && !plot && !bench && !factory && !filt && playing && !talking && !marketing && !o.climb && (o.pushT > 0.2) && !!o.alive;
       this._atRange = !!(playing && !this.places?.indoor && this.village?.rangeNear(o.x, o.z, 8));
-      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest || factory);
+      hint.hidden = !(npcNear || stall || chest || armour || range || ability || climb || plot || bench || caveChest || factory || filt);
       if (stall) hint.textContent = 'Press E to interact — Reef Market';
       else if (chest) hint.textContent = 'Press E — Storage chest';
       else if (armour) hint.textContent = 'Press E — Armourer';
@@ -1129,6 +1146,7 @@ void main(){
       else if (bench) hint.textContent = 'Craft bench. Open the Satchel with Tab to craft. Place your den on the Home Plot beside this bench. Press E — Home decor.';
       else if (caveChest) hint.textContent = 'E · Open Cave Chest (+20 Pearls)';
       else if (factory) hint.textContent = this.factoryPrompt();
+      else if (filt) hint.textContent = this.filtrationPrompt();
       else if (npcNear) hint.textContent = 'E · Talk';
       else if (climb) hint.textContent = 'R · Climb';
       }
@@ -2192,6 +2210,156 @@ void main(){
     session.factoryVesperPending = false;
     this.saveSoon?.('factory');
   }
+  filtrationNear() {
+    const s = this.filtrationSite, o = this.octopus;
+    if (!s || !o || this.places?.indoor || this._factoryInside) return false;
+    return Math.hypot(o.x - s.x, o.z - s.z) <= 2.6;
+  }
+  filtrationPrompt() {
+    if (!this.filtration || !this.filtrationSite) return '';
+    if (this.filtration.built) return '';
+    const key = this.talkKey();
+    if (!this.factoryInterior?.complete) return key + ' — Look at the old foundation';
+    return key + ' — Build the filtration system';
+  }
+  onFiltrationTalk() {
+    const f = this.filtration;
+    if (!f || f.built) return;
+    if (this.factoryInterior?.complete) { this.buildFiltration(); return; }
+    this.notice(foundationLine(!!this.factoryInterior?.vesperSaid));
+  }
+  buildFiltration() {
+    const f = this.filtration;
+    if (!f || f.built || !this.factoryInterior?.complete) return false;
+    f.built = true;
+    f.progress = 0;
+    f.toasted = 0;
+    f.wastePackaged = false;
+    this._filtrationView?.beginPop();
+    this._filtrationView?.apply(f, 0, !!this.reduced);
+    this.syncRiverClarity();
+    this.playHud?.rewardToast?.({
+      heading: 'Filtration system built!',
+      description: 'The three parts fit together perfectly. Clean water trickles back into the river.',
+    });
+    this.saveNow('filtration');
+    this.refreshFiltrationCard();
+    return true;
+  }
+  filtrationPaused() {
+    if (this.paused || this.satchelOpen || this.session || this.factoryLockOpen) return true;
+    if (this.places?.indoor || this._factoryInside) return true;
+    if (typeof document !== 'undefined' && document.hidden) return true;
+    return false;
+  }
+  tickFiltration(dt) {
+    const f = this.filtration;
+    if (!f) return;
+    const paused = this.filtrationPaused();
+    if (!paused && f.built && f.progress < 100) {
+      const prev = f.progress;
+      const fired = stepFiltration(f, dt);
+      this.toastFiltration(fired);
+      if (Math.floor(f.progress + 1e-6) !== Math.floor(prev + 1e-6)) this.refreshFiltrationCard();
+    }
+    this._filtrationView?.apply(f, paused ? 0 : dt, !!this.reduced);
+    this.syncRiverClarity();
+  }
+  toastFiltration(fired) {
+    for (const m of fired || []) this.playHud?.rewardToast?.({ heading: m.heading, description: m.text });
+  }
+  setFiltrationProgress(pct) {
+    const f = this.filtration;
+    if (!f?.built) return f?.progress || 0;
+    const fired = jumpFiltration(f, pct);
+    this.toastFiltration(fired);
+    this._filtrationView?.apply(f, 0, !!this.reduced);
+    this.syncRiverClarity();
+    this.refreshFiltrationCard();
+    return f.progress;
+  }
+  advanceFiltration(seconds) {
+    this.tickFiltration(Math.max(0, Number(seconds) || 0));
+    return this.filtration?.progress || 0;
+  }
+  refreshFiltrationCard() {
+    if (this.satchelOpen && this.satchel?.tab === 'missions') this.satchel.render();
+  }
+  syncRiverClarity() {
+    const color = this.view?.river?.material?.color;
+    if (!color) return;
+    const f = this.filtration;
+    color.setHex(riverColour(f?.progress || 0, !!f?.built));
+  }
+  filtrationPump(o) {
+    const f = this.filtration, s = this.filtrationSite;
+    if (!f?.built || !s || !o || this.filtrationPaused()) return null;
+    return { on: true, x: s.x, y: (s.y || 0) + 1.1, z: s.z, dist: Math.hypot(o.x - s.x, o.z - s.z) };
+  }
+  seatFiltration() {
+    if (!this.world || this._filtrationSeated) return;
+    this._filtrationSeated = true;
+    const site = filtrationSite(this.world);
+    this.filtrationSite = site;
+    if (!site) return;
+    const view = createFiltration(this.scene);
+    this._filtrationView = view;
+    if (!view) return;
+    view.place(site.x, site.y, site.z, site.yaw);
+    view.apply(this.filtration, 0, !!this.reduced);
+    this.addFiltrationColliders();
+    this.syncRiverClarity();
+  }
+  _filtrationBox(box) {
+    const site = this.filtrationSite;
+    const [name, x0, x1, y0, y1, z0, z1] = box;
+    const lx = (x0 + x1) / 2, lz = (z0 + z1) / 2;
+    const hw = (x1 - x0) / 2, hd = (z1 - z0) / 2;
+    const yaw = site.yaw || 0, co = Math.cos(yaw), si = Math.sin(yaw);
+    const x = site.x + lx * co + lz * si;
+    const z = site.z - lx * si + lz * co;
+    return this.world.addOrientedBox(x, z, hw, hd, yaw, {
+      kind: 'filtration', climb: false, ceiling: site.y + y1, filtration: name,
+    });
+  }
+  addFiltrationColliders() {
+    if (!this.world || !this.filtrationSite || this._filtrationCols) return;
+    const boxes = [
+      ['filter_plinth', -2.47, 2.47, -0.8, 0.75, -1.72, 1.72],
+      ['filter_intake_pipe', -4.14, -2.3, -0.3, 1.4, -0.45, 0.12],
+      ['outflow_lip', -1, -0.1, 0, 0.42, 1.77, 2.13],
+    ];
+    if (this.filtration?.wastePackaged) boxes.push(['waste_canister', 2.51, 3.59, 0, 1.93, 0.04, 1.07]);
+    this._filtrationCols = boxes.map((b) => this._filtrationBox(b));
+  }
+  addCanisterCollider() {
+    if (!this._filtrationCols || this._filtrationCols.some((c) => c?.filtration === 'waste_canister')) return;
+    this._filtrationCols.push(this._filtrationBox(['waste_canister', 2.51, 3.59, 0, 1.93, 0.04, 1.07]));
+  }
+  offerFiltrationVesper(session, afterHandIn) {
+    if (!session || session.npcId !== 'waste') return;
+    const f = this.filtration;
+    if (!f?.built || f.wastePackaged || f.progress < 100) return;
+    if (!afterHandIn && session.offer?.mode === 'turnin') {
+      session.filtrationPending = true;
+      return;
+    }
+    session.lines.push(
+      'The river is clear again! Look how it sparkles.',
+      'I\'ve gathered the filtered waste and sealed it safely in this canister. Here it is, ready for its final resting place.',
+      'There\'s a secret entrance hidden in the wasteland mountains. I\'ll mark it on your map next time we talk.',
+    );
+    f.wastePackaged = true;
+    session.filtrationPending = false;
+    this.addCanisterCollider();
+    this._filtrationView?.apply(f, 0, !!this.reduced);
+    this.playHud?.rewardToast?.({
+      heading: 'Waste packaged',
+      description: 'Vesper sealed the filtered waste in a sturdy canister by the filtration station.',
+    });
+    this.saveNow('filtration');
+    this.refreshFiltrationCard();
+  }
   openTalk(npcId) {
     if (!this.missions) return;
     const session = beginTalk(npcId, this.missions);
@@ -2204,6 +2372,7 @@ void main(){
     if (extra) session.lines.push(extra);
     this.offerCaseReveal(session, false);
     this.offerFactoryVesper(session, false);
+    this.offerFiltrationVesper(session, false);
     this.session = session;
     this.talking = true;
     if (this.world) this.world.talking = true;
@@ -2446,6 +2615,7 @@ void main(){
     if (action === 'turnin' && res.reward && this.session && !this.session.closed) {
       this.offerCaseReveal(this.session, true);
       this.offerFactoryVesper(this.session, true);
+      this.offerFiltrationVesper(this.session, true);
     }
     if (res.celebrate) {
       const n = this.npcs?.byId(this.session.npcId);

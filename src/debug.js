@@ -79,6 +79,20 @@ export function installDebugHooks(game) {
     setToxin(v) { game._toxin = v; game.paintToxin(true); },
     get toxin() { return game._toxin || 0; },
     factoryState() { return game.factoryInterior; },
+    filtrationState() {
+      const f = game.filtration || {};
+      return { built: !!f.built, progress: f.progress || 0, wastePackaged: !!f.wastePackaged };
+    },
+    filtrationSite() {
+      const s = game.filtrationSite;
+      return s ? { x: s.x, y: s.y, z: s.z, yaw: s.yaw } : null;
+    },
+    setFiltrationProgress(pct) { return game.setFiltrationProgress(pct); },
+    advanceFiltration(seconds) { return game.advanceFiltration(seconds); },
+    buildFiltration() { return game.buildFiltration(); },
+    riverColor() { return game.view?.river?.material?.color?.getHex?.() || 0; },
+    needleAngle() { return game._filtrationView?.needleDelta?.() || 0; },
+    filtrationVisible(name) { return !!game._filtrationView?.visible(name); },
     snapshot() { return takeSnapshot(game); },
     readSave(text) { return readSaveText(text); },
     migrate(o) { return migrateSave(o); },
