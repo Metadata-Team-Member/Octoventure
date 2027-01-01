@@ -621,6 +621,7 @@ i:has(> .baby-ico.trio) { position: relative; }
 #compass::after { right: -24px; transform: rotate(90deg); }
 body.is-mobile #compass::before, body.is-mobile #compass::after { width: 28px; height: 28px; margin-top: -14px; }
 #compass .compass-tape span { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+#compass .compass-tape span[data-l]::before { content: attr(data-l); }
 #compass .compass-tape .major { font-size: 14px; }
 #compass .compass-tape .major.north { color: #ffd23f; text-decoration: underline; text-underline-offset: 3px; }
 #compass .compass-tape .minor { font-size: 11px; opacity: 0.85; }

@@ -26,7 +26,7 @@ export class Compass {
     for (let k = -1; k <= 1; k++) {
       for (const [deg, label] of MARKS) {
         const s = document.createElement('span');
-        s.textContent = label;
+        s.dataset.l = label; // drawn by CSS so it isn't page text
         s.className = label.length === 1 ? 'major' + (label === 'N' ? ' north' : '') : 'minor';
         tape.appendChild(s);
         this.items.push({ s, deg: deg + k * 360 });
@@ -58,7 +58,6 @@ export class Compass {
       it.s.style.left = (50 + off / SPAN * 100) + '%';
     }
     const name = MARKS[Math.round(b / 45) % 8][1];
-    this.read.textContent = `${name} ${r % 360}°`;
     this.el.setAttribute('aria-label', `Heading ${name}, ${r % 360} degrees`);
   }
 }
