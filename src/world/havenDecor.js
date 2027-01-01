@@ -915,11 +915,11 @@ export function addHavenDecor(village, world, plan) {
     return reefMats.get(base);
   };
   const DECOR_HUES = {
-    CoralPlate: { base: 318, picks: [0, 3, 2, 5, 8, 1, 6, 4, 9, 7] },
-    CoralStaghorn: { base: 348, picks: [7, 4, 6, 0, 3, 5, 2, 8, 1, 9] },
-    CoralBrain: { base: 276, picks: [1, 6, 3, 9, 4, 0, 8, 5, 2, 7] },
-    SeaFan: { base: null, picks: [2, 0, 9, 7, 1, 4] },
-    AnemoneClump: { base: null, picks: [4, 5, 6, 8, 2, 3] },
+    CoralPlate: { base: 318, picks: [0, 6, 3, 2, 6, 5, 8, 1, 6, 4, 7, 9] },
+    CoralStaghorn: { base: 348, picks: [7, 6, 4, 0, 6, 3, 5, 2, 6, 8, 1, 9] },
+    CoralBrain: { base: 276, picks: [1, 6, 3, 9, 6, 4, 0, 8, 6, 5, 2, 7] },
+    SeaFan: { base: null, picks: [2, 6, 0, 9, 7, 6, 1, 4] },
+    AnemoneClump: { base: null, picks: [4, 6, 5, 8, 6, 2, 3] },
   };
   for (const type of Object.keys(layout.coral)) {
     const hasGlb = !!coralhavenSlot(type)?.base;
