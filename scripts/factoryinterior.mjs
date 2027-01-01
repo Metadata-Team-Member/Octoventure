@@ -309,7 +309,7 @@ const book = await E(() => {
   g.caseFile.revealed = true;
   g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
   g.openSatchel();
-  g.satchel.setTab('missions');
+  g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
   g.satchel.render();
   const rows = [...document.querySelectorAll('#satchel .case-row')].map((r) => r.innerText.replace(/\s+/g, ' ').trim());
   const door = [...document.querySelectorAll('#satchel .case-order')].map((n) => n.textContent);
@@ -433,7 +433,7 @@ for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) {
     g.paintToxin(true);
     const toxin = document.getElementById('toxin').getBoundingClientRect();
     g.openSatchel();
-    g.satchel.setTab('missions');
+    g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
     g.satchel.render();
     const box = document.querySelector('#satchel .case-shut');
     const overflow = document.documentElement.scrollWidth > window.innerWidth + 2;

@@ -196,7 +196,7 @@ const drop = await E(() => {
   g.caseFile.revealed = true;
   g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
   g.openSatchel();
-  g.satchel.setTab('missions');
+  g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
   g.satchel.render();
   const text = document.querySelector('#satchel .case-finale')?.innerText || '';
   const wide = (document.querySelector('#satchel .case-finale')?.scrollWidth || 0) > (document.querySelector('#satchel .case-finale')?.clientWidth || 0) + 4;
@@ -253,7 +253,7 @@ const party = await E(() => {
   g.caseFile.revealed = true;
   g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
   g.openSatchel();
-  g.satchel.setTab('missions');
+  g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
   g.satchel.render();
   const text = document.querySelector('#satchel .case-finale')?.innerText || '';
   g.closeSatchel();
@@ -342,7 +342,7 @@ for (const size of [[390, 844], [844, 390]]) {
     g.advance(0.4);
     g.setPaused(false);
     g.openSatchel();
-    g.satchel.setTab('missions');
+    g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
     g.satchel.render();
     const box = document.querySelector('#satchel .case-finale');
     const wide = box ? box.scrollWidth > box.clientWidth + 4 : true;
