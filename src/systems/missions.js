@@ -3,6 +3,7 @@
 //  States live in `states` only once accepted: active | ready_to_turn_in | completed.
 //  A missing id is available when unlocked, otherwise locked.
 // =====================================================================
+import { MUD_FAR_Z, MUD_WEST_X } from './missionWhere.js';
 
 export const NPCS = [
   { id: 'sea', name: 'Nana Pearl', role: 'Coral Elder', accent: '#FF6B6B' },
@@ -46,8 +47,8 @@ export const MISSIONS = [
   { id: 'waste_glow_alchemy', npc: 'waste', title: 'Sludge to Starlight', blurb: 'Craft glow mix or rainbow dust.', reward: reward(200, [item('dose')], [], []) },
   { id: 'waste_apex_trial', npc: 'waste', title: 'Apex of the North', blurb: 'Camouflage, venom, or a lethal dose against a tier-3 hunter up north.', reward: reward(230, [], ['venom'], ['Crystal Lantern']) },
   { id: 'waste_drain_secret', npc: 'waste', title: 'Echoes in the Drain', blurb: 'Look into the drain and find a rare thing or a shell.', reward: reward(210, [item('mimic'), item('feast')], [], []) },
-  { id: 'chain_reef_relay', npc: 'town', turn: 'sea', title: 'The Great Aussie Post', blurb: 'Carry a shell parcel from Baz to Wattle, Ollie, and back to Pearl.', reward: reward(260, [], ['crawl'], ['Postman Octo']) },
-  { id: 'finale_octo_council', npc: 'sea', turn: 'sea', title: 'Council of Six Tides', blurb: 'When every elder has a finished tale, return to Nana Pearl.', reward: reward(400, [], [], ['Grand Octoventure Crown', 'Six Tides Legend']) },
+  { id: 'chain_reef_relay', npc: 'town', turn: 'sea', secondary: true, title: 'The Great Aussie Post', blurb: 'Carry a shell parcel from Baz to Wattle, Ollie, and back to Pearl.', reward: reward(260, [], ['crawl'], ['Postman Octo']) },
+  { id: 'finale_octo_council', npc: 'sea', turn: 'sea', secondary: true, title: 'Council of Six Tides', blurb: 'When every elder has a finished tale, return to Nana Pearl.', reward: reward(400, [], [], ['Grand Octoventure Crown', 'Six Tides Legend']) },
 ];
 
 // Story trophies are kept outside the mission list: the story itself gives them.
@@ -75,20 +76,20 @@ const STEP_LIST = {
     { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
   ],
   ocean_night_glow: [
-    { id: 'glow', label: 'Swim through the night glow', kind: 'event', event: 'glow', n: 8 },
+    { id: 'glow', label: 'Swim through the night glow', kind: 'event', event: 'glow', n: 8, where: 'biome:sea', hint: 'in the night sea' },
     { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
   ],
   ocean_baby_tide: [
-    { id: 'baby', label: 'Rescue a lost baby', kind: 'event', event: 'baby', n: 1 },
+    { id: 'baby', label: 'Rescue a lost baby', kind: 'event', event: 'baby', n: 1, where: 'baby', hint: 'a lost baby octopus' },
     { id: 'back', label: 'Return to Nana Pearl', kind: 'turnin', npc: 'sea' },
   ],
   shore_shell_shield: [
     { id: 'craft', label: 'Craft a shell shield', kind: 'craft', item: 'shield' },
-    { id: 'still', label: 'Hold still on the beach', kind: 'event', event: 'still', n: 3 },
+    { id: 'still', label: 'Hold still on the beach', kind: 'event', event: 'still', n: 3, where: 'biome:beach', hint: 'on the beach' },
     { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
   ],
   shore_gull_sneak: [
-    { id: 'sneak', label: 'Slip past gulls or crabs', kind: 'event', event: 'sneak', n: 2 },
+    { id: 'sneak', label: 'Slip past gulls or crabs', kind: 'event', event: 'sneak', n: 2, where: 'biome:beach', hint: 'along the shore' },
     { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
   ],
   shore_lighthouse_view: [
@@ -96,7 +97,7 @@ const STEP_LIST = {
     { id: 'back', label: 'Return to Salty Sam', kind: 'turnin', npc: 'shore' },
   ],
   town_pet_flap: [
-    { id: 'houses', label: 'Slip through two house flaps', kind: 'event', event: 'houses', n: 2 },
+    { id: 'houses', label: 'Slip through two house flaps', kind: 'event', event: 'houses', n: 2, where: 'houses', hint: 'a house with a pet flap' },
     { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
   ],
   town_hedge_dash: [
@@ -104,21 +105,21 @@ const STEP_LIST = {
     { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
   ],
   town_pollen_brew: [
-    { id: 'pollen', label: 'Brush three pollen colours', kind: 'event', event: 'pollen', n: 3 },
+    { id: 'pollen', label: 'Brush three pollen colours', kind: 'event', event: 'pollen', n: 3, where: 'flowers', hint: 'brush a flower' },
     { id: 'craft', label: 'Craft a dye or sweet bait', kind: 'craft', item: 'bait', alts: ['dye'] },
     { id: 'back', label: 'Return to Tinker Baz', kind: 'turnin', npc: 'town' },
   ],
   bush_dew_trail: [
-    { id: 'dew', label: 'Sip dew from bush flowers', kind: 'event', event: 'dew', n: 4 },
+    { id: 'dew', label: 'Sip dew from bush flowers', kind: 'event', event: 'dew', n: 4, where: 'biome:rainforest', hint: 'rainforest gully' },
     { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
   ],
   bush_rain_dance: [
-    { id: 'wet', label: 'Meet the rain or three bush puddles', kind: 'event', event: 'wet', n: 1 },
-    { id: 'forest', label: 'Visit the rainforest', kind: 'event', event: 'forest', n: 1 },
+    { id: 'wet', label: 'Meet the rain or three bush puddles', kind: 'event', event: 'wet', n: 1, where: 'biome:rainforest', hint: 'rain, or puddles in the rainforest' },
+    { id: 'forest', label: 'Visit the rainforest', kind: 'event', event: 'forest', n: 1, where: 'biome:rainforest', hint: 'the rainforest gully' },
     { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
   ],
   bush_predator_deter: [
-    { id: 'preds', label: 'Deter two bush predators', kind: 'event', event: 'predators', n: 2 },
+    { id: 'preds', label: 'Deter two bush predators', kind: 'event', event: 'predators', n: 2, where: 'biome:rainforest', hint: 'in the rainforest gully' },
     { id: 'back', label: 'Return to Ranger Wattle', kind: 'turnin', npc: 'bush' },
   ],
   outback_red_rock: [
