@@ -56,7 +56,8 @@ export function isOrange(h, s, v) {
 }
 
 function isRock(h, s, v) {
-  return s < 0.22 || v < 0.08;
+  // Rock bases are dark/mid neutral greys or browns; bright pale/white coral tips (v >= 0.62) are NOT rock.
+  return (s < 0.22 && v < 0.62) || v < 0.08;
 }
 
 export function vertexHsv(col, i) {
@@ -81,7 +82,7 @@ export function nearestEntry(h) {
  */
 function vividShade(entry, v) {
   const t = Math.max(0, Math.min(1, v));
-  const k = 0.42 + 0.58 * Math.pow(t, 0.75);
+  const k = 0.34 + 0.66 * Math.pow(t, 0.78);
   return entry.rgb.map((c) => Math.min(1, c * k));
 }
 
@@ -112,18 +113,27 @@ export function vivifyReefGeometry(geo, { sat = 1.25, lift = 1.12 } = {}) {
   const col = geo?.attributes?.color;
   if (!col || geo.userData.reefRecolored) return geo;
   geo.userData.reefRecolored = true;
-  let hs = 0, hc = 0;
+  // First pass: find the dominant hue of saturated coral body vertices so pale/white tips inherit the same hue.
+  let sinH = 0, cosH = 0, satCount = 0;
   for (let i = 0; i < col.count; i++) {
-    let [h, s, v] = vertexHsv(col, i);
+    const [h, s, v] = vertexHsv(col, i);
+    if (s >= 0.22 && v >= 0.08) {
+      const rad = (h * Math.PI) / 180;
+      sinH += Math.sin(rad); cosH += Math.cos(rad); satCount++;
+    }
+  }
+  const bodyHue = satCount ? ((Math.atan2(sinH, cosH) * 180) / Math.PI + 360) % 360 : 0;
+  for (let i = 0; i < col.count; i++) {
+    const [h, s, v] = vertexHsv(col, i);
     if (isRock(h, s, v)) continue;
-    hs += h; hc++;
-    let entry = nearestEntry(h);
+    const useHue = s < 0.22 ? bodyHue : h;
+    let entry = nearestEntry(useHue);
     // Electric violet is too dark in luminance for the stored gradient; orchid keeps the purple family and the light/dark spread.
     if (entry === REEF_HUES[1]) entry = REEF_HUES[9];
     const [nr, ng, nb] = vividShade(entry, v);
     col.setXYZ(i, srgb2lin(nr), srgb2lin(ng), srgb2lin(nb));
   }
-  geo.userData.reefBaseHue = hc ? hs / hc : 0;
+  geo.userData.reefBaseHue = bodyHue;
   col.needsUpdate = true;
   return geo;
 }
@@ -154,7 +164,7 @@ export function patchReefHue(mat, key) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReefHue = aReefHue;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vReefHue;' + HUE_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n          {\n            float reefMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));\n            float reefMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n            float reefSat = reefMx > 0.001 ? (reefMx - reefMn) / reefMx : 0.0;\n            if (reefSat > 0.18 && vReefHue.x >= 0.0) {\n              // Repaint with the vivid palette colour, keeping the model own light/dark shading.\n              float reefV = reefMx;\n              float reefK = 0.42 + 0.58 * pow(clamp(reefV, 0.0, 1.0), 0.75);\n              diffuseColor.rgb = reefToLinear(reefPaletteColour(vReefHue.x)) * reefK * vReefHue.y;\n            }\n          }');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n          {\n            float reefMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));\n            float reefMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n            float reefSat = reefMx > 0.001 ? (reefMx - reefMn) / reefMx : 0.0;\n            if ((reefSat > 0.18 || reefMx > 0.35) && vReefHue.x >= 0.0) {\n              // Repaint with the vivid palette colour, keeping the model own light/dark shading.\n              float reefV = reefMx;\n              float reefK = 0.42 + 0.58 * pow(clamp(reefV, 0.0, 1.0), 0.75);\n              diffuseColor.rgb = reefToLinear(reefPaletteColour(vReefHue.x)) * reefK * vReefHue.y;\n            }\n          }');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n          totalEmissiveRadiance += diffuseColor.rgb * 0.22;')
       .replace('#include <fog_fragment>', `#ifdef USE_FOG
