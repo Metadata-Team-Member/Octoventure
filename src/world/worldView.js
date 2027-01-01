@@ -331,10 +331,10 @@ export class WorldView {
     this._uTime = { value: 0 };
     this._uDay = { value: 1 };
     this._uMobile = { value: this.mobile ? 1 : 0 };
-    this._uSand = { value: new THREE.Color(0x978f7c) };
-    this._uDamp = { value: new THREE.Color(0x655d4c) };
-    this._uPebble = { value: new THREE.Color(0x3f403c) };
-    this._uPebbleTop = { value: new THREE.Color(0x625e50) };
+    this._uSand = { value: new THREE.Color(0xc4ae86) };
+    this._uDamp = { value: new THREE.Color(0x9a8666) };
+    this._uPebble = { value: new THREE.Color(0x5a564a) };
+    this._uPebbleTop = { value: new THREE.Color(0x847c68) };
     this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
     this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
     addPatch(this.terrainMat, 'shore5', (sh) => {

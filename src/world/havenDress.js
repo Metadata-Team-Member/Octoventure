@@ -63,7 +63,7 @@ function wallMeshes(village, world, posts) {
     const plates = [2.6 * 0.4, 5.4 * 0.4, 8.0 * 0.4];
     for (let n = 0; n < plates.length; n++) {
       const [x, z] = face(1.7);
-      const col = n === 0 ? 0xe07a78 : n === 1 ? 0xf2b37a : 0xc988b4;
+      const col = n === 0 ? 0xe85aa8 : n === 1 ? 0xf2b37a : 0xa86ad8;
       coral.push(at(tint(blenderHavenVillage('reef_plate') ?? new THREE.CylinderGeometry(2.15, 2.45, 0.32, 8), col), x, ground + plates[n], z, 1.15, yaw + n * 0.35, 0, 1, 0.4, 1));
       const sp = blenderHavenVillage('reef_sponge'); coral.push(sp ? at(tint(sp, n % 2 ? 0x3e9a78 : 0xd46a9a), x, ground + plates[n] + 1.15 * 0.4, z, 0, yaw, 0, 1, 0.4, 1) : at(tint(new THREE.SphereGeometry(1.15, 7, 5), n % 2 ? 0x3e9a78 : 0xd46a9a), x, ground + plates[n] + 1.15 * 0.4, z, 0, yaw, 0, 0.35, 1.55 * 0.4, 0.7));
     }

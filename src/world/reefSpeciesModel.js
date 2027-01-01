@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { recolorReefGeometry, vivifyReefGeometry, recolorCluster } from './reefPalette.js';
 
 export const REEF_SPECIES_NAMES = [
   'PillarCoralA', 'PillarCoralB', 'PillarCoralC',
@@ -111,9 +112,25 @@ async function parseBuffer(buffer) {
     const node = gltf.scene.getObjectByName(name);
     if (!node || out[name]) continue;
     const geo = bakeColored(node);
-    if (geo) out[name] = geo;
+    if (geo) out[name] = recolorSpecies(name, geo);
   }
   return out;
+}
+
+
+// Base hues for the new species. Orange and tan species move to the vivid palette;
+// already colourful species are just made brighter and more saturated.
+const SPECIES_BASE = {
+  PillarCoralA: 318, PillarCoralB: 196, PillarCoralC: 276,
+  TubeSpongeYellowA: 54, TubeSpongeYellowB: 54,
+  FireCoralBladeA: 176, FireCoralBladeB: 92,
+  MushroomCoralA: 334,
+};
+function recolorSpecies(name, geo) {
+  if (name in SPECIES_BASE) return recolorReefGeometry(geo, SPECIES_BASE[name]);
+  if (name === 'FireCoralBranchC') return vivifyReefGeometry(geo, { sat: 1.1, lift: 1.1 });
+  if (name === REEF_CLUSTER_NAME) return recolorCluster(geo);
+  return vivifyReefGeometry(geo);
 }
 
 export function reefPiece(name) {
