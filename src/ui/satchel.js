@@ -103,13 +103,14 @@ export class Satchel {
   constructor(root, game) {
     this.root = root; this.game = game; this.isOpen = false; this.lastFocus = null; this._tipId = null;
     this.tab = 'bag'; this._parallax = { x: 0, y: 0 }; this._t = 0;
+    this.caseFileOpen = false;
     root.innerHTML = '';
     this.panel = el('div', 'sat-panel');
     this.den = el('div', 'sat-den', `<div class="sat-caustic"></div><div class="sat-weed"></div><div class="sat-bubbles"><i></i><i></i><i></i><i></i><i></i></div>`);
     this.den.setAttribute('aria-hidden', 'true');
     this.head = el('div', 'sat-head');
     this.portrait = el('div', 'sat-portrait', OCTO_SVG);
-    this.levelBadge = el('b', 'sat-level', '1');
+    this.levelBadge = el('b', 'sat-level', 'Level 1');
     this.levelBadge.setAttribute('aria-label', 'Level 1');
     this.levelBadge.title = 'Level 1';
     this.identity = el('div', 'sat-identity');
@@ -244,7 +245,7 @@ export class Satchel {
   renderPortrait() {
     const g = this.game, o = g.octopus, lv = g.levels?.level || 1;
     if (this.levelBadge) {
-      this.levelBadge.textContent = String(lv);
+      this.levelBadge.textContent = 'Level ' + lv;
       this.levelBadge.setAttribute('aria-label', 'Level ' + lv);
       this.levelBadge.title = 'Level ' + lv;
     }
@@ -697,22 +698,38 @@ export class Satchel {
   renderCaseFile(page) {
     const cf = this.game.caseFile || { clues: [], numbers: {}, revealed: false };
     const found = new Set(Array.isArray(cf.clues) ? cf.clues : []);
-    const section = el('section', 'case-file');
-    const head = el('div', 'case-head');
+    const open = !!this.caseFileOpen;
+    const section = el('section', 'case-file' + (open ? ' is-open' : '') + (this.game.reduced ? ' case-still' : ''));
+    const head = el('button', 'case-head');
+    head.type = 'button';
+    head.dataset.act = 'case';
+    head.dataset.id = 'case';
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    head.setAttribute('aria-controls', 'case-file-body');
     const mark = document.createElement('i');
     mark.className = 'case-ico';
+    mark.setAttribute('aria-hidden', 'true');
     mark.innerHTML = icon('case_file');
     const title = document.createElement('h3');
     title.textContent = 'Case File';
     const count = document.createElement('span');
     count.textContent = `${found.size} of 6 clues`;
-    head.append(mark, title, count);
-    section.append(head);
+    const chev = document.createElement('i');
+    chev.className = 'case-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    chev.innerHTML = '<svg viewBox="0 0 12 12"><path d="M4.2 2.2 8 6 4.2 9.8" fill="none" stroke="#f2fbff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    head.append(mark, title, count, chev);
+    const body = el('div', 'case-body');
+    body.id = 'case-file-body';
+    body.setAttribute('aria-hidden', open ? 'false' : 'true');
+    const inner = el('div', 'case-body-in');
+    body.append(inner);
+    section.append(head, body);
     if (!found.size) {
       const empty = document.createElement('p');
       empty.className = 'case-empty';
       empty.textContent = 'No clues yet. Finish an elder\'s missions and they may share something curious.';
-      section.append(empty);
+      inner.append(empty);
     } else {
       const list = el('div', 'case-clues');
       for (const clue of CLUES) {
@@ -733,7 +750,7 @@ export class Satchel {
         row.append(shape, body);
         list.append(row);
       }
-      section.append(list);
+      inner.append(list);
     }
     const nums = el('div', 'case-nums');
     const label = document.createElement('p');
@@ -760,7 +777,7 @@ export class Satchel {
       slots.append(slot);
     }
     nums.append(label, slots);
-    section.append(nums);
+    inner.append(nums);
     if (cf.revealed && hasAllClues(cf)) {
       const code = orderedCode(cf);
       const line = document.createElement('p');
@@ -775,15 +792,15 @@ export class Satchel {
       lock.textContent = this.game.factoryUnlocked
         ? (shut ? '✓ The factory is shut down.' : '✓ The factory door is unlocked. Step inside through the open doorway.')
         : 'The factory lock has its wheels in a different order. Match each shape on the door to the number marked with that shape here. Press G for the Guide to the factory door.';
-      section.append(line, order, lock);
-      if (this.game.factoryUnlocked) this.renderFactoryChecklist(section);
-      if (this.game.factoryInterior?.complete) this.renderRiverFiltration(section);
-      if (this.game.factoryInterior?.complete && this.game.filtration?.wastePackaged) this.renderFinale(section);
+      inner.append(line, order, lock);
+      if (this.game.factoryUnlocked) this.renderFactoryChecklist(inner);
+      if (this.game.factoryInterior?.complete) this.renderRiverFiltration(inner);
+      if (this.game.factoryInterior?.complete && this.game.filtration?.wastePackaged) this.renderFinale(inner);
     } else if (found.size) {
       const hint = document.createElement('p');
       hint.className = 'case-order';
       hint.textContent = 'The shapes might show the order. Vesper may know.';
-      section.append(hint);
+      inner.append(hint);
     }
     page.append(section);
   }
@@ -974,6 +991,9 @@ export class Satchel {
     } else if (b.dataset.act === 'clearmap') {
       g.clearWaypoint?.('manual');
       this.renderMap();
+    } else if (b.dataset.act === 'case') {
+      this.caseFileOpen = !this.caseFileOpen;
+      this.render();
     }
   }
   pop(id) { const b = this.root.querySelector(`button[data-act="craft"][data-id="${id}"] .res`); if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }

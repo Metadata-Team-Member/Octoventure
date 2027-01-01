@@ -1809,7 +1809,13 @@ void main(){
         icon: 'case_file',
       });
     }
-    if (added.length) this.saveSoon?.('case');
+    if (added.length) {
+      if (this.satchel) {
+        this.satchel.caseFileOpen = true;
+        if (this.satchel.isOpen && this.satchel.tab === 'missions') this.satchel.render();
+      }
+      this.saveSoon?.('case');
+    }
   }
   caseRevealLines() {
     const code = orderedCode(this.caseFile) || '';
