@@ -92,7 +92,7 @@ export class PlayHud {
       .legend span { display: flex; align-items: center; gap: 6px; }
       .shell { width: 11px; height: 9px; border: 1.5px solid #f2fbff; border-radius: 8px 8px 6px 6px; background: transparent; box-shadow: inset 0 -3px 0 #f3dcc9; }
       .ring { width: 11px; height: 11px; border: 2px solid #f2fbff; border-radius: 50%; box-shadow: inset 0 0 0 2px #3d8fe0; }
-      .toasts { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; }
+      .toasts { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; }
       .toast { margin-top: 6px; border-radius: 12px; padding: 7px 12px; font: 700 13px/1.3 system-ui, sans-serif; display: flex; align-items: center; gap: 8px; }
       .toast.reward-card { pointer-events: auto; width: min(360px, calc(100vw - 24px)); flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; border: 1.5px solid #f2fbff; background: linear-gradient(180deg, #0e3c46, #092630); color: #f2fbff; border-radius: 14px; position: relative; overflow: hidden; }
       .toast.reward-card.pop-in { animation: rewardPop 0.25s ease; }
@@ -176,7 +176,7 @@ export class PlayHud {
         :host(.mobile) .quick button { width: 44px; min-height: 44px; border-radius: 9px; padding: 2px; }
         :host(.mobile) .quick kbd { font-size: 10px; }
         :host(.mobile) .quick small { font-size: 9.5px; max-width: 40px; }
-        :host(.mobile) .toasts { top: 8px; width: min(260px, 42vw); }
+        :host(.mobile) .toasts { top: 40px; width: min(260px, 42vw); }
         :host(.reward-on) .toasts { top: max(8px, env(safe-area-inset-top)); width: min(320px, 46vw); }
         :host(.mobile) .powers { top: 110px; left: 8px; }
       }

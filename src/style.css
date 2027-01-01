@@ -610,3 +610,22 @@ i:has(> .baby-ico.trio) { position: relative; }
   .fl-wheel { padding: 4px 2px; gap: 2px; }
   .fl-wheel button, .fl-actions button { min-width: 36px; min-height: 36px; }
 }
+
+/* Horizontal compass, top middle */
+#compass { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: min(420px, 56vw); height: 30px; z-index: 6; pointer-events: none;
+  border-radius: 10px; border: 1px solid rgba(242,251,255,0.35); background: linear-gradient(90deg, rgba(9,38,48,0.55) 0%, rgba(9,38,48,0.88) 15%, rgba(9,38,48,0.88) 85%, rgba(9,38,48,0.55) 100%);
+  overflow: visible; font: 700 12px/1 "Segoe UI", system-ui, sans-serif; color: #f2fbff; }
+#compass .compass-tape { position: absolute; inset: 0 14px; overflow: hidden; }
+#compass::before, #compass::after { content: ''; position: absolute; top: 50%; width: 34px; height: 34px; margin-top: -17px; background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 34 L8 30 C3 22 4 11 12 6 C16 3.5 24 3.5 28 6 C36 11 37 22 32 30 Z' fill='%23ffb89a' stroke='%230e3c46' stroke-width='2'/%3E%3Cg stroke='%230e3c46' stroke-width='1.6' fill='none' stroke-linecap='round'%3E%3Cpath d='M20 33 L20 6'/%3E%3Cpath d='M20 33 L13 8'/%3E%3Cpath d='M20 33 L27 8'/%3E%3Cpath d='M20 33 L8 14'/%3E%3Cpath d='M20 33 L32 14'/%3E%3C/g%3E%3Cpath d='M15 34 h10 l-2 4 h-6 z' fill='%23f7d3c2' stroke='%230e3c46' stroke-width='1.6'/%3E%3C/svg%3E") center/contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.35)); }
+#compass::before { left: -24px; transform: rotate(-90deg); }
+#compass::after { right: -24px; transform: rotate(90deg); }
+body.is-mobile #compass::before, body.is-mobile #compass::after { width: 28px; height: 28px; margin-top: -14px; }
+#compass .compass-tape span { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+#compass .compass-tape .major { font-size: 14px; }
+#compass .compass-tape .major.north { color: #ffd23f; text-decoration: underline; text-underline-offset: 3px; }
+#compass .compass-tape .minor { font-size: 11px; opacity: 0.85; }
+#compass .compass-tape .tick { width: 2px; height: 8px; background: rgba(242,251,255,0.6); }
+#compass .compass-caret { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 0; height: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid #f2fbff; }
+#compass .compass-read { position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%); font-size: 0; }
+body.is-mobile #compass { top: 6px; width: min(300px, 50vw); height: 26px; }

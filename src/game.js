@@ -29,6 +29,7 @@ import { FactoryLockUI } from './ui/factoryLock.js';
 import { DialogueUI } from './ui/dialogue.js';
 import { Clock } from './ui/clock.js';
 import { MiniMap } from './ui/minimap.js';
+import { Compass } from './ui/compass.js';
 import { PlayHud, objectiveView as buildObjective, quickSlots } from './ui/playhud.js';
 import { Journal, TABS } from './systems/journal.js';
 import { Plankton } from './systems/plankton.js';
@@ -162,6 +163,8 @@ export class Game {
     this.satchel = new Satchel(this.hud.el.satchel, this);
     this.tideClock = new Clock(this.hud.el.clock);
     this.minimap = new MiniMap(this.hud.el.minimap, this);
+    this.compass = new Compass(document.body);
+    this.compass.setVisible(false);
     this.waypoint = null;
     this._stepSeen = null;
     this.waypointMark = new WaypointMark(this.scene);
@@ -1147,6 +1150,7 @@ void main(){
     this.updateCamera(dt);
     if (!this.seaCaves?.indoor) this.updateAtmosphere(dt);
     this.hud.update(o);
+    this.compass?.setVisible(this.state === 'playing'); this.compass?.update(o.heading);
     this.playHud?.update(dt);
     this.tideClock?.update(this.env, this.clockHidden());
     this.minimap?.tick(dt);
