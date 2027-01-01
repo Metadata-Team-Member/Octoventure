@@ -83,7 +83,7 @@ for (const seed of [45, 7, 2026]) {
   ok(bad === 0 && a.life.length > 20, `seed ${seed} reef life stays finite for 120 s (${a.life.length} creatures)`);
   ok(a.flags.length >= 12 && a.flags.length <= 18 && a.flags.every((f) => f.seat === false), `seed ${seed} kelp bunting hangs between roofs (${a.flags.length} flags)`);
 
-  // Locked on main before the reef upgrade. planHavenDecor itself is unchanged.
+  // Locked on main. Updated when the decor reef was spread out so pieces sit beside each other.
   const decorHash = (layout) => {
     let h = 0x811c9dc5;
     const mix = (n) => { h ^= Math.imul(Math.round(n * 100), 0x01000193); h = Math.imul(h, 0x01000193) >>> 0; };
@@ -91,7 +91,7 @@ for (const seed of [45, 7, 2026]) {
     for (const k of Object.keys(layout.coral).sort()) for (const c of layout.coral[k]) { mix(c.x); mix(c.z); mix(c.y); }
     return (h >>> 0).toString(16).padStart(8, '0').slice(0, 8);
   };
-  const locked = { 45: '9f18631a', 7: '88167f91', 2026: 'fa225a16' };
+  const locked = { 45: '779e4e31', 7: 'b9a5b726', 2026: 'b0b9a15e' };
   ok(decorHash(a) === locked[seed], `seed ${seed} existing reef layout is unchanged (${decorHash(a)})`);
 
   const reef = planReefUpgrade(world, plan, a);

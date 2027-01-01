@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util/rng.js';
 import { toonMat } from './toon.js';
 import { SEA_CAVE_SPECS } from './seaCaveSpots.js';
+import { decorFoot } from './havenDecor.js';
+import { patchReefHue, setReefHues } from './reefPalette.js';
 import {
   REEF_SPECIES_NAMES, REEF_CLUSTER_NAME, reefPiece, reefHeight, reefFoot,
 } from './reefSpeciesModel.js';
@@ -107,9 +109,13 @@ export function planReefUpgrade(world, plan, layout) {
   }
   for (const stone of layout.stones || []) addZone(stone.x, stone.z, 0.85);
   const coralPts = [];
-  for (const key of Object.keys(layout.coral || {})) for (const c of layout.coral[key]) coralPts.push(c);
-  for (const g of layout.gardens || []) coralPts.push(g);
-  for (const c of coralPts) addZone(c.x, c.z, 0.85);
+  for (const key of Object.keys(layout.coral || {})) {
+    const f = decorFoot(key) * (key === 'SeagrassTuft' ? 0.8 : 1);
+    for (const c of layout.coral[key]) coralPts.push({ ...c, foot: f * (c.s || 1) });
+  }
+  for (const g of layout.gardens || []) coralPts.push({ ...g, foot: decorFoot('AnemoneClump') * (g.s || 1) });
+  // Keep the new species beside the decor reef, not on top of it: clear each piece's own footprint.
+  for (const c of coralPts) addZone(c.x, c.z, c.foot + 0.1);
 
   const taken = [];
   const nearTaken = (x, z, reach) => {
@@ -142,7 +148,7 @@ export function planReefUpgrade(world, plan, layout) {
   };
 
   function accept(name, x, z, s, slopeMax, sampleR) {
-    const reach = Math.max(0.35, reefFoot(name) * s * 0.72);
+    const reach = Math.max(0.35, reefFoot(name) * s * 0.95);
     const lx = x - cx, lz = z - cz;
     const rad = Math.hypot(lx, lz);
     if (rad < 10 || rad > 49) return null;
@@ -152,7 +158,8 @@ export function planReefUpgrade(world, plan, layout) {
     for (let i = 0; i < zones.length; i++) {
       const q = zones[i];
       // Interactables are measured to the zone centre (the decor check uses 3 m).
-      const need = q.r >= 2 ? Math.max(q.r, q.r >= 2.5 ? 3.05 : q.r) : q.r + reach * 0.25;
+      // Decor reef pieces carry their footprint (under 2 m); clear it plus this piece's reach.
+      const need = q.r >= 2 ? Math.max(q.r, q.r >= 2.5 ? 3.05 : q.r) : q.r + reach + 0.08;
       if ((q.x - x) ** 2 + (q.z - z) ** 2 < need * need) return null;
     }
     if (nearTaken(x, z, reach)) return null;
@@ -169,7 +176,8 @@ export function planReefUpgrade(world, plan, layout) {
 
   function push(item, gap) {
     out.pieces[item.name].push(item);
-    taken.push({ x: item.x, z: item.z, r: gap });
+    // Footprint-based spacing so neighbouring pieces sit beside each other, not stacked.
+    taken.push({ x: item.x, z: item.z, r: Math.max(gap, reefFoot(item.name) * item.s) });
   }
 
   function scaleOf(name) {
@@ -193,7 +201,7 @@ export function planReefUpgrade(world, plan, layout) {
   }
 
   // Pillars in little stands of two or three.
-  for (let g = 0; g < 40 && PILLARS.some(want); g++) {
+  for (let g = 0; g < 160 && PILLARS.some(want); g++) {
     const spot = ringPoint(16, 44);
     const count = rnd() < 0.45 ? 3 : 2;
     let anchor = null;
@@ -201,7 +209,7 @@ export function planReefUpgrade(world, plan, layout) {
       const name = nextName(PILLARS);
       if (!name) break;
       const ang = rnd() * Math.PI * 2;
-      const d = k === 0 ? 0 : 1.25 + rnd() * 0.7;
+      const d = k === 0 ? 0 : 1.7 + rnd() * 0.8;
       const x = (anchor?.x ?? spot.x) + Math.cos(ang) * d;
       const z = (anchor?.z ?? spot.z) + Math.sin(ang) * d;
       const item = accept(name, x, z, scaleOf(name), 0.14, 0.45);
@@ -217,7 +225,7 @@ export function planReefUpgrade(world, plan, layout) {
     if (!name) break;
     const p = pillars[i % pillars.length];
     const ang = rnd() * Math.PI * 2;
-    const d = 1.45 + rnd() * 0.7;
+    const d = 1.75 + rnd() * 0.8;
     const item = accept(name, p.x + Math.cos(ang) * d, p.z + Math.sin(ang) * d, scaleOf(name), 0.14, 0.4);
     if (item) push(item, 0.65);
   }
@@ -240,10 +248,17 @@ export function planReefUpgrade(world, plan, layout) {
     for (let k = 0; k < count && MUSHROOMS.some(want); k++) {
       const name = nextName(MUSHROOMS);
       const ang = rnd() * Math.PI * 2;
-      const d = k === 0 ? 0 : 0.85 + rnd() * 1.5;
+      const d = k === 0 ? 0 : 1.35 + rnd() * 1.4;
       const item = accept(name, spot.x + Math.cos(ang) * d, spot.z + Math.sin(ang) * d, scaleOf(name), 0.12, 0.4);
       if (item) push(item, 0.55);
     }
+  }
+  // Fill any mushroom quota the patches missed, on open sand.
+  for (let n = 0; n < 1500 && MUSHROOMS.some(want); n++) {
+    const name = nextName(MUSHROOMS);
+    const spot = ringPoint(12, 47);
+    const item = accept(name, spot.x, spot.z, scaleOf(name), 0.12, 0.4);
+    if (item) push(item, 0.55);
   }
   // Pink crusts beside coral that is already there.
   for (let n = 0; n < coralPts.length && ALGAE.some(want); n++) {
@@ -251,7 +266,7 @@ export function planReefUpgrade(world, plan, layout) {
     if (!name) break;
     const c = coralPts[Math.floor(rnd() * coralPts.length)];
     const ang = rnd() * Math.PI * 2;
-    const d = 0.95 + rnd() * 0.45;
+    const d = 1.35 + rnd() * 0.6;
     const item = accept(name, c.x + Math.cos(ang) * d, c.z + Math.sin(ang) * d, scaleOf(name), 0.16, 0.35);
     if (item) push(item, 0.45);
   }
@@ -340,18 +355,39 @@ export function addReefUpgrade(village) {
   const dress = village?.dress;
   const layout = village?.reefLayout;
   if (!dress || !layout?.ready) return;
-  const mat = village.keepMat(toonMat({ vertexColors: true }));
+  const mat = village.keepMat(patchReefHue(toonMat({ vertexColors: true }), 'reefHue'));
+  const SPECIES_HUES = {
+    PillarCoralA: { base: 318, picks: [0, 2, 9, 7] },
+    PillarCoralB: { base: 196, picks: [3, 8, 4, 1] },
+    PillarCoralC: { base: 276, picks: [1, 9, 0, 3] },
+    TubeSpongePurpleA: { picks: [1, 0, 9, 2] },
+    TubeSpongePurpleB: { picks: [9, 1, 3, 0] },
+    TubeSpongeYellowA: { base: 54, picks: [6, 5, 6, 4] },
+    TubeSpongeYellowB: { base: 54, picks: [6, 4, 5, 6] },
+    FireCoralBladeA: { base: 176, picks: [4, 8, 5, 3] },
+    FireCoralBladeB: { base: 92, picks: [5, 6, 4, 8] },
+    FireCoralBranchC: { picks: [0], accent: true },
+    MushroomCoralA: { base: 334, picks: [2, 7, 0, 9, 6] },
+    MushroomCoralB: { picks: [5, 4, 6, 8] },
+    MushroomCoralC: { picks: [1, 9, 2, 0] },
+    CorallineAlgaeA: { picks: [2, 7, 0] },
+    CorallineAlgaeB: { picks: [7, 2, 9] },
+    CorallineAlgaeC: { picks: [0, 9, 7] },
+  };
   for (const name of REEF_SPECIES_NAMES) {
     const items = layout.pieces[name];
     const geo = items?.length ? reefPiece(name) : null;
     if (!geo) continue;
     const mesh = writeMesh(village, geo, mat, items);
     mesh.name = name;
+    const spec = SPECIES_HUES[name] || { picks: [0] };
+    setReefHues(mesh, spec.base ?? geo.userData?.reefBaseHue ?? 0, spec.picks, { orangeAccent: !!spec.accent });
     dress.add(mesh);
   }
   if (layout.clusters.length && reefPiece(REEF_CLUSTER_NAME)) {
     const mesh = writeMesh(village, reefPiece(REEF_CLUSTER_NAME), mat, layout.clusters);
     mesh.name = REEF_CLUSTER_NAME;
+    setReefHues(mesh, 318, [0]);
     dress.add(mesh);
   }
 }

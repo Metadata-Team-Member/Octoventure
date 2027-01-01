@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { recolorReefGeometry, vivifyReefGeometry } from './reefPalette.js';
 
 // Authored sRGB palette matching tools/blender/coralhaven_kit.py
 export const CORALHAVEN_TINT = {
@@ -229,7 +230,19 @@ async function parseSlotBuffer(buffer) {
     const node = gltf.scene.getObjectByName(name);
     if (node) out[name] = bakePiece(node);
   }
+  recolorDecorReef(out);
   return out;
+}
+
+// Coralhaven decor reef: orange plates and golden brains move to vivid colours, the rest get brighter.
+const DECOR_BASE = { CoralPlate: 318, CoralBrain: 276, CoralStaghorn: 348 };
+function recolorDecorReef(slots) {
+  for (const [name, hue] of Object.entries(DECOR_BASE)) {
+    if (slots[name]?.base) recolorReefGeometry(slots[name].base, hue);
+  }
+  for (const name of ['SeaFan', 'AnemoneClump']) {
+    if (slots[name]?.base) vivifyReefGeometry(slots[name].base, { sat: 1.2, lift: 1.1 });
+  }
 }
 
 /** Browser: pass inlined urls for the optional Coralhaven slot files when they exist. */

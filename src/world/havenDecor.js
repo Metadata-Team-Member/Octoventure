@@ -6,6 +6,7 @@ import { toonMat, addPatch } from './toon.js';
 import { merge, at, tint } from './models.js';
 import { coralhavenSlot, coralhavenPiece } from './coralhavenModel.js';
 import { havenFloorAt } from './havenDress.js';
+import { patchReefHue, setReefHues } from './reefPalette.js';
 
 const PLAZA_SINK = 0.04;
 const PLAZA_Y_SCALE = 0.55;
@@ -260,6 +261,139 @@ function ensurePlazaTop(world, plan) {
   };
 }
 
+/** Horizontal reach of a decor piece at scale 1 (bounding radius in x/z). */
+const _footCache = new Map();
+export function decorFoot(type) {
+  if (_footCache.has(type)) return _footCache.get(type);
+  const g = coralhavenSlot(type)?.base;
+  let f = 0.6;
+  if (g) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox;
+    f = Math.max(Math.abs(b.min.x), Math.abs(b.max.x), Math.abs(b.min.z), Math.abs(b.max.z));
+  }
+  _footCache.set(type, f);
+  return f;
+}
+
+/**
+ * Spread the decor reef so pieces sit beside each other instead of stacking.
+ * Each piece keeps a footprint circle (reach x scale); overlapping pairs are pushed apart
+ * along the line between them over several passes, with a small gap. Pieces never move onto
+ * terraces, into the channel, onto the plaza or within 3 m of an interactable, and fixed
+ * dressing (path stones, house shells, lanterns, gardens, fountain) pushes coral away.
+ * Deterministic: no random numbers, fixed pass count.
+ */
+function separateReef(world, plan, coral, gardens, stones, shells, lanterns, fountain, fountainZone, zones, houseZones) {
+  const cx = plan.x, cz = plan.z;
+  const plaza = plan.plaza;
+  const items = [];
+  for (const type of Object.keys(coral)) {
+    for (const c of coral[type]) items.push({ it: c, r: decorFoot(type) * (c.s || 1) * (type === 'SeagrassTuft' ? 0.8 : 1) });
+  }
+  const fixed = [];
+  for (const q of stones || []) fixed.push({ x: q.x, z: q.z, r: 0.32 });
+  for (const q of shells || []) fixed.push({ x: q.x, z: q.z, r: 1.9 });
+  for (const q of lanterns || []) fixed.push({ x: q.x, z: q.z, r: 0.35 });
+  for (const q of gardens || []) fixed.push({ x: q.x, z: q.z, r: decorFoot('AnemoneClump') * (q.s || 1) });
+  if (fountain) fixed.push({ x: fountain.x, z: fountain.z, r: 2.2 });
+  const valid = (x, z) => {
+    const lx = x - cx, lz = z - cz;
+    const rad = Math.hypot(lx, lz);
+    if (rad > 47.5 || rad < 6.5) return false;
+    if (lz < -8 && Math.abs(lx) < 16) return false;
+    if (tooClose(zones, x, z)) return false;
+    if (onTerrace(plan, x, z, 1.1)) return false;
+    if (tooClose(houseZones, x, z)) return false;
+    if ((x - fountainZone.x) ** 2 + (z - fountainZone.z) ** 2 < fountainZone.r * fountainZone.r) return false;
+    if (plan.range && (x - plan.range.x) ** 2 + (z - plan.range.z) ** 2 < 16) return false;
+    if (plaza && rad < (plaza.r || 0) + 0.4) return false;
+    return true;
+  };
+  const GAP = 0.12;
+  const tryMove = (p, nx, nz) => {
+    if (!valid(nx, nz)) return false;
+    p.it.x = nx; p.it.z = nz;
+    return true;
+  };
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = 0;
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      for (let j = i + 1; j < items.length; j++) {
+        const b = items[j];
+        const need = a.r + b.r + GAP;
+        let dx = b.it.x - a.it.x, dz = b.it.z - a.it.z;
+        let d = Math.hypot(dx, dz);
+        if (d >= need) continue;
+        if (d < 1e-4) { dx = 1; dz = 0; d = 1e-4; }
+        const push = (need - d) * 0.5 + 0.002;
+        const ux = dx / d, uz = dz / d;
+        const ax = a.it.x - ux * push, az = a.it.z - uz * push;
+        const bx = b.it.x + ux * push, bz = b.it.z + uz * push;
+        const okA = valid(ax, az), okB = valid(bx, bz);
+        if (okA && okB) { a.it.x = ax; a.it.z = az; b.it.x = bx; b.it.z = bz; moved++; }
+        else if (okB) { if (tryMove(b, b.it.x + ux * push * 2, b.it.z + uz * push * 2)) moved++; }
+        else if (okA) { if (tryMove(a, a.it.x - ux * push * 2, a.it.z - uz * push * 2)) moved++; }
+        else {
+          const sx = -uz, sz = ux;
+          if (tryMove(b, b.it.x + sx * push, b.it.z + sz * push)) moved++;
+          else if (tryMove(a, a.it.x - sx * push, a.it.z - sz * push)) moved++;
+        }
+      }
+      for (const f of fixed) {
+        const need = a.r + f.r + GAP * 0.5;
+        let dx = a.it.x - f.x, dz = a.it.z - f.z;
+        let d = Math.hypot(dx, dz);
+        if (d >= need) continue;
+        if (d < 1e-4) { dx = 1; dz = 0; d = 1e-4; }
+        const push = need - d + 0.002;
+        if (tryMove(a, a.it.x + (dx / d) * push, a.it.z + (dz / d) * push)) moved++;
+      }
+    }
+    if (!moved) break;
+  }
+  // Anything still stacked (boxed in by the channel, a terrace or an interactable) moves to the
+  // nearest open patch of sand found on a small spiral search.
+  const clearAt = (p, x, z) => {
+    if (!valid(x, z)) return false;
+    for (const q of items) {
+      if (q === p) continue;
+      if ((q.it.x - x) ** 2 + (q.it.z - z) ** 2 < (q.r + p.r + GAP) ** 2) return false;
+    }
+    for (const f of fixed) {
+      if ((f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + p.r + GAP * 0.5) ** 2) return false;
+    }
+    return true;
+  };
+  const stacked = (p) => {
+    for (const q of items) {
+      if (q === p) continue;
+      if ((q.it.x - p.it.x) ** 2 + (q.it.z - p.it.z) ** 2 < ((q.r + p.r + GAP) * 0.92) ** 2) return true;
+    }
+    return false;
+  };
+  for (let round = 0; round < 3; round++) {
+    let any = false;
+    for (const p of items) {
+      if (!stacked(p)) continue;
+      let done = false;
+      for (let ring = 1; ring <= 48 && !done; ring++) {
+        const rad = ring * 0.6;
+        const steps = 8 + ring * 4;
+        const off = (p.it.x * 0.37 + p.it.z * 0.71) % (Math.PI * 2);
+        for (let k = 0; k < steps && !done; k++) {
+          const a = off + (k / steps) * Math.PI * 2;
+          const x = p.it.x + Math.cos(a) * rad, z = p.it.z + Math.sin(a) * rad;
+          if (clearAt(p, x, z)) { p.it.x = x; p.it.z = z; done = true; any = true; }
+        }
+      }
+    }
+    if (!any) break;
+  }
+  for (const p of items) p.it.y = havenFloorAt(world, plan, p.it.x, p.it.z);
+}
+
 export function planHavenDecor(world, plan) {
   ensurePlazaTop(world, plan);
   const seed = (world.seed >>> 0) || 1;
@@ -373,6 +507,8 @@ export function planHavenDecor(world, plan) {
       });
     }
   });
+
+  separateReef(world, plan, coral, gardens, stones, shells, lanterns, fountain, fountainZone, zones, houseZones);
 
   const flags = [];
   const pairs = [];
@@ -771,17 +907,36 @@ export function addHavenDecor(village, world, plan) {
     dress.add(stoneGlow);
   }
 
-  const coralBlend = [0xffffff, 0xfff0e6, 0xf2f6ff, 0xffeef6];
   const coralMeshes = {};
+  // Each coral type gets its own hue material so every piece can take its own vivid colour.
+  const reefMats = new Map();
+  const reefMatFor = (base) => {
+    if (!reefMats.has(base)) reefMats.set(base, village.keepMat(patchReefHue(base.clone(), 'reefHue')));
+    return reefMats.get(base);
+  };
+  const DECOR_HUES = {
+    CoralPlate: { base: 318, picks: [0, 3, 2, 5, 8, 1, 6, 4, 9, 7] },
+    CoralStaghorn: { base: 348, picks: [7, 4, 6, 0, 3, 5, 2, 8, 1, 9] },
+    CoralBrain: { base: 276, picks: [1, 6, 3, 9, 4, 0, 8, 5, 2, 7] },
+    SeaFan: { base: null, picks: [2, 0, 9, 7, 1, 4] },
+    AnemoneClump: { base: null, picks: [4, 5, 6, 8, 2, 3] },
+  };
   for (const type of Object.keys(layout.coral)) {
     const hasGlb = !!coralhavenSlot(type)?.base;
     const items = type === 'AnemoneClump' ? layout.coral[type].concat(layout.gardens) : layout.coral[type];
     const tail = type === 'AnemoneClump' ? 1 : 0;
-    const mat = (type === 'SeaFan' || type === 'SeagrassTuft' || type === 'AnemoneClump') ? sway : solid;
+    const baseMat = (type === 'SeaFan' || type === 'SeagrassTuft' || type === 'AnemoneClump') ? sway : solid;
+    const hueSpec = hasGlb ? DECOR_HUES[type] : null;
+    const mat = hueSpec ? reefMatFor(baseMat) : baseMat;
     const mesh = makeInstances(village, geoFor(type), mat, items.length + tail);
     mesh.name = type;
     writeItems(mesh, items, dummy, 0, tail);
-    paint(mesh, items, (it, i) => (hasGlb ? coralBlend[i % coralBlend.length] : (it.tint || 0xffffff)));
+    paint(mesh, items, (it, i) => (hasGlb ? 0xffffff : (it.tint || 0xffffff)));
+    if (hueSpec) {
+      const slotGeo = coralhavenSlot(type)?.base;
+      const baseHue = hueSpec.base ?? slotGeo?.userData?.reefBaseHue ?? 0;
+      setReefHues(mesh, baseHue, hueSpec.picks);
+    }
     dress.add(mesh);
     coralMeshes[type] = mesh;
   }
