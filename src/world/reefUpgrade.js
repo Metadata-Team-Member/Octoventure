@@ -385,9 +385,9 @@ export function addReefUpgrade(village) {
     dress.add(mesh);
   }
   if (layout.clusters.length && reefPiece(REEF_CLUSTER_NAME)) {
-    const mesh = writeMesh(village, reefPiece(REEF_CLUSTER_NAME), mat, layout.clusters);
+    const clusterMat = village.keepMat(toonMat({ vertexColors: true }));
+    const mesh = writeMesh(village, reefPiece(REEF_CLUSTER_NAME), clusterMat, layout.clusters);
     mesh.name = REEF_CLUSTER_NAME;
-    setReefHues(mesh, 318, [0]);
     dress.add(mesh);
   }
 }

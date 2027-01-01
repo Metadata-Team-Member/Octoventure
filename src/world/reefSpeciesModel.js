@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { recolorReefGeometry, vivifyReefGeometry, recolorCluster } from './reefPalette.js';
+import { recolorReefGeometry, vivifyReefGeometry } from './reefPalette.js';
 
 export const REEF_SPECIES_NAMES = [
   'PillarCoralA', 'PillarCoralB', 'PillarCoralC',
@@ -129,7 +129,7 @@ const SPECIES_BASE = {
 function recolorSpecies(name, geo) {
   if (name in SPECIES_BASE) return recolorReefGeometry(geo, SPECIES_BASE[name]);
   if (name === 'FireCoralBranchC') return vivifyReefGeometry(geo, { sat: 1.1, lift: 1.1 });
-  if (name === REEF_CLUSTER_NAME) return recolorCluster(geo);
+  if (name === REEF_CLUSTER_NAME) return geo;
   return vivifyReefGeometry(geo);
 }
 
