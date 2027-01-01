@@ -60,6 +60,11 @@ export function addFactoryYardColliders(world) {
   if (!f) return;
   world._factoryYard = true;
   const extra = EXTRA(f.y);
+  // The whole exterior is solid: entry into the separate interior happens through Talk.
+  // Cover the raised plinth around the building as well as its walls.
+  world.factoryBuildingCol = world._addBox(f.x, f.z, 11.5, 7.5, { kind: 'factory', y: f.y, climb: false });
+  // Front-left downpipe and its dripping spout, away from the entrance.
+  world._addBox(f.x - 10.6, f.z + 7.65, 0.24, 0.5, extra);
   const box = (lx, lz, hw, hd) => world._addBox(f.x + lx, f.z + lz, hw, hd, extra);
   const obox = (lx, lz, hw, hd, rot) => world.addOrientedBox(f.x + lx, f.z + lz, hw, hd, rot, extra);
   const circ = (lx, lz, r) => world._addCircle(f.x + lx, f.z + lz, r, extra);
@@ -94,4 +99,66 @@ export function openFactoryDoorCollider(world, theta) {
   const col = world.addOrientedBox(f.x + cx, f.z + cz, 2.8, 0.15, theta, EXTRA(f.y));
   world.factoryDoorCol = col;
   return col;
+}
+
+/** Outdoor safeguard, including displacements that do not come from normal walking. */
+export function keepOutsideFactory(world, o) {
+  const c = world?.factoryBuildingCol;
+  if (!c || !o || o.carried) return false;
+  const rad = 0.7 * (o.sz || 0.42);
+  let dx = o.x - c.x, dz = o.z - c.z;
+  if (Math.abs(dx) >= c.hw + rad || Math.abs(dz) >= c.hd + rad) return false;
+  for (let pass = 0; pass < 3; pass++) {
+    const r = world.resolve(o.x, o.z, rad, { x: o.x, z: o.z, y: o.y, walkRocks: true, hit: false });
+    o.x = r.x; o.z = r.z;
+    dx = o.x - c.x; dz = o.z - c.z;
+    const px = Math.max(-c.hw, Math.min(c.hw, dx)), pz = Math.max(-c.hd, Math.min(c.hd, dz));
+    if (Math.hypot(dx - px, dz - pz) >= rad - 1e-4) break;
+  }
+  o.y = world.heightAt(o.x, o.z);
+  return true;
+}
+
+/** Keep the outdoor follow camera on the octopus's side of the factory walls. */
+export function clampFactoryExteriorCamera(world, o, cam) {
+  const c = world?.factoryBuildingCol;
+  if (!c || !o || !cam) return;
+  const m = 0.3;
+  const f = factoryLandmark(world);
+  const base = f ? f.y : (c.y || 0);
+  const min = [c.x - c.hw - m, base - 2, c.z - c.hd - m];
+  const max = [c.x + c.hw + m, base + 11, c.z + c.hd + m];
+  const start = [o.x, (o.y || 0) + 0.9 * (o.sz || 0.42), o.z];
+  const end = [cam.x, cam.y, cam.z];
+  let enter = 0, leave = 1;
+  const inside = start.every((v, i) => v > min[i] && v < max[i]);
+  if (inside) {
+    // Photo mode or a transition may place the subject close to the wall.
+    if (cam.y < max[1] && cam.x > min[0] && cam.x < max[0] && cam.z > min[2] && cam.z < max[2]) {
+      const sides = [
+        [Math.abs(o.x - min[0]), 'x', min[0]], [Math.abs(o.x - max[0]), 'x', max[0]],
+        [Math.abs(o.z - min[2]), 'z', min[2]], [Math.abs(o.z - max[2]), 'z', max[2]],
+      ].sort((a, b) => a[0] - b[0]);
+      cam[sides[0][1]] = sides[0][2];
+    }
+    return;
+  }
+  for (let i = 0; i < 3; i++) {
+    const d = end[i] - start[i];
+    if (Math.abs(d) < 1e-8) {
+      if (start[i] <= min[i] || start[i] >= max[i]) return;
+      continue;
+    }
+    let a = (min[i] - start[i]) / d, b = (max[i] - start[i]) / d;
+    if (a > b) [a, b] = [b, a];
+    enter = Math.max(enter, a);
+    leave = Math.min(leave, b);
+    if (enter > leave) return;
+  }
+  if (leave < 0 || enter > 1) return;
+  const len = Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]);
+  const t = Math.max(0, enter - 0.02 / Math.max(len, 0.001));
+  cam.x = start[0] + (end[0] - start[0]) * t;
+  cam.y = start[1] + (end[1] - start[1]) * t;
+  cam.z = start[2] + (end[2] - start[2]) * t;
 }

@@ -69,7 +69,7 @@ import { createLavaEntrance, createLavaCavern, installLavaCavernFromUrl, lavaCav
 import { createCelebration } from './world/celebration.js';
 import { createFactoryProxy, clampFactoryCamera, factoryFloor } from './world/factoryInteriorColliders.js';
 import { installInteriorFromUrl, createFactoryInterior, interiorAssetUrl } from './world/factoryInteriorModel.js';
-import { openFactoryDoorCollider } from './world/factoryColliders.js';
+import { openFactoryDoorCollider, keepOutsideFactory, clampFactoryExteriorCamera } from './world/factoryColliders.js';
 import { carveCamps } from './world/npcCamps.js';
 import { Village } from './world/village.js';
 import { MarketPanel } from './ui/market.js';
@@ -972,6 +972,7 @@ void main(){
       else if (inFactory) this.tickFactoryInterior(dt, o);
       else if (inLava) this.tickLava(dt, o);
       const away = !!(this.places?.indoor || awayLevel);
+      if (!away && !this.inSeparateLevel && !this._facPhase && !this._lavaPhase && o.alive) keepOutsideFactory(world, o);
       if (!away) {
         const cell = exploreCell(o.x, o.z);
         if (!this.explored.has(cell)) { this.explored.add(cell); this.levels.did('cell'); }
@@ -1580,15 +1581,19 @@ void main(){
       const gy = (this.places?.indoor && !this.places.tower) ? (this.places.indoor.entry ?? this.places.indoor.y ?? 0) : this.world.heightAt(want.x, want.z);
       if (want.y < gy + 0.9 * k) want.y = gy + 0.9 * k;
     }
+    const factoryOutdoor = !this.inSeparateLevel;
+    if (factoryOutdoor) clampFactoryExteriorCamera(this.world, o, want);
     if (!this.camInit || snap) { this.camPos.copy(want); this.camInit = true; }
     else this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
     if (this._factoryInside) clampFactoryCamera(o, this.camPos);
     else if (this._lavaInside) clampLavaCamera(o, this.camPos);
     else if (caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camPos, k);
+    if (factoryOutdoor) clampFactoryExteriorCamera(this.world, o, this.camPos);
     this.camera.position.copy(this.camPos);
     if (o.shake > 0.01) { const sk = o.shake * o.shake * 0.5 * k; this.camera.position.x += (Math.random() - 0.5) * sk; this.camera.position.y += (Math.random() - 0.5) * sk; this.camera.position.z += (Math.random() - 0.5) * sk; }
     if (o.thump > 0.01) this.camera.position.y -= o.thump * 0.35 * k * (Math.sin(performance.now() * 0.06) > 0 ? 1 : 0.4);
     if (!this.debugCam && !separated && caveFloorY != null) this.seaCaves?.cameraClamp(o, this.camera.position, k);
+    if (factoryOutdoor && !this.debugCam) clampFactoryExteriorCamera(this.world, o, this.camera.position);
     if (!this.debugCam) this.camPos.copy(this.camera.position);
     const inSeaCam = caveFloorY != null;
     const near = inSeaCam ? 0.08 : 0.22;
