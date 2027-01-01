@@ -56,7 +56,9 @@ import carUrl from './assets/models/car.glb?url';
 import { installVillageSharkFromUrl } from './world/villageSharkModel.js';
 import villageSharkUrl from './assets/models/village_shark.glb?url';
 import { installInteriorsFromUrl } from './world/interiorModel.js';
+import { installHouseRoomsFromUrl } from './world/houseRoomsModel.js';
 import interiorsUrl from './assets/models/interiors.glb?url';
+import houseRoomsUrl from './assets/models/house_rooms.glb?url';
 import { installHumanFromUrl } from './world/humanModel.js';
 import humanUrl from './assets/models/human.glb?url';
 import { installPropsFarmFromUrl } from './world/propsFarmModel.js';
@@ -136,6 +138,7 @@ async function boot() {
   try { await installCarFromUrl(carUrl); } catch { /* cars keep code shape */ }
   try { await installVillageSharkFromUrl(villageSharkUrl); } catch { /* village shark keeps code shape */ }
   try { await installInteriorsFromUrl(interiorsUrl); } catch { /* interiors keep code shapes */ }
+  try { await installHouseRoomsFromUrl(houseRoomsUrl); } catch { /* house rooms keep code shapes */ }
   try { await installHumanFromUrl(humanUrl); } catch { /* humans keep code shape */ }
   try { await installPropsFarmFromUrl(propsFarmUrl); } catch { /* farm props keep code shapes */ }
   try { await installFactoryFromUrl(factoryUrl); } catch { /* factory keeps the older shape */ }

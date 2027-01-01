@@ -2,6 +2,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { catTemplate } from '../world/catModel.js';
 import { dogTemplate } from '../world/dogModel.js';
 import { blenderInterior } from '../world/interiorModel.js';
+import { blenderHouseRoom, houseRoomsReady } from '../world/houseRoomsModel.js';
 import { blenderExtra } from '../world/extrasModel.js';
 // =====================================================================
 //  Enterable houses, one hedge maze, and the small neighbourhood places.
@@ -560,28 +561,60 @@ export class Places {
     this.roomFloor(0, 0, rooms[0].floor || home.floor);
     if (north) this.roomFloor(0, RD, rooms[1].floor);
     if (east) this.roomFloor(RW, 0, rooms[2].floor);
-    const wall = 0xded4c6, hh = 2.4;
-    this.wallBox(0, -RD / 2, RW, 0.12, hh, 1.15);                 // south, flap in the middle
-    this.wallRun(-RW / 2, 0, 0.12, RD, hh, false);
-    if (east) this.wallBox(RW / 2, 0, 0.12, RD, hh, 1.15);
-    else this.wallRun(RW / 2, 0, 0.12, RD, hh, false);
-    if (north) this.wallBox(0, RD / 2, RW, 0.12, hh, 1.15);
-    else this.wallRun(0, RD / 2, RW, 0.12, hh, true);
-    if (north) {
-      this.wallRun(-RW / 2, RD, 0.12, RD, hh, false);
-      this.wallRun(RW / 2, RD, 0.12, RD, hh, false);
-      this.wallRun(0, RD + RD / 2, RW, 0.12, hh, true);
+    const hh = 2.4;
+    const k0 = this._roomKind(rooms[0].kind || home.layout);
+    const k1 = north ? this._roomKind(rooms[1].kind) : null;
+    const k2 = east ? this._roomKind(rooms[2].kind) : null;
+    const useShell = houseRoomsReady();
+    if (useShell) {
+      // Blender modular room walls + exact matching wall colliders
+      this._roomWall(k0, 'south', true, 0, 0);
+      this.wallCollider(0, -RD / 2, RW, 0.12, hh, 1.15);
+      this._roomWall(k0, 'west', false, 0, 0);
+      this.wallCollider(-RW / 2, 0, 0.12, RD, hh, 0);
+      this._roomWall(k0, 'east', east, 0, 0);
+      this.wallCollider(RW / 2, 0, 0.12, RD, hh, east ? 1.15 : 0);
+      this._roomWall(k0, 'north', north, 0, 0);
+      this.wallCollider(0, RD / 2, RW, 0.12, hh, north ? 1.15 : 0);
+      if (north) {
+        this._roomWall(k1, 'west', false, 0, RD);
+        this.wallCollider(-RW / 2, RD, 0.12, RD, hh, 0);
+        this._roomWall(k1, 'east', false, 0, RD);
+        this.wallCollider(RW / 2, RD, 0.12, RD, hh, 0);
+        this._roomWall(k1, 'north', false, 0, RD);
+        this.wallCollider(0, RD + RD / 2, RW, 0.12, hh, 0);
+      }
+      if (east) {
+        this._roomWall(k2, 'east', false, RW, 0);
+        this.wallCollider(RW + RW / 2, 0, 0.12, RD, hh, 0);
+        this._roomWall(k2, 'north', false, RW, 0);
+        this.wallCollider(RW, RD / 2, RW, 0.12, hh, 0);
+        this._roomWall(k2, 'south', false, RW, 0);
+        this.wallCollider(RW, -RD / 2, RW, 0.12, hh, 0);
+      }
+    } else {
+      this.wallBox(0, -RD / 2, RW, 0.12, hh, 1.15);                 // south, flap in the middle
+      this.wallRun(-RW / 2, 0, 0.12, RD, hh, false);
+      if (east) this.wallBox(RW / 2, 0, 0.12, RD, hh, 1.15);
+      else this.wallRun(RW / 2, 0, 0.12, RD, hh, false);
+      if (north) this.wallBox(0, RD / 2, RW, 0.12, hh, 1.15);
+      else this.wallRun(0, RD / 2, RW, 0.12, hh, true);
+      if (north) {
+        this.wallRun(-RW / 2, RD, 0.12, RD, hh, false);
+        this.wallRun(RW / 2, RD, 0.12, RD, hh, false);
+        this.wallRun(0, RD + RD / 2, RW, 0.12, hh, true);
+      }
+      if (east) {
+        this.wallRun(RW + RW / 2, 0, 0.12, RD, hh, false);
+        this.wallRun(RW, RD / 2, RW, 0.12, hh, true);
+        this.wallRun(RW, -RD / 2, RW, 0.12, hh, true);
+      }
+      const winZ = north ? RD + RD / 2 - 0.08 : RD / 2 - 0.08;
+      const win = new THREE.Mesh(boxG(), this.glow(0xfff6df, 0.55));
+      win.scale.set(1.4, 0.9, 0.06);
+      win.position.set(this.wx(1.1), 1.15, this.wz(winZ));
+      this.addMesh(win);
     }
-    if (east) {
-      this.wallRun(RW + RW / 2, 0, 0.12, RD, hh, false);
-      this.wallRun(RW, RD / 2, RW, 0.12, hh, true);
-      this.wallRun(RW, -RD / 2, RW, 0.12, hh, true);
-    }
-    const winZ = north ? RD + RD / 2 - 0.08 : RD / 2 - 0.08;
-    const win = new THREE.Mesh(boxG(), this.glow(0xfff6df, 0.55));
-    win.scale.set(1.4, 0.9, 0.06);
-    win.position.set(this.wx(1.1), 1.15, this.wz(winZ));
-    this.addMesh(win);
     const sun = new THREE.Mesh(disc(), this.glow(0xfff1c4, 0.35));
     sun.rotation.x = -Math.PI / 2;
     sun.position.set(this.wx(1.0), 0.07, this.wz((north ? RD : 0) + RD / 2 - 1.1));
@@ -658,7 +691,39 @@ export class Places {
     }
   }
 
+  _roomKind(kind) {
+    return (kind === 'kitchen' || kind === 'lounge' || kind === 'bedroom' || kind === 'laundry') ? kind : 'lounge';
+  }
+  _roomWall(kind, side, isDoor, ox, oz) {
+    const g = blenderHouseRoom(`${kind}_${side}_${isDoor ? 'door' : 'solid'}`);
+    if (!g) return null;
+    const m = new THREE.Mesh(g, this._vcMat());
+    m.position.set(IX + ox, 0, IZ + oz);
+    return this.addMesh(m);
+  }
+  wallCollider(lx, lz, sx, sz, hh, door) {
+    const longX = sx >= sz;
+    const span = longX ? sx : sz;
+    const push = (cx, cz, wx, wz) => this.boxes.push({ x: this.wx(cx), z: this.wz(cz), hw: wx / 2, hd: wz / 2, climb: false, h: hh });
+    if (!door || door * 2 >= span - 0.2) { push(lx, lz, sx, sz); return; }
+    const side = (span - door * 2) / 2;
+    if (longX) {
+      push(lx - door - side / 2, lz, side, sz);
+      push(lx + door + side / 2, lz, side, sz);
+    } else {
+      push(lx, lz - door - side / 2, sx, side);
+      push(lx, lz + door + side / 2, sx, side);
+    }
+  }
   roomFloor(ox, oz, floor) {
+    const fkind = (floor === 'tile' || floor === 'board' || floor === 'rug') ? floor : 'board';
+    const g = blenderHouseRoom('floor_' + fkind);
+    if (g) {
+      const m = new THREE.Mesh(g, this._vcMat());
+      m.position.set(IX + ox, 0, IZ + oz);
+      this.addMesh(m);
+      return;
+    }
     const hex = floor === 'tile' ? 0xd7dbe2 : floor === 'board' ? 0xc4a574 : 0x8f4d4d;
     const m = new THREE.Mesh(boxG(), this.mat(hex));
     m.scale.set(RW, 0.08, RD);
