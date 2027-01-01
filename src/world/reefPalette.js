@@ -6,18 +6,19 @@
 import * as THREE from 'three';
 import { addPatch } from './toon.js';
 
-// Target hues in degrees, with a brightness factor so the variety is not hue alone.
+// Stylised, fully saturated reef palette. rgb is the vivid sRGB colour; v scales brightness
+// per entry so the variety reads through brightness as well as hue (colour-blind friendly).
 export const REEF_HUES = [
-  { h: 318, v: 1.00 }, // magenta
-  { h: 276, v: 0.92 }, // purple
-  { h: 334, v: 1.10 }, // hot pink
-  { h: 222, v: 0.96 }, // electric blue
-  { h: 176, v: 1.06 }, // teal
-  { h: 92, v: 1.04 },  // lime
-  { h: 54, v: 1.12 },  // yellow
-  { h: 348, v: 1.00 }, // coral pink
-  { h: 196, v: 1.10 }, // sky blue
-  { h: 300, v: 1.06 }, // orchid
+  { h: 322, v: 1.00, rgb: [1.00, 0.12, 0.63] }, // hot magenta #ff1fa0
+  { h: 263, v: 0.94, rgb: [0.54, 0.17, 1.00] }, // electric violet #8a2bff
+  { h: 330, v: 1.06, rgb: [1.00, 0.24, 0.66] }, // hot pink
+  { h: 222, v: 0.96, rgb: [0.12, 0.42, 1.00] }, // royal blue #1f6bff
+  { h: 183, v: 1.04, rgb: [0.00, 0.83, 0.88] }, // vivid cyan teal #00d4e0
+  { h: 100, v: 1.02, rgb: [0.44, 0.88, 0.16] }, // bright lime #6fe02a
+  { h: 47, v: 1.10, rgb: [1.00, 0.82, 0.25] },  // sunny yellow #ffd23f
+  { h: 0, v: 1.00, rgb: [1.00, 0.29, 0.29] },   // coral red #ff4a4a
+  { h: 205, v: 1.08, rgb: [0.10, 0.62, 1.00] }, // bright sky blue
+  { h: 290, v: 1.04, rgb: [0.80, 0.22, 1.00] }, // vivid orchid
 ];
 
 const lin2srgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -62,6 +63,28 @@ export function vertexHsv(col, i) {
   return rgb2hsv(lin2srgb(col.getX(i)), lin2srgb(col.getY(i)), lin2srgb(col.getZ(i)));
 }
 
+
+/** Palette entry whose hue is closest to h. */
+export function nearestEntry(h) {
+  let best = REEF_HUES[0], bd = 1e9;
+  for (const e of REEF_HUES) {
+    let d = Math.abs(e.h - h) % 360;
+    if (d > 180) d = 360 - d;
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+/**
+ * Fully saturated colour for a palette entry, shaded by the model's own value v:
+ * darker saturated base, bright tips. Never mixes in grey or white.
+ */
+function vividShade(entry, v) {
+  const t = Math.max(0, Math.min(1, v));
+  const k = 0.42 + 0.58 * Math.pow(t, 0.75);
+  return entry.rgb.map((c) => Math.min(1, c * k));
+}
+
 /**
  * Recolour one geometry in place to baseHue, keeping shading.
  * geo.userData.reefBaseHue records the hue so per-instance shifts can be relative to it.
@@ -77,10 +100,7 @@ export function recolorReefGeometry(geo, baseHue, { sat = 0.82, lift = 1.0 } = {
     let dh = h - 20;
     if (dh > 180) dh -= 360;
     if (dh < -180) dh += 360;
-    h = baseHue + Math.max(-18, Math.min(18, dh * 0.25));
-    s = Math.min(1, Math.max(sat, s * 1.05));
-    v = Math.min(1, v * lift);
-    const [nr, ng, nb] = hsv2rgb(h, s, v);
+    const [nr, ng, nb] = vividShade(nearestEntry(baseHue), v);
     col.setXYZ(i, srgb2lin(nr), srgb2lin(ng), srgb2lin(nb));
   }
   col.needsUpdate = true;
@@ -97,9 +117,10 @@ export function vivifyReefGeometry(geo, { sat = 1.25, lift = 1.12 } = {}) {
     let [h, s, v] = vertexHsv(col, i);
     if (isRock(h, s, v)) continue;
     hs += h; hc++;
-    s = Math.min(1, s * sat);
-    v = Math.min(1, Math.pow(v, 0.85) * lift);
-    const [nr, ng, nb] = hsv2rgb(h, s, v);
+    let entry = nearestEntry(h);
+    // Electric violet is too dark in luminance for the stored gradient; orchid keeps the purple family and the light/dark spread.
+    if (entry === REEF_HUES[1]) entry = REEF_HUES[9];
+    const [nr, ng, nb] = vividShade(entry, v);
     col.setXYZ(i, srgb2lin(nr), srgb2lin(ng), srgb2lin(nb));
   }
   geo.userData.reefBaseHue = hc ? hs / hc : 0;
@@ -108,12 +129,21 @@ export function vivifyReefGeometry(geo, { sat = 1.25, lift = 1.12 } = {}) {
 }
 
 const HUE_GLSL = `
-vec3 reefHueShift(vec3 c, float deg, float bright) {
-  float a = radians(deg);
-  const vec3 k = vec3(0.57735027);
-  float cs = cos(a);
-  vec3 r = c * cs + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cs);
-  return clamp(r * bright, 0.0, 1.0);
+vec3 reefPaletteColour(float idx) {
+  int i = int(idx + 0.5);
+  if (i == 0) return vec3(1.00, 0.12, 0.63);
+  if (i == 1) return vec3(0.54, 0.17, 1.00);
+  if (i == 2) return vec3(1.00, 0.24, 0.66);
+  if (i == 3) return vec3(0.12, 0.42, 1.00);
+  if (i == 4) return vec3(0.00, 0.83, 0.88);
+  if (i == 5) return vec3(0.44, 0.88, 0.16);
+  if (i == 6) return vec3(1.00, 0.82, 0.25);
+  if (i == 7) return vec3(1.00, 0.29, 0.29);
+  if (i == 8) return vec3(0.10, 0.62, 1.00);
+  return vec3(0.80, 0.22, 1.00);
+}
+vec3 reefToLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }`;
 
 /** Patch a toon material so each instance rotates its hue by aReefHue.x degrees and scales brightness by aReefHue.y. */
@@ -124,7 +154,14 @@ export function patchReefHue(mat, key) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vReefHue = aReefHue;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vReefHue;' + HUE_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n          {\n            float reefMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));\n            float reefMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n            float reefSat = reefMx > 0.001 ? (reefMx - reefMn) / reefMx : 0.0;\n            if (reefSat > 0.18) diffuseColor.rgb = reefHueShift(diffuseColor.rgb, vReefHue.x, vReefHue.y);\n          }');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n          {\n            float reefMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));\n            float reefMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));\n            float reefSat = reefMx > 0.001 ? (reefMx - reefMn) / reefMx : 0.0;\n            if (reefSat > 0.18 && vReefHue.x >= 0.0) {\n              // Repaint with the vivid palette colour, keeping the model own light/dark shading.\n              float reefV = reefMx;\n              float reefK = 0.42 + 0.58 * pow(clamp(reefV, 0.0, 1.0), 0.75);\n              diffuseColor.rgb = reefToLinear(reefPaletteColour(vReefHue.x)) * reefK * vReefHue.y;\n            }\n          }');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n          totalEmissiveRadiance += diffuseColor.rgb * 0.22;')
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+          // Reefs keep their saturation through the underwater fog: only a third of the usual fog.
+          float reefFogFactor = smoothstep( fogNear, fogFar, vFogDepth ) * 0.34;
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, reefFogFactor );
+        #endif`);
   });
   return mat;
 }
@@ -142,12 +179,9 @@ export function setReefHues(mesh, baseHue, picks, { orangeAccent = false } = {})
     geo.setAttribute('aReefHue', attr);
   }
   for (let i = 0; i < n; i++) {
-    if (orangeAccent && i % 4 === 0) { attr.setXY(i, 0, 1); continue; }
-    const pick = REEF_HUES[picks[i % picks.length] % REEF_HUES.length];
-    let d = pick.h - baseHue;
-    if (d > 180) d -= 360;
-    if (d < -180) d += 360;
-    attr.setXY(i, d, pick.v);
+    if (orangeAccent && i % 4 === 0) { attr.setXY(i, -1, 1); continue; }
+    const idx = picks[i % picks.length] % REEF_HUES.length;
+    attr.setXY(i, idx, REEF_HUES[idx].v);
   }
   attr.needsUpdate = true;
 }
@@ -162,29 +196,29 @@ export function recolorCluster(geo) {
   const pos = geo?.attributes?.position;
   if (!col || geo.userData.reefRecolored) return geo;
   geo.userData.reefRecolored = true;
-  geo.userData.reefBaseHue = 176;
-  const swap = [176, 318, 54, 222, 334];
+  geo.userData.reefBaseHue = 183;
+  geo.computeBoundingBox();
+  const y0 = geo.boundingBox.min.y, y1 = geo.boundingBox.max.y;
+  const ySpan = Math.max(1e-4, y1 - y0);
+  // vivid cyan, magenta, sunny yellow, royal blue, hot pink, lime, violet, coral red
+  const swap = [4, 0, 6, 3, 2, 5, 1, 7];
   for (let i = 0; i < col.count; i++) {
     let [h, s, v] = vertexHsv(col, i);
     if (s < 0.22 || v < 0.08) continue;
+    let entry;
     if (isOrange(h, s, v)) {
       const cell = Math.abs(Math.floor(pos.getX(i) * 0.9) * 7 + Math.floor(pos.getZ(i) * 0.9) * 13 + Math.floor(pos.getY(i) * 0.9) * 3);
-      if (cell % 6 === 0) {
-        s = Math.min(1, s * 1.1);
-        v = Math.min(1, v * 1.08);
-      } else {
-        h = swap[cell % swap.length];
-        s = Math.min(1, Math.max(0.8, s));
-        v = Math.min(1, Math.pow(v, 0.82) * 1.15);
-      }
+      if (cell % 9 === 0) continue; // a few small orange accents stay
+      entry = REEF_HUES[swap[cell % swap.length]];
     } else {
-      s = Math.min(1, s * 1.22);
-      v = Math.min(1, Math.pow(v, 0.88) * 1.1);
+      entry = nearestEntry(h);
     }
-    const [nr, ng, nb] = hsv2rgbExport(h, s, v);
-    col.setXYZ(i, srgb2lin(nr), srgb2lin(ng), srgb2lin(nb));
+    const [nr, ng, nb] = vividShade(entry, v);
+    // Darker saturated base, brighter tips, so the mound reads lighter toward the top.
+    const up = (pos.getY(i) - y0) / ySpan;
+    const hk = 0.62 + 0.38 * up;
+    col.setXYZ(i, srgb2lin(Math.min(1, nr * hk)), srgb2lin(Math.min(1, ng * hk)), srgb2lin(Math.min(1, nb * hk)));
   }
   col.needsUpdate = true;
   return geo;
 }
-const hsv2rgbExport = hsv2rgb;

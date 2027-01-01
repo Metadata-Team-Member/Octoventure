@@ -121,7 +121,7 @@ async function parseBuffer(buffer) {
 // Base hues for the new species. Orange and tan species move to the vivid palette;
 // already colourful species are just made brighter and more saturated.
 const SPECIES_BASE = {
-  PillarCoralA: 318, PillarCoralB: 196, PillarCoralC: 276,
+  PillarCoralA: 318, PillarCoralB: 196, PillarCoralC: 290,
   TubeSpongeYellowA: 54, TubeSpongeYellowB: 54,
   FireCoralBladeA: 176, FireCoralBladeB: 92,
   MushroomCoralA: 334,

@@ -331,10 +331,10 @@ export class WorldView {
     this._uTime = { value: 0 };
     this._uDay = { value: 1 };
     this._uMobile = { value: this.mobile ? 1 : 0 };
-    this._uSand = { value: new THREE.Color(0xc4ae86) };
-    this._uDamp = { value: new THREE.Color(0x9a8666) };
-    this._uPebble = { value: new THREE.Color(0x5a564a) };
-    this._uPebbleTop = { value: new THREE.Color(0x847c68) };
+    this._uSand = { value: new THREE.Color(0xf0c98a) };
+    this._uDamp = { value: new THREE.Color(0xd8ae72) };
+    this._uPebble = { value: new THREE.Color(0xd4b888) };
+    this._uPebbleTop = { value: new THREE.Color(0xecd2a4) };
     this._uHaven = { value: new THREE.Vector4(HAVEN.x, HAVEN.z, HAVEN.floorR, HAVEN.rimR) };
     this._uChannel = { value: new THREE.Vector3(HAVEN.channelHalf, HAVEN.channelZ, 36) };
     addPatch(this.terrainMat, 'shore5', (sh) => {
@@ -435,7 +435,7 @@ float havenNoise(vec2 p) {
             float crest = smoothstep(0.05, 0.9, rip);
             float trough = smoothstep(0.05, 0.9, -rip);
             float ripLit = clamp(0.72 + slopeR * 0.16 + crest * 0.14 - trough * 0.16, 0.62, 1.16);
-            float shade = mix(0.7, 1.06, smoothstep(-0.05, 0.95, heightV)) * ripLit;
+            float shade = mix(0.86, 1.08, smoothstep(-0.05, 0.95, heightV)) * mix(0.86, 1.06, ripLit);
             sand *= shade;
             float grain = havenNoise(p * 5.5);
             sand *= mix(1.0, 0.9 + 0.16 * grain, detail);
@@ -471,7 +471,7 @@ float havenNoise(vec2 p) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.30, 0.18), wet * 0.62);
           }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += gHavenSand * gHavenMask * (0.10 + 0.08 * uDay);`);
+          totalEmissiveRadiance += gHavenSand * vec3(1.18, 0.92, 0.62) * gHavenMask * (0.18 + 0.08 * uDay);`);
     });
     this.waterMat = this.track(toonMat({ color: 0x4aa8dc, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.lib = buildGeoLib();

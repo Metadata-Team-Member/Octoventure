@@ -357,21 +357,21 @@ export function addReefUpgrade(village) {
   if (!dress || !layout?.ready) return;
   const mat = village.keepMat(patchReefHue(toonMat({ vertexColors: true }), 'reefHue'));
   const SPECIES_HUES = {
-    PillarCoralA: { base: 318, picks: [0, 2, 9, 7] },
-    PillarCoralB: { base: 196, picks: [3, 8, 4, 1] },
-    PillarCoralC: { base: 276, picks: [1, 9, 0, 3] },
+    PillarCoralA: { base: 318, picks: [0, 6, 2, 9, 7] },
+    PillarCoralB: { base: 196, picks: [3, 6, 8, 4, 1] },
+    PillarCoralC: { base: 276, picks: [1, 6, 9, 0, 3] },
     TubeSpongePurpleA: { picks: [1, 0, 9, 2] },
     TubeSpongePurpleB: { picks: [9, 1, 3, 0] },
-    TubeSpongeYellowA: { base: 54, picks: [6, 5, 6, 4] },
-    TubeSpongeYellowB: { base: 54, picks: [6, 4, 5, 6] },
+    TubeSpongeYellowA: { base: 54, picks: [6, 6, 5, 6] },
+    TubeSpongeYellowB: { base: 54, picks: [6, 4, 6, 6] },
     FireCoralBladeA: { base: 176, picks: [4, 8, 5, 3] },
     FireCoralBladeB: { base: 92, picks: [5, 6, 4, 8] },
     FireCoralBranchC: { picks: [0], accent: true },
     MushroomCoralA: { base: 334, picks: [2, 7, 0, 9, 6] },
     MushroomCoralB: { picks: [5, 4, 6, 8] },
-    MushroomCoralC: { picks: [1, 9, 2, 0] },
+    MushroomCoralC: { picks: [1, 6, 9, 2, 0] },
     CorallineAlgaeA: { picks: [2, 7, 0] },
-    CorallineAlgaeB: { picks: [7, 2, 9] },
+    CorallineAlgaeB: { picks: [7, 6, 2, 9] },
     CorallineAlgaeC: { picks: [0, 9, 7] },
   };
   for (const name of REEF_SPECIES_NAMES) {
