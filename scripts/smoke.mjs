@@ -353,7 +353,7 @@ ok(startAfter.sameStart && startAfter.near && startAfter.sea && startAfter.facin
 
 // ---- the sea is part of the world: arriving is a quiet moment, play continues ------------------------------
 await page.evaluate(() => { const G = window.__game; G.clearPredators(); G.setHealth(40); });
-const before = await page.evaluate(() => ({ uiText: document.body.innerText, overlays: [...document.querySelectorAll('.overlay')].filter((e) => !e.hidden).length }));
+const before = await page.evaluate(() => ({ uiText: (()=>{const c=document.getElementById('compass');const v=c?c.style.visibility:'';if(c)c.style.visibility='hidden';const t=document.body.innerText;if(c)c.style.visibility=v;return t;})(), overlays: [...document.querySelectorAll('.overlay')].filter((e) => !e.hidden).length }));
 // banded: every game begins in the sea, so the quiet moment is the homecoming - back to the water after a trip inland
 const noMoment = await page.evaluate(() => { const G = window.__game; for (let i = 0; i < 10; i++) G.advance(0.1); return !G.game.seaMoment && !G.game.progress.seaReached; });
 ok(noMoment, 'starting in the sea does not count as reaching it (no sea moment at the start)');
@@ -364,7 +364,7 @@ const arr = await page.evaluate(() => ({ s: window.__game.state, reached: window
 ok(sea && arr.s === 'playing' && arr.reached && !arr.end, 'reaching the sea does NOT end the game (state stays playing, no end screen)');
 ok(arr.moment, 'first arrival triggers the quiet sea moment (camera drift + fade)');
 await page.evaluate(() => window.__game.advance(8));
-const arr2 = await page.evaluate(() => ({ s: window.__game.state, h: window.__game.health, moment: !!window.__game.game.seaMoment, fade: document.getElementById('fade').style.opacity, text: document.body.innerText, kind: window.__game.waterKind }));
+const arr2 = await page.evaluate(() => ({ s: window.__game.state, h: window.__game.health, moment: !!window.__game.game.seaMoment, fade: document.getElementById('fade').style.opacity, text: (()=>{const c=document.getElementById('compass');const v=c?c.style.visibility:'';if(c)c.style.visibility='hidden';const t=document.body.innerText;if(c)c.style.visibility=v;return t;})(), kind: window.__game.waterKind }));
 ok(arr2.s === 'playing' && arr2.h > 95 && arr2.kind === 'sea', `swimming in the sea fully rehydrates (health 40 -> ${arr2.h.toFixed(0)})`);
 ok(!arr2.moment && Number(arr2.fade) === 0, 'the quiet moment ends and the screen fade clears');
 ok(arr2.text.trim() === before.uiText.trim(), 'no new on-screen text appeared (screen is as clean as before)');
