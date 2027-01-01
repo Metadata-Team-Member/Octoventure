@@ -235,23 +235,23 @@ def rock_base(mb, rng, rx, ry, h, mat, mat_dk, seg=12, rings=3, rough=0.16, seed
 
 
 # ----------------------------------------------------------------------------- 1. pillar coral
-def pillar_column(mb, rng, base, height, radius, lean, M, seed, seg=18, rings=None):
+def pillar_column(mb, rng, base, height, radius, lean, M, seed, seg=24, rings=None):
     """One upright pillar: gently wavy sides, rounded dome top, and a fuzzy coat of
     small extended polyps (Dendrogyra keeps its polyps out by day). The fuzz is made
     of tiny three-sided polyp tufts dotted over the surface, so the outline reads
     soft and furry without a dense mesh."""
-    rings = rings or max(8, int(height / 0.075))
+    rings = rings or max(14, int(height / 0.048))
     bx, by, bz = base
     lx, ly = lean
     phase = rng.uniform(0, TAU)
-    oval = rng.uniform(0.9, 1.1)
+    oval = rng.uniform(0.90, 1.10)
     rows = []
-    dome = 3
+    dome = 5
     total = rings + dome
 
     def shape(tt, a):
-        wob = 1 + 0.06 * math.sin(tt * 4.0 + phase) + 0.045 * math.sin(a * 3 + phase * 1.7 + tt * 2)
-        taper = 1.0 - 0.08 * tt + 0.14 * (1 - tt) ** 5
+        wob = 1 + 0.075 * math.sin(tt * 5.2 + phase) + 0.055 * math.sin(a * 3 + phase * 1.7 + tt * 2.5)
+        taper = 1.0 - 0.24 * tt + 0.18 * (1 - tt) ** 4
         return wob * taper
 
     for i in range(total + 1):
@@ -268,19 +268,20 @@ def pillar_column(mb, rng, base, height, radius, lean, M, seed, seg=18, rings=No
             t = 1.0
         row = []
         z = bz + height * zf
-        cx = bx + lx * (z - bz)
-        cy = by + ly * (z - bz)
+        curve = 0.025 * math.sin(t * math.pi * 1.6 + phase)
+        cx = bx + lx * (z - bz) + curve * math.cos(phase)
+        cy = by + ly * (z - bz) + curve * math.sin(phase)
         tt = min(1.0, t)
         for j in range(seg):
             a = TAU * j / seg
             r = radius * shape(tt, a) * rr
-            # polyp fuzz: small staggered bumps around the column, not diagonal bands
-            stagger = 0.5 if (i % 2) else 0.0
-            fuzz_a = 0.5 + 0.5 * math.cos((a / TAU * seg + stagger) * TAU)
-            fuzz_b = 0.5 + 0.5 * math.cos((a / TAU * (seg // 2) + stagger * 0.5) * TAU + phase)
-            bump = (fuzz_a ** 1.6) * (0.55 + 0.45 * fuzz_b)
+            # True staggered checkerboard polyp bumps around the circumference & height
+            stagger_ang = math.pi if (i % 2) else 0.0
+            fuzz_a = 0.5 + 0.5 * math.cos(a * (seg // 2) + stagger_ang)
+            fuzz_b = 0.5 + 0.5 * math.cos(a * (seg // 4) + phase + i * 0.85)
+            bump = (fuzz_a ** 1.4) * (0.50 + 0.50 * fuzz_b)
             fade = smoothstep(0.03, 0.12, tt) * (0.55 + 0.45 * rr)
-            r += radius * 0.10 * bump * fade
+            r += radius * 0.125 * bump * fade
             row.append(mb.v((cx + math.cos(a) * r * oval, cy + math.sin(a) * r / oval, z), ("pillar", tt if dk is None else 1.0 + dk * 0.3, bump * fade)))
         rows.append(row)
     base_c = mb.v((bx, by, bz - 0.02), ("pillar", 0.0, 0))
@@ -316,18 +317,18 @@ def colour_pillar(tag, p, matname):
     # fine polyp fuzz: pale flecks on the bumps, tiny darker pores between them
     n = noise3(p.x * 70, p.y * 70, p.z * 70, 5)
     c = mul(c, 0.96 + 0.08 * n)
-    c = mix(c, hexrgb(0xf8ecc4), 0.62 * fuzz * smoothstep(0.08, 0.7, t))
-    if fuzz < 0.18 and n < 0.42:
-        c = mul(c, 0.86)
+    # Strong polyp-bump AO: recessed darker valleys between fuzzy bumps, brighter polyp tips
+    c = mul(c, 0.66 + 0.42 * fuzz)
+    c = mix(c, hexrgb(0xf4d88c), 0.42 * fuzz * smoothstep(0.08, 0.7, t))
     return c
 
 
 # ----------------------------------------------------------------------------- 2. tube sponge
-def sponge_tube(mb, rng, base, height, radius, lean, M, body, dark, rim_m, seed, seg=14):
+def sponge_tube(mb, rng, base, height, radius, lean, M, body, dark, rim_m, seed, seg=22):
     """Hollow open tube: outer wall, rolled rim, inner wall down to a dark floor."""
     bx, by, bz = base
     lx, ly = lean
-    rings = max(6, int(height / 0.075))
+    rings = max(12, int(height / 0.048))
     phase = rng.uniform(0, TAU)
     wall = radius * 0.22
 
@@ -336,7 +337,7 @@ def sponge_tube(mb, rng, base, height, radius, lean, M, body, dark, rim_m, seed,
 
     def outer_r(t, a):
         flare = 1 + 0.22 * smoothstep(0.75, 1.0, t) + 0.18 * (1 - t) ** 4
-        wob = 1 + 0.05 * math.sin(a * 3 + phase) + 0.04 * math.sin(t * 7 + phase * 2)
+        wob = 1 + 0.07 * math.sin(a * 4 + phase + t * 2.0) + 0.055 * math.sin(t * 8.5 + phase * 2)
         return radius * flare * wob
 
     outer = []
@@ -363,7 +364,7 @@ def sponge_tube(mb, rng, base, height, radius, lean, M, body, dark, rim_m, seed,
                     dd = ((ga - pa) * 1.0) ** 2 + ((gz - pz) * 0.9) ** 2
                     pore = smoothstep(0.016, 0.003, dd)
                     dent = max(dent, pore)
-            dent *= radius * 0.16 * smoothstep(0.04, 0.18, t) * smoothstep(1.0, 0.9, t)
+            dent *= radius * 0.22 * smoothstep(0.04, 0.18, t) * smoothstep(1.0, 0.9, t)
             r -= dent
             row.append(mb.v((cx + math.cos(a) * r, cy + math.sin(a) * r, z), ("sponge", t, dent / radius, 0)))
         outer.append(row)
@@ -391,8 +392,8 @@ def sponge_tube(mb, rng, base, height, radius, lean, M, body, dark, rim_m, seed,
     fcx, fcy = centre(floor_z)
     for j in range(seg):
         a = TAU * j / seg
-        ri = outer_r(1.0, a) - wall
-        inner_bot.append(mb.v((fcx + math.cos(a) * ri * 0.92, fcy + math.sin(a) * ri * 0.92, floor_z), ("sponge", 0.2, 0, 1)))
+        ri = max(radius * 0.35, outer_r(0.25, a) - wall * 1.45)
+        inner_bot.append(mb.v((fcx + math.cos(a) * ri * 0.78, fcy + math.sin(a) * ri * 0.78, floor_z), ("sponge", 0.2, 0, 1)))
     mb.grid([inner_top, inner_bot], M[dark], close_u=True, flip=True)
     fc = mb.v((fcx, fcy, floor_z - 0.01), ("sponge", 0.1, 0, 1))
     mb.fan(fc, inner_bot, M[dark], flip=False, smooth=False)
@@ -568,7 +569,8 @@ def build_mushroom(name, mats, seed, colour, rx, ry, dome, septa, cup=0.0):
     mb = MB()
     C = MUSH_COLS[colour]
     seg = septa * 4
-    rings = 9
+    rings = 16
+    dome = dome * 1.55
     phase = random.Random(seed).uniform(0, TAU)
     rows = []
     for i in range(1, rings + 1):
@@ -588,10 +590,11 @@ def build_mushroom(name, mats, seed, colour, rx, ry, dome, septa, cup=0.0):
                 prof = 0.0
                 start = 0.0
             ridge = prof * smoothstep(start, start + 0.18, t) * (0.55 + 0.45 * t)
-            edge = 1 + 0.025 * math.cos(a * septa + phase)
+            edge = 1 + 0.045 * math.cos(a * septa + phase)
             x = math.cos(a) * rx * t * edge
             y = math.sin(a) * ry * t * edge
-            z = 0.035 + dome * (1 - t * t) + 0.028 * ridge + cup * t ** 6
+            teeth = 1.0 + 0.28 * math.sin(t * 28.0 + a * 3.0 + phase)
+            z = 0.038 + dome * (1 - t * t) ** 0.85 + 0.048 * ridge * teeth + cup * t ** 6
             # central slit along x
             slit = math.exp(-((x / (rx * 0.46)) ** 2) - ((y / (ry * 0.12)) ** 2))
             z -= 0.085 * slit * (1 if t < 0.70 else 0)
@@ -634,7 +637,7 @@ def colour_mush(tag, p, matname, colour):
         return hexrgb(C["under"])
     if part == 1:
         return mix(hexrgb(C["valley"]), hexrgb(C["rim"]), 0.5)
-    c = mix(hexrgb(C["valley"]), hexrgb(C["ridge"]), smoothstep(0.05, 0.9, ridge))
+    c = mix(mul(hexrgb(C["valley"]), 0.62), hexrgb(C["ridge"]), smoothstep(0.08, 0.88, ridge))
     c = mix(c, hexrgb(C["rim"]), 0.35 * smoothstep(0.8, 1.0, t))
     c = mix(c, hexrgb(C["slit"]), 0.96 * slit)
     return c

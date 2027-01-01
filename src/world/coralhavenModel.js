@@ -117,21 +117,33 @@ function bakePiece(node) {
       const rel = invRoot.clone().multiply(obj.matrixWorld);
       g.applyMatrix4(rel);
     }
+    const hasVCol = !!g.attributes.color;
     for (const attr of Object.keys(g.attributes)) {
-      if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
+      if (attr !== 'position' && attr !== 'normal' && attr !== 'color') g.deleteAttribute(attr);
     }
     if (!g.attributes.normal) g.computeVertexNormals();
     const matName = (obj.material?.name || '').split('.')[0];
-    const hex = CORALHAVEN_TINT[matName] ?? CORALHAVEN_TINT.LimePale;
-    col.setHex(hex);
     const n = g.attributes.position.count;
-    const arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      arr[i * 3] = col.r;
-      arr[i * 3 + 1] = col.g;
-      arr[i * 3 + 2] = col.b;
+    if (hasVCol) {
+      const src = g.attributes.color;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        arr[i * 3] = src.getX(i);
+        arr[i * 3 + 1] = src.getY(i);
+        arr[i * 3 + 2] = src.getZ(i);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    } else {
+      const hex = CORALHAVEN_TINT[matName] ?? CORALHAVEN_TINT.LimePale;
+      col.setHex(hex);
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        arr[i * 3] = col.r;
+        arr[i * 3 + 1] = col.g;
+        arr[i * 3 + 2] = col.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     if (CORALHAVEN_GLOW_MATS.has(matName)) glowParts.push(g);
     else baseParts.push(g);
   });
