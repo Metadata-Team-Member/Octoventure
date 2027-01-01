@@ -29,12 +29,16 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); if (!c) fail
   let bad = 0;
   for (let z = -37; z <= -1; z += 1) {
     const c = clampLavaWalk(12, z, 0.3);
-    if (Math.abs(c.x - lavaPathX(c.z)) > 2.16) bad++;
-    if (c.z > -0.8 || c.z < -38) bad++;
+    const onDisc = Math.hypot(c.x, c.z + 42.5) <= 4.46;
+    if (!onDisc && Math.abs(c.x - lavaPathX(c.z)) > 2.16) bad++;
+    if (c.z > -0.8 || (c.z < -38 && !onDisc)) bad++;
   }
   const pit = clampLavaWalk(0, -55, 0.3);
   const rim = Math.hypot(pit.x, pit.z + 42.5);
   ok(bad === 0 && rim <= 4.46 && pit.z < -40, `the path and overlook keep the octopus on the rock (${bad}, rim ${rim.toFixed(2)})`);
+  let back = { x: 0, z: -46 };
+  for (let i = 0; i < 400; i++) back = clampLavaWalk(back.x, back.z + 0.15, 0.5);
+  ok(back.z > -1.5, `the octopus can walk from the lava back to the door (z ${back.z.toFixed(2)})`);
   ok(Math.abs(lavaPathX(-20)) < 1e-6 && Math.abs(lavaPathX(-10)) > 0.2, 'the centreline bends and returns to the middle');
   const v21 = { v: 21, seed: 45, fresh: true, saved: 1, octo: { heading: 0, health: 80, energy: 70 }, run: 1, sea: false, shells: { n: 0, o: [], r: [] }, babies: [], inv: { counts: {}, seen: [], made: [] }, fx: { buff: {}, ink: 0, venom: false, lethal: false }, dens: [], decor: [], carry: null, got: [], explored: [], env: { t: 0.3, abs: 1, kind: 'clear', target: 'clear', timer: 10, heat: 0, rain: 0, dark: 0 }, filtration: { built: true, progress: 100, wastePackaged: true } };
   const up = readSaveText(JSON.stringify(v21));

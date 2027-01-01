@@ -35,27 +35,28 @@ const OVERLOOK = { x: 0, z: -42.5, r: 4.45 };
 const DROP = { x: 0, z: -47.2 };
 const EXIT = { x: 0, z: -0.8 };
 
-/** Keep feet inside the path, the overlook, and short of the exit arch. */
+/** Keep feet inside the path, the overlook, and short of the exit arch.
+ *  The walkable floor is the union of the path corridor and the overlook disc;
+ *  the path runs a little into the disc so there is no seam to get stuck on
+ *  when walking back from the lava to the door. */
 export function clampLavaWalk(x, z, rad) {
   const pad = Math.min(0.7, Math.max(0, rad || 0));
   const half = Math.max(0.7, 2.15 - pad);
   const reach = Math.max(1.4, OVERLOOK.r - pad);
-  let px = x, pz = z;
-  if (pz < -37.2) {
-    let dx = px - OVERLOOK.x, dz = pz - OVERLOOK.z;
-    const d = Math.hypot(dx, dz) || 1;
-    if (d > reach) { dx *= reach / d; dz *= reach / d; }
-    px = OVERLOOK.x + dx;
-    pz = OVERLOOK.z + dz;
-    if (pz > -37.2) pz = -37.2;
-    return { x: px, z: pz };
-  }
-  if (pz > -0.8) pz = -0.8;
-  if (pz < -38) pz = -38;
-  const cx = lavaPathX(pz);
-  if (px > cx + half) px = cx + half;
-  if (px < cx - half) px = cx - half;
-  return { x: px, z: pz };
+  // path corridor, overlapping the overlook disc by about 2 m
+  let ax = x, az = z;
+  if (az > -0.8) az = -0.8;
+  if (az < -40.5) az = -40.5;
+  const cx = lavaPathX(az);
+  if (ax > cx + half) ax = cx + half;
+  if (ax < cx - half) ax = cx - half;
+  // overlook disc
+  let dx = x - OVERLOOK.x, dz = z - OVERLOOK.z;
+  const d = Math.hypot(dx, dz) || 1;
+  if (d > reach) { dx *= reach / d; dz *= reach / d; }
+  const bx = OVERLOOK.x + dx, bz = OVERLOOK.z + dz;
+  const da = Math.hypot(ax - x, az - z), db = Math.hypot(bx - x, bz - z);
+  return da <= db ? { x: ax, z: az } : { x: bx, z: bz };
 }
 
 export function createLavaProxy() {
