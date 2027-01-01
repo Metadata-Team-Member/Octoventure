@@ -169,7 +169,7 @@ const book = await E(async () => {
   g.caseFile.clues = ['sea', 'shore', 'town', 'bush', 'outback', 'waste'];
   g.filtration.progress = 50;
   g.openSatchel();
-  g.satchel.setTab('missions');
+  g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
   g.satchel.render();
   const text = document.querySelector('#satchel .case-river')?.innerText || '';
   const wide = (document.querySelector('#satchel .case-river')?.scrollWidth || 0) > (document.querySelector('#satchel .case-river')?.clientWidth || 0) + 4;
@@ -190,7 +190,7 @@ const book = await E(async () => {
   g.closeTalk();
   g.setPaused(false);
   g.openSatchel();
-  g.satchel.setTab('missions');
+  g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
   g.satchel.render();
   const after = document.querySelector('#satchel .case-river')?.innerText || '';
   g.closeSatchel();
@@ -220,7 +220,7 @@ for (const size of [[390, 844], [844, 390]]) {
   const phone = await E(() => {
     const g = window.__game.game;
     g.openSatchel();
-    g.satchel.setTab('missions');
+    g.satchel.caseFileOpen = true; g.satchel.setTab('missions');
     g.satchel.render();
     const box = document.querySelector('#satchel .case-river');
     const wide = box ? box.scrollWidth > box.clientWidth + 4 : true;

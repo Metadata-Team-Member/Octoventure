@@ -47,11 +47,11 @@ await sleep(400);
 {
   await E(() => window.__game.advance(0.1));
   await page.keyboard.press('Tab'); await sleep(300);
-  const s = await E(() => { window.__game.game.satchel.hideTip(); const txt = document.querySelector('#satchel .sat-panel').innerText.replace(/\d+/g, '').trim(); const stray = txt.replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, ' '); return { all: document.querySelectorAll('#satchel .badge').length, got: document.querySelectorAll('#satchel .badge.got').length, txt, stray, words: /[a-z]{3,}/i.test(stray), labelled: ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => txt.includes(w)) && /\bEmpty\b/.test(txt), lv: document.querySelector('#satchel .sat-level')?.textContent }; });
+  const s = await E(() => { window.__game.game.satchel.hideTip(); const txt = document.querySelector('#satchel .sat-panel').innerText.replace(/\d+/g, '').trim(); const stray = txt.replace(/\b(bag|journal|map|collection|missions|empty|level)\b/gi, ' '); return { all: document.querySelectorAll('#satchel .badge').length, got: document.querySelectorAll('#satchel .badge.got').length, txt, stray, words: /[a-z]{3,}/i.test(stray), labelled: ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => txt.includes(w)) && /\bEmpty\b/.test(txt), lv: document.querySelector('#satchel .sat-level')?.textContent }; });
   ok(s.all >= 15 && s.got >= 1 && s.got < s.all, `the satchel shows the badges as tokens (${s.got} earned of ${s.all}; the rest are silhouettes)`);
   ok(!s.words && s.labelled, `no words in the satchel until a tooltip is shown, aside from the tab labels and Empty (${JSON.stringify(s.stray).slice(0, 80)})`);
   const lv = await E(() => document.querySelector('#satchel .sat-level')?.textContent);
-  ok(Number(lv) >= 2, `the satchel shows the current level in the ring (${lv})`);
+  ok(/^Level \d+$/.test(lv) && Number(lv.replace(/\D/g, '')) >= 2, `the satchel shows the current level in the ring (${lv})`);
   await shot('satchel-badges');
   await page.keyboard.press('Tab'); await sleep(600);
   await E(() => window.__game.game.setPaused(false));

@@ -213,7 +213,7 @@ await sleep(500);
   // clicking in the panel
   await E(() => { const G = window.__game; G.game.inv.reset(); G.give('crab', 1); G.give('shellhalf', 1); G.game.openSatchel(); });
   const cl = await E(() => { window.__game.game.satchel.hideTip(); const rows = [...document.querySelectorAll('.sat-recipes .rec')]; return { n: rows.length, no: rows.filter((x) => x.classList.contains('no')).length, can: rows.filter((x) => !x.classList.contains('no')).length, text: document.querySelector('#satchel .sat-panel').innerText.trim() }; });
-  const bare = cl.text.replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, '').replace(/[\d\s]/g, '');
+  const bare = cl.text.replace(/\b(bag|journal|map|collection|missions|empty|level)\b/gi, '').replace(/[\d\s]/g, '');
   const named = ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => cl.text.includes(w));
   ok(cl.n === 4 && cl.can === 1 && cl.no === 3 && named && bare === '', `panel shows labelled tabs, Empty slots, and picture recipes only (${cl.n} rows, ${cl.can} ready, leftover "${bare}")`);
   await page.click('.sat-recipes .rec:not(.no)'); await sleep(100);
@@ -358,11 +358,11 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
     const stray = panel
       .replace(/\d+/g, '')
       .replace(/blue pollen|ghost fungi|glow mix|rainbow dust|brush a blue flower|rainforest|wearing|rewards when you hand in|rewards|received/gi, ' ')
-      .replace(/\b(bag|journal|map|collection|missions|empty)\b/gi, ' ');
+      .replace(/\b(bag|journal|map|collection|missions|empty|level)\b/gi, ' ');
     const labelled = ['Bag', 'Journal', 'Map', 'Collection', 'Missions'].every((w) => panel.includes(w)) && /\bEmpty\b/.test(panel);
     return { n: el && el.textContent, words: /[a-z]{3,}/i.test(stray), panel, stray, labelled, tipOn: !tip.hidden };
   });
-  ok(lv.n === '4', `the satchel shows the current level as a number in the ring (${lv.n})`);
+  ok(/^Level \d+$/.test(lv.n) && lv.n === 'Level 4', `the satchel shows the current level as Level N (${lv.n})`);
   ok(!lv.words && !lv.tipOn && lv.labelled, `with nothing hovered, the satchel shows only tab labels and Empty slots, and no tooltip (${JSON.stringify(lv.stray).slice(0, 80)})`);
   // ingredient tooltip
   const ing = await E(() => {
@@ -457,7 +457,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
       full, low, paused,
     };
   });
-  ok(port.lv === '4' && port.eyes && port.arms === 8 && port.rings >= 3, `the octopus portrait shows the current level (${port.lv}, ${port.arms} arms, ${port.rings} rings)`);
+  ok(port.lv === 'Level 4' && port.eyes && port.arms === 8 && port.rings >= 3, `the octopus portrait shows the current level (${port.lv}, ${port.arms} arms, ${port.rings} rings)`);
   ok(port.full.err < 1.5 && port.low.err < 1.5 && port.low.sat < port.full.sat * 0.55, `portrait matches the octopus and greys as health falls (full sat ${port.full.sat.toFixed(0)}, low ${port.low.sat.toFixed(0)})`);
   ok(port.paused === 'paused', 'the portrait blink pauses while the satchel is closed');
   for (const [w, h] of [[1280, 720], [390, 844], [360, 640], [844, 390]]) {
@@ -482,7 +482,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
           tall: br.height >= 20,
         };
       }, level);
-      ok(fit.text === String(level) && fit.label === 'Level ' + level && !fit.inside && !fit.overlap && fit.wide && fit.tall, `level ${level} badge sits beside the portrait at ${w}×${h}`);
+      ok(fit.text === 'Level ' + level && fit.label === 'Level ' + level && !fit.inside && !fit.overlap && fit.wide && fit.tall, `level ${level} badge sits beside the portrait at ${w}×${h}`);
     }
   }
   await page.setViewport({ width: 1440, height: 900 });
@@ -490,6 +490,7 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
   const showCase = (file) => E((file) => {
     const g = window.__game.game;
     g.caseFile = file;
+    g.satchel.caseFileOpen = true;
     g.openSatchel();
     g.satchel.setTab('missions');
     g.satchel.render();
@@ -514,6 +515,29 @@ const fresh = () => E(() => { const G = window.__game, g = G.game, o = g.octopus
     };
   }, file);
   const emptyFile = { clues: [], numbers: { sea: 4, shore: 7, town: 2, bush: 8, outback: 5, waste: 3 }, revealed: false };
+  const folded = await E(() => {
+    const g = window.__game.game;
+    const was = g.reduced;
+    g.reduced = true;
+    g.caseFile = { clues: ['sea'], numbers: { sea: 4, shore: 7, town: 2, bush: 8, outback: 5, waste: 3 }, revealed: false };
+    g.satchel.caseFileOpen = false;
+    g.openSatchel();
+    g.satchel.setTab('missions');
+    g.satchel.render();
+    const head = document.querySelector('#satchel .case-head');
+    const body = document.getElementById('case-file-body');
+    const shut = { exp: head.getAttribute('aria-expanded'), h: body.getBoundingClientRect().height, tag: head.tagName, controls: head.getAttribute('aria-controls') };
+    head.focus();
+    const focused = document.activeElement === head;
+    g.satchel.activate();
+    const opened = document.getElementById('case-file-body').getBoundingClientRect().height;
+    const exp = document.querySelector('#satchel .case-head').getAttribute('aria-expanded');
+    document.querySelector('#satchel .case-head').click();
+    const closed = { exp: document.querySelector('#satchel .case-head').getAttribute('aria-expanded'), h: document.getElementById('case-file-body').getBoundingClientRect().height };
+    g.reduced = was;
+    return { shut, focused, exp, opened, closed };
+  });
+  ok(folded.shut.tag === 'BUTTON' && folded.shut.controls === 'case-file-body' && folded.shut.exp === 'false' && folded.shut.h < 2 && folded.focused && folded.exp === 'true' && folded.opened > 40 && folded.closed.exp === 'false' && folded.closed.h < 2, `the Case File header opens and closes (${JSON.stringify(folded)})`);
   const someFile = { clues: ['bush', 'sea'], numbers: emptyFile.numbers, revealed: false };
   const allFile = { clues: ['sea', 'shore', 'town', 'bush', 'outback', 'waste'], numbers: emptyFile.numbers, revealed: true };
   const caseBlank = await showCase(emptyFile);
