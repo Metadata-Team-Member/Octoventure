@@ -268,28 +268,116 @@ import random  # noqa: E402
 import coral_forms as CF  # noqa: E402
 
 
-def _foot(bm, m, r=0.2, seg=7):
-    D.lathe(bm, [(0.0, 0.0), (r, 0.0), (r * 0.8, 0.05), (0.0, 0.07)], seg, m, smooth=False)
+def _s2l(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def _disc_plate(bm, z, R, ox, oy, thick, ridges, phase, seg, body, rim, under):
-    """Closed thin disc plate: centre vertex, concentric rings, wrapped all the way round."""
-    top_c = bm.verts.new((ox, oy, z))
-    bot_c = bm.verts.new((ox, oy, z - thick))
+def _finish_vcol(bm, obj, base_srgb, ao_layer, target_foot=None):
+    """Centre footprint, drop to z=0, write mesh, and bake smooth COLOR_0 from per-vertex ao_layer."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    xs = [v.co.x for v in bm.verts]
+    ys = [v.co.y for v in bm.verts]
+    dx = -(min(xs) + max(xs)) / 2
+    dy = -(min(ys) + max(ys)) / 2
+    zmin = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.x += dx
+        v.co.y += dy
+        v.co.z -= zmin
+    if target_foot is not None:
+        cur_foot = max(max(abs(v.co.x), abs(v.co.y)) for v in bm.verts)
+        if cur_foot > 1e-6:
+            sc = target_foot / cur_foot
+            for v in bm.verts:
+                v.co.x *= sc
+                v.co.y *= sc
+    bm.verts.ensure_lookup_table()
+    aos = [float(v[ao_layer]) for v in bm.verts]
+    bm.verts.layers.float.remove(ao_layer)
+    me = obj.data
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    while len(me.color_attributes) > 0:
+        me.color_attributes.remove(me.color_attributes[0])
+    attr = me.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="POINT")
+    br, bg, bb = base_srgb
+    for i, a in enumerate(aos):
+        t = max(0.0, min(1.0, a))
+        # Dark saturated crevices (0.18) to bright saturated crests/tips (1.00), never white
+        k = 0.18 + 0.82 * t
+        attr.data[i].color = (_s2l(br * k), _s2l(bg * k), _s2l(bb * k), 1.0)
+    me.color_attributes.active_color = attr
+    me.color_attributes.active_color_index = 0
+    me.color_attributes.render_color_index = 0
+    print(f"VCOL {obj.name}: n={len(aos)} ao={min(aos):.2f}..{max(aos):.2f}")
+    D.drop_unused_material_slots(obj)
+    return obj
+
+
+def _foot(bm, m, r=0.2, seg=12, ao_lay=None, ao_val=0.32):
+    before = set(bm.verts)
+    D.lathe(bm, [(0.0, 0.0), (r, 0.0), (r * 0.86, 0.055), (0.0, 0.075)], seg, m, smooth=True)
+    if ao_lay is not None:
+        for v in bm.verts:
+            if v not in before:
+                v[ao_lay] = ao_val
+
+
+def _tiered_plate(bm, ao_lay, z, R, ox, oy, thick, phase, seg, rings, body, rim, under, lobes=11, rad_ridges=19):
+    """Lush organic table coral plate with scalloped frilly margin, radial corallite ridges,
+    subtle dishing, bumpy top relief, and deep AO shading in radial troughs & underside."""
+    def edge_mod(a):
+        return (
+            1.0
+            + 0.068 * math.sin(a * lobes + phase)
+            + 0.028 * math.cos(a * (lobes - 3) - phase * 1.3)
+            + 0.018 * math.sin(a * 4 + phase * 0.7)
+        )
+
+    def ruffle_z(a, rr):
+        # Frilly ruffled outer margin waves
+        return (
+            (0.032 * math.sin(a * lobes + phase) + 0.016 * math.cos(a * (lobes + 4) - phase))
+            * (rr ** 2.4)
+        )
+
+    def ridge_h(a, rr):
+        # Radial corallite ridges fanning out from centre with delicate bumpy nodules
+        w = 0.5 + 0.5 * math.cos(a * rad_ridges + phase * 0.8 + 0.35 * math.sin(rr * 5.0 + a * 3.0))
+        w = w ** 1.7
+        nodule = 0.5 + 0.5 * math.sin(rr * 24.0 + a * 7.0 + phase)
+        env = math.sin(min(1.0, rr) * math.pi) ** 0.75
+        return w * (0.72 + 0.28 * nodule) * env
+
+    top_c = bm.verts.new((ox, oy, z + 0.01))
+    top_c[ao_lay] = 0.42
+    bot_c = bm.verts.new((ox, oy, z - thick * 1.35))
+    bot_c[ao_lay] = 0.14
+
     tops, bots = [], []
-    for rr in (0.62, 1.0):
+    for ri in range(1, rings + 1):
+        rr = ri / rings
         rt, rb = [], []
         for j in range(seg):
             a = TAU * j / seg
-            scallop = 1 + 0.07 * math.sin(a * 7 + phase) + 0.03 * math.sin(a * 3 - phase)
-            rad = R * rr * scallop
+            em = edge_mod(a)
+            rad = R * rr * (1.0 + (em - 1.0) * (rr ** 1.25))
             x = ox + math.cos(a) * rad
             y = oy + math.sin(a) * rad * 0.94
-            dish = 0.07 * rr * rr * R
-            ridge = ridges * max(0.0, math.cos(a * 7 + phase)) ** 2 * math.sin(rr * math.pi)
-            zt = z + dish + ridge
-            rt.append(bm.verts.new((x, y, zt)))
-            rb.append(bm.verts.new((x, y, zt - thick * (1.0 - 0.45 * rr))))
+            dish = 0.095 * (rr ** 1.85) * R
+            rh = ridge_h(a, rr)
+            rf = ruffle_z(a, rr)
+            zt = z + dish + 0.044 * rh + rf
+            th = thick * (1.05 - 0.62 * (rr ** 0.9))
+            zb = zt - max(0.016, th) - 0.014 * (1.0 - rr)
+            vt = bm.verts.new((x, y, zt))
+            # AO: troughs dark (0.34), radial ridges bright (0.82), scalloped outer growing edge brightest (0.98)
+            vt[ao_lay] = min(1.0, 0.34 + 0.44 * rh + 0.26 * (rr ** 2.2))
+            vb = bm.verts.new((x, y, zb))
+            vb[ao_lay] = 0.14 + 0.26 * (rr ** 1.8)
+            rt.append(vt)
+            rb.append(vb)
         tops.append(rt)
         bots.append(rb)
 
@@ -305,69 +393,242 @@ def _disc_plate(bm, z, R, ox, oy, thick, ridges, phase, seg, body, rim, under):
         k = (j + 1) % seg
         face((top_c, tops[0][j], tops[0][k]), body)
         face((bot_c, bots[0][k], bots[0][j]), under)
-        for i in range(1):
-            m = rim
-            face((tops[i][j], tops[i + 1][j], tops[i + 1][k], tops[i][k]), m)
-            face((bots[i][k], bots[i + 1][k], bots[i + 1][j], bots[i][j]), under)
-        face((tops[1][j], bots[1][j], bots[1][k], tops[1][k]), rim)
+        for ri in range(rings - 1):
+            m = rim if ri >= rings - 2 else body
+            face((tops[ri][j], tops[ri + 1][j], tops[ri + 1][k], tops[ri][k]), m)
+            face((bots[ri][k], bots[ri + 1][k], bots[ri + 1][j], bots[ri][j]), under)
+        # Bevelled rounded outer rim connecting top & bottom
+        face((tops[-1][j], bots[-1][j], bots[-1][k], tops[-1][k]), rim)
 
 
 def build_coral_plate(mats):
-    """CoralPlate: table Acropora. A stout central stalk carries a broad, thin, slightly
-    dished table with a scalloped pale margin and low radial ridges of branchlets;
-    a smaller shelf plate grows from the stalk below it."""
+    """CoralPlate: lush 3-tier table Acropora. Fluted gnarled stalk supporting three
+    overlapping ruffled, scalloped plates with prominent radial corallite ridges and AO shading."""
     obj, M = D.new_piece("CoralPlate", mats)
     bm = bmesh.new()
+    ao_lay = bm.verts.layers.float.new("ao")
     body, rim, under = M["CoralOrange"], M["SandBed"], M["CoralWarmDk"]
-    _foot(bm, under, 0.17)
-    D.lathe(bm, [(0.0, 0.0), (0.13, 0.0), (0.09, 0.16), (0.075, 0.62), (0.0, 0.64)], 6, body, smooth=True)
-    _disc_plate(bm, 0.62, 0.86, 0.0, 0.0, 0.045, 0.035, 0.0, 9, body, rim, under)
-    _disc_plate(bm, 0.34, 0.46, 0.10, -0.04, 0.04, 0.02, 1.3, 7, body, rim, under)
-    return D.finish(bm, obj)
+
+    # Fluted gnarled central stalk with root buttresses
+    seg_s, rings_s = 18, 8
+    stalk_rows = []
+    for ri in range(rings_s + 1):
+        t = ri / rings_s
+        z = t * 0.56
+        base_r = 0.20 * (1.0 - t) ** 2.2 + 0.088 + 0.035 * (t ** 2.5)
+        row = []
+        for j in range(seg_s):
+            a = TAU * j / seg_s
+            flute = 1.0 + 0.14 * math.sin(a * 6 + t * 2.2) * (1.0 - 0.5 * t)
+            r = base_r * flute
+            ox = 0.025 * math.sin(t * math.pi)
+            oy = -0.015 * math.sin(t * math.pi * 1.3)
+            v = bm.verts.new((ox + math.cos(a) * r, oy + math.sin(a) * r, z))
+            v[ao_lay] = 0.22 + 0.25 * t + 0.08 * math.sin(a * 6 + t * 2.2)
+            row.append(v)
+        stalk_rows.append(row)
+    for ri in range(rings_s):
+        for j in range(seg_s):
+            k = (j + 1) % seg_s
+            f = bm.faces.new((stalk_rows[ri][j], stalk_rows[ri][k], stalk_rows[ri + 1][k], stalk_rows[ri + 1][j]))
+            f.material_index = under if ri < 3 else body
+            f.smooth = True
+    bc = bm.verts.new((0, 0, 0))
+    bc[ao_lay] = 0.15
+    for j in range(seg_s):
+        k = (j + 1) % seg_s
+        f = bm.faces.new((bc, stalk_rows[0][k], stalk_rows[0][j]))
+        f.material_index = under
+
+    # 3 overlapping scalloped ruffled tiers (keeps exact ~1.73x0.68x1.59 bounding footprint)
+    _tiered_plate(bm, ao_lay, 0.54, 0.80, 0.00, 0.00, 0.048, 0.0, 72, 11, body, rim, under, lobes=10, rad_ridges=24)
+    _tiered_plate(bm, ao_lay, 0.33, 0.50, 0.15, -0.08, 0.042, 1.4, 52, 8, body, rim, under, lobes=8, rad_ridges=16)
+    _tiered_plate(bm, ao_lay, 0.18, 0.33, -0.18, 0.11, 0.036, 2.7, 40, 6, body, rim, under, lobes=7, rad_ridges=12)
+    return _finish_vcol(bm, obj, (1.0, 0.18, 0.65), ao_lay, target_foot=0.8627469540)
 
 
 def build_coral_staghorn(mats):
-    """CoralStaghorn: branching Acropora grown by repeated forking. Thick tapering
-    branches, short radial branchlets, pale axial tips."""
+    """CoralStaghorn: smooth branching antler Acropora colony with rounded cylindrical limbs,
+    hemispherical growing tips, radial corallite nubs, and crotch-to-tip AO shading."""
     obj, M = D.new_piece("CoralStaghorn", mats)
     bm = bmesh.new()
-    body, tip, dark = M["SandBed"], M["Nacre"], M["LimeMid"]
+    ao_lay = bm.verts.layers.float.new("ao")
+    body, tip, dark = M["CoralPink"], M["CoralSun"], M["CoralWarmDk"]
     rng = random.Random(17)
-    _foot(bm, dark, 0.17, seg=6)
-    roots = []
-    for k, (dx, dy) in enumerate([(0.62, 0.22), (-0.55, 0.34), (-0.08, -0.66), (0.06, 0.06)]):
-        d = Vector((dx, dy, 1.0)).normalized()
-        roots.append(((dx * 0.08, dy * 0.08, 0.04), d, 0.46, 0.055))
-    CF.branch_tree(bm, rng, roots, body, tip, seg=3, depth=2, spread=1.25, up_bias=0.42,
-                   child_scale=0.66, steps=2, children=(2, 2), radial=0, mat_radial=body)
-    return D.finish(bm, obj)
+
+    # Organic encrusted holdfast mound
+    seg_b, rings_b = 16, 4
+    brows = []
+    for ri in range(rings_b + 1):
+        t = ri / rings_b
+        psi = t * math.pi * 0.5
+        row = []
+        for j in range(seg_b):
+            a = TAU * j / seg_b
+            wob = 1.0 + 0.14 * math.sin(a * 5 + 0.7) + 0.08 * math.cos(a * 3 - 0.5)
+            r = 0.22 * math.sin(psi) * wob
+            z = 0.095 * math.cos(psi)
+            v = bm.verts.new((math.cos(a) * r, math.sin(a) * r, z))
+            v[ao_lay] = 0.22 + 0.16 * (1.0 - t)
+            row.append(v)
+        brows.append(row)
+    top_b = bm.verts.new((0, 0, 0.10))
+    top_b[ao_lay] = 0.38
+    bot_b = bm.verts.new((0, 0, 0.0))
+    bot_b[ao_lay] = 0.16
+    for j in range(seg_b):
+        k = (j + 1) % seg_b
+        bm.faces.new((top_b, brows[1][j], brows[1][k])).material_index = dark
+        bm.faces.new((bot_b, brows[-1][k], brows[-1][j])).material_index = dark
+        for ri in range(1, rings_b):
+            f = bm.faces.new((brows[ri][j], brows[ri][k], brows[ri + 1][k], brows[ri + 1][j]))
+            f.material_index = dark
+            f.smooth = True
+
+    def smooth_limb(pts, radii, aos, seg, mat_idx, dome_tip=True):
+        n = len(pts)
+        rings = []
+        for i, p in enumerate(pts):
+            t_vec = (pts[1] - p) if i == 0 else ((p - pts[i - 1]) if i == n - 1 else (pts[i + 1] - pts[i - 1]))
+            side, up = CF._frame(t_vec)
+            r = radii[i]
+            ring = []
+            for j in range(seg):
+                a = TAU * j / seg
+                q = p + side * (math.cos(a) * r) + up * (math.sin(a) * r)
+                vt = bm.verts.new(q)
+                vt[ao_lay] = aos[i]
+                ring.append(vt)
+            rings.append(ring)
+        for i in range(n - 1):
+            a_r, b_r = rings[i], rings[i + 1]
+            for j in range(seg):
+                k = (j + 1) % seg
+                try:
+                    f = bm.faces.new((a_r[j], a_r[k], b_r[k], b_r[j]))
+                    f.material_index = mat_idx
+                    f.smooth = True
+                except ValueError:
+                    pass
+        if dome_tip:
+            # Smooth 2-ring hemispherical rounded antler tip
+            t_end = (pts[-1] - pts[-2]).normalized()
+            side, up = CF._frame(t_end)
+            r_end = radii[-1]
+            mid_ring = []
+            for j in range(seg):
+                a = TAU * j / seg
+                q = pts[-1] + t_end * (r_end * 0.62) + (side * math.cos(a) + up * math.sin(a)) * (r_end * 0.76)
+                vt = bm.verts.new(q)
+                vt[ao_lay] = min(1.0, aos[-1] + 0.06)
+                mid_ring.append(vt)
+            tip_v = bm.verts.new(pts[-1] + t_end * (r_end * 1.05))
+            tip_v[ao_lay] = 1.0
+            for j in range(seg):
+                k = (j + 1) % seg
+                try:
+                    f1 = bm.faces.new((rings[-1][j], rings[-1][k], mid_ring[k], mid_ring[j]))
+                    f1.material_index = tip
+                    f1.smooth = True
+                    f2 = bm.faces.new((mid_ring[j], mid_ring[k], tip_v))
+                    f2.material_index = tip
+                    f2.smooth = True
+                except ValueError:
+                    pass
+
+    def grow(p0, d, L, r, level, ao0, phase):
+        d = Vector(d).normalized()
+        steps = 4 if level > 0 else 3
+        seg = 8 if level == 2 else (7 if level == 1 else 6)
+        pts = [Vector(p0)]
+        dirs = [d]
+        cur = Vector(p0)
+        cd = d.copy()
+        for s in range(steps):
+            cd = (cd + Vector((0, 0, 0.24)) + Vector((rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), 0))).normalized()
+            cur = cur + cd * (L / steps)
+            pts.append(cur.copy())
+            dirs.append(cd.copy())
+        r_end = r * (0.68 if level > 0 else 0.50)
+        radii = [r + (r_end - r) * (i / steps) for i in range(steps + 1)]
+        ao1 = min(0.96, ao0 + (0.22 if level > 0 else 0.30))
+        aos = [ao0 + (ao1 - ao0) * (i / steps) for i in range(steps + 1)]
+        smooth_limb(pts, radii, aos, seg, body if level > 0 else tip, dome_tip=(level == 0))
+
+        # Short radial corallite nubs along primary & secondary antlers
+        if level >= 1:
+            for si in range(1, steps):
+                side, up = CF._frame(dirs[si])
+                for nb in range(2):
+                    ang = phase + si * 2.1 + nb * math.pi + rng.uniform(-0.4, 0.4)
+                    nd = (side * math.cos(ang) + up * math.sin(ang) + dirs[si] * 0.65).normalized()
+                    nr = radii[si] * 0.42
+                    nl = radii[si] * rng.uniform(1.3, 1.9)
+                    p_start = pts[si] - nd * (nr * 0.2)
+                    p_mid = p_start + nd * (nl * 0.6)
+                    p_end = p_start + nd * nl
+                    smooth_limb([p_start, p_mid, p_end], [nr, nr * 0.78, nr * 0.46],
+                                [aos[si] * 0.85, aos[si], min(1.0, aos[si] + 0.16)], 5, tip, dome_tip=True)
+
+        if level == 0:
+            return
+        nch = 2 if level == 1 else rng.choice([2, 3])
+        side, up = CF._frame(dirs[-1])
+        base_a = rng.uniform(0, TAU)
+        for c in range(nch):
+            a = base_a + TAU * c / nch + rng.uniform(-0.28, 0.28)
+            out = side * math.cos(a) + up * math.sin(a)
+            spread = 1.05 if level == 2 else 0.82
+            nd = (dirs[-1] * 1.0 + out * spread + Vector((0, 0, 0.30))).normalized()
+            grow(pts[-1] - dirs[-1] * (r_end * 0.35), nd, L * rng.uniform(0.62, 0.74),
+                 r_end * rng.uniform(0.84, 0.94), level - 1, ao1 * 0.88, phase + c * 1.7)
+
+    roots = [
+        ((0.08, 0.03, 0.05), (0.85, 0.32, 0.85), 0.44, 0.058),
+        ((-0.07, 0.05, 0.05), (-0.78, 0.48, 0.86), 0.43, 0.055),
+        ((-0.02, -0.08, 0.05), (-0.12, -0.88, 0.82), 0.42, 0.055),
+        ((0.06, -0.06, 0.05), (0.62, -0.65, 0.88), 0.40, 0.050),
+        ((0.00, 0.02, 0.06), (0.06, 0.10, 1.00), 0.40, 0.056),
+    ]
+    for k, (p0, d, L, r) in enumerate(roots):
+        grow(p0, d, L, r, 2, 0.30, k * 1.9)
+    return _finish_vcol(bm, obj, (1.0, 0.26, 0.30), ao_lay, target_foot=0.5822640657)
 
 
 def build_coral_brain(mats):
-    """CoralBrain: massive Platygyra-type dome. A regular grid is draped over the dome and
-    carved into long meandering ridges and dark winding valleys (maze pattern); ridge
-    tops are lighter than the valley floors. A grid (not a polar fan) keeps the pattern
-    even, with no pinched triangles at the crown."""
+    """CoralBrain: high-detail Platygyra/Diploria meandering brain coral dome.
+    A dense concentric-mapped grid (N=56, ~6.4k tris) carved with deep steep-walled
+    labyrinthine valleys, plump notched ridges, and rich groove-to-ridge AO vertex colours."""
     obj, M = D.new_piece("CoralBrain", mats)
     bm = bmesh.new()
+    ao_lay = bm.verts.layers.float.new("ao")
     ridge, groove, mid = M["CoralSun"], M["LimeDeep"], M["SandBed"]
-    RX, RY, RZ = 0.64, 0.58, 0.46
-    N = 11
+    RX, RY, RZ = 0.64, 0.58, 0.48
+    N = 62
+
+    def warp(x, y):
+        # Smooth organic domain warp creating tight Platygyra/Diploria labyrinth meanders
+        wx = x + 0.26 * math.sin(3.1 * y + 0.5) + 0.14 * math.cos(4.6 * x - 2.8 * y + 1.2)
+        wy = y + 0.25 * math.cos(3.3 * x - 0.4) + 0.13 * math.sin(4.1 * y + 3.0 * x - 0.7)
+        return wx, wy
 
     def field(x, y):
-        # one family of wandering bands, bent by a slow cross wave and a gentle swirl,
-        # so the dome reads as long meandering ridges and valleys like Platygyra
-        swirl = 0.9 * math.sin(2.2 * x + 1.7 * y) + 0.5 * math.sin(3.1 * y - 1.3 * x + 0.8)
-        return math.sin(7.2 * y + 2.6 * math.sin(2.3 * x + 0.5) + swirl)
+        wx, wy = warp(x, y)
+        w1 = math.sin(16.5 * wy + 2.8 * math.sin(3.8 * wx + 0.4))
+        w2 = math.sin(14.5 * (0.60 * wx - 0.80 * wy) + 2.2 * math.cos(3.5 * wy - 0.9))
+        blend = 0.5 + 0.5 * math.sin(2.6 * x - 2.3 * y + 0.3)
+        return w1 * (0.68 + 0.32 * blend) + w2 * (0.32 - 0.32 * blend) * 0.90
 
     def relief(x, y):
-        # flat-topped ridges separated by narrow, steep valleys
-        v = abs(field(x, y))
-        r = min(1.0, v * 1.45)
-        return r * r * (3 - 2 * r)
+        # Deep narrow steep-walled valleys (0) separated by plump rounded ridges (1)
+        f = abs(field(x, y))
+        r = min(1.0, f * 1.48)
+        r = r * r * (3.0 - 2.0 * r)
+        # Subtle fine septal cross-notches along the ridge shoulders
+        sept = 0.06 * math.sin(28.0 * x + 19.0 * y) * r * (1.0 - 0.35 * r)
+        return max(0.0, min(1.0, r + sept))
 
     def surface(u, v):
-        # square grid -> disc (concentric mapping), then onto the dome
         if abs(u) < 1e-9 and abs(v) < 1e-9:
             x = y = 0.0
         elif abs(u) >= abs(v):
@@ -379,19 +640,37 @@ def build_coral_brain(mats):
             t = (math.pi / 4) * (u / v)
             x, y = rr * math.sin(t), rr * math.cos(t)
         d2 = min(1.0, x * x + y * y)
-        edge = min(1.0, math.sqrt(d2) * 3.0)
-        z = RZ * math.sqrt(1.0 - d2) + 0.11 * (relief(x, y) - 0.5) * edge
-        return (x * RX, y * RY, max(z, 0.0))
+        rad = math.sqrt(d2)
+        # Gently organic boulder outline so it isn't a mathematical circle
+        lobing = 1.0 + 0.035 * math.sin(math.atan2(y, x) * 5 + 0.4)
+        base_z = RZ * (max(0.0, 1.0 - d2) ** 0.54)
+        rel = relief(x, y)
+        # Fade groove depth smoothly right at the seabed skirt
+        fade = min(1.0, max(0.0, (1.0 - rad) * 6.5)) * 0.85 + 0.15
+        # Displace along outward dome normal for deep undercut-looking brain grooves
+        depth = 0.088 * (rel - 0.42) * fade
+        nx, ny = x * 0.7, y * 0.7
+        nz = math.sqrt(max(0.05, 1.0 - 0.49 * d2))
+        px = (x * RX * lobing) + nx * depth
+        py = (y * RY * lobing) + ny * depth
+        pz = max(0.015, base_z + nz * depth)
+        return (px, py, pz), rel, rad
 
     grid = []
     for i in range(N + 1):
         row = []
         for j in range(N + 1):
-            u = -1 + 2 * i / N
-            v = -1 + 2 * j / N
-            # pull the outer square onto the unit circle edge
-            row.append(bm.verts.new(surface(u, v)))
+            u = -1.0 + 2.0 * i / N
+            v = -1.0 + 2.0 * j / N
+            co, rel, rad = surface(u, v)
+            vt = bm.verts.new(co)
+            # Strong groove-to-ridge AO: deep dark valleys (0.04) -> bright crests (1.0)
+            # Slight darkening near the sand contact skirt
+            skirt_ao = 0.65 + 0.35 * (1.0 - rad ** 3)
+            vt[ao_lay] = max(0.02, min(1.0, (rel ** 1.45) * skirt_ao))
+            row.append(vt)
         grid.append(row)
+
     for i in range(N):
         for j in range(N):
             vs = (grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1])
@@ -399,15 +678,16 @@ def build_coral_brain(mats):
                 f = bm.faces.new(vs)
             except ValueError:
                 continue
-            c = f.calc_center_median()
-            r = relief(c.x / RX, c.y / RY)
-            f.material_index = ridge if r > 0.7 else (mid if r > 0.34 else groove)
-            f.smooth = False
+            avg_ao = sum(v[ao_lay] for v in vs) * 0.25
+            f.material_index = ridge if avg_ao > 0.62 else (mid if avg_ao > 0.26 else groove)
+            f.smooth = True
+
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     for f in bm.faces:
         if f.normal.z < 0:
             f.normal_flip()
-    # skirt down to the seabed and a bottom cap
+
+    # Skirt down to seabed + bottom cap
     border = []
     for i in range(N):
         border.append(grid[i][0])
@@ -417,25 +697,29 @@ def build_coral_brain(mats):
         border.append(grid[i][N])
     for j in range(N, 0, -1):
         border.append(grid[0][j])
-    low = [bm.verts.new((v.co.x, v.co.y, 0.0)) for v in border]
+    low = []
+    for v in border:
+        lv = bm.verts.new((v.co.x * 0.96, v.co.y * 0.96, 0.0))
+        lv[ao_lay] = 0.14
+        low.append(lv)
     nb = len(border)
     for k in range(nb):
         m = (k + 1) % nb
         try:
             f = bm.faces.new((border[k], low[k], low[m], border[m]))
-            f.material_index = mid
+            f.material_index = groove
+            f.smooth = True
         except ValueError:
             pass
     c = bm.verts.new((0, 0, 0))
+    c[ao_lay] = 0.10
     for k in range(nb):
         try:
             f = bm.faces.new((c, low[(k + 1) % nb], low[k]))
-            f.material_index = mid
+            f.material_index = groove
         except ValueError:
             pass
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return D.finish(bm, obj)
+    return _finish_vcol(bm, obj, (0.58, 0.20, 1.0), ao_lay, target_foot=0.6383693814)
 
 
 def build_sea_fan(mats):
@@ -479,30 +763,102 @@ def build_sea_fan(mats):
 
 
 def build_anemone(mats):
-    """AnemoneClump: three anemones. Each has a squat column, a flat oral disc with a darker
-    mouth, and a crown of slim tentacles that lean well outward and droop at the tips,
-    pale at the tips, so the silhouette reads as an anemone rather than a branching coral."""
+    """AnemoneClump: three lush bubble-tip sea anemones with pleated fleshy columns,
+    recessed oral discs, and smooth curving tentacles ending in cute bulbous rounded tips."""
     obj, M = D.new_piece("AnemoneClump", mats)
     bm = bmesh.new()
-    col, mouth, tip = M["CoralFoam"], M["LimeDeep"], M["Nacre"]
-    spots = [(0.0, 0.0, 1.0), (0.42, 0.22, 0.72), (-0.36, 0.26, 0.62)]
+    ao_lay = bm.verts.layers.float.new("ao")
+    col, mouth, tip = M["CoralFoam"], M["CoralFoamDk"], M["CoralSun"]
+    spots = [(0.0, 0.0, 1.0), (0.42, 0.22, 0.74), (-0.36, 0.26, 0.64)]
+
     for (cx, cy, sc) in spots:
-        D.lathe(bm, [(0.0, 0.0), (0.17 * sc, 0.0), (0.15 * sc, 0.12 * sc), (0.19 * sc, 0.24 * sc),
-                     (0.21 * sc, 0.27 * sc), (0.0, 0.27 * sc)], 6, col, smooth=True, cx=cx, cy=cy)
-        D.lathe(bm, [(0.07 * sc, 0.272 * sc), (0.0, 0.262 * sc)], 5, mouth, smooth=False, cx=cx, cy=cy)
-        rings = [(6 if sc > 0.9 else 5, 0.17, 0.30, 0.16), (3, 0.09, 0.16, 0.20)]
-        for ring, (cnt, rad, reach, hgt) in enumerate(rings):
+        # Pleated fleshy column
+        seg_c = 14
+        prof = [
+            (0.18 * sc, 0.00, 0.22),
+            (0.16 * sc, 0.09 * sc, 0.34),
+            (0.18 * sc, 0.18 * sc, 0.44),
+            (0.22 * sc, 0.25 * sc, 0.52),
+            (0.19 * sc, 0.26 * sc, 0.36),
+            (0.08 * sc, 0.24 * sc, 0.18),
+        ]
+        c_rows = []
+        for (pr, pz, pao) in prof:
+            row = []
+            for j in range(seg_c):
+                a = TAU * j / seg_c
+                pleat = 1.0 + 0.06 * math.sin(a * 7 + cx * 4)
+                vt = bm.verts.new((cx + math.cos(a) * pr * pleat, cy + math.sin(a) * pr * pleat, pz))
+                vt[ao_lay] = pao
+                row.append(vt)
+            c_rows.append(row)
+        for ri in range(len(c_rows) - 1):
+            for j in range(seg_c):
+                k = (j + 1) % seg_c
+                f = bm.faces.new((c_rows[ri][j], c_rows[ri][k], c_rows[ri + 1][k], c_rows[ri + 1][j]))
+                f.material_index = mouth if ri >= 4 else col
+                f.smooth = True
+        mc = bm.verts.new((cx, cy, 0.225 * sc))
+        mc[ao_lay] = 0.12
+        bc = bm.verts.new((cx, cy, 0.0))
+        bc[ao_lay] = 0.14
+        for j in range(seg_c):
+            k = (j + 1) % seg_c
+            bm.faces.new((mc, c_rows[-1][j], c_rows[-1][k])).material_index = mouth
+            bm.faces.new((bc, c_rows[0][k], c_rows[0][j])).material_index = col
+
+        # Two dense rings of smooth, curving, bulbous bubble-tip tentacles
+        rings = [
+            (11 if sc > 0.9 else 9, 0.175, 0.29, 0.17),
+            (7 if sc > 0.9 else 6, 0.105, 0.17, 0.21),
+        ]
+        for ring_i, (cnt, rad, reach, hgt) in enumerate(rings):
             for k in range(cnt):
-                a = TAU * k / cnt + cx * 3 + ring * 0.45
+                a = TAU * k / cnt + cx * 3.1 + ring_i * 0.42
                 ca, sa = math.cos(a), math.sin(a)
-                wob = 0.04 * math.sin(k * 2.1 + cx * 5)
-                base = Vector((cx + ca * rad * sc, cy + sa * rad * sc, 0.26 * sc))
-                mid = base + Vector((ca * reach * 0.45 * sc, sa * reach * 0.45 * sc, hgt * 0.85 * sc))
-                end = base + Vector((ca * (reach + wob) * sc, sa * (reach + wob) * sc, hgt * 0.75 * sc))
-                tipp = end + Vector((ca * 0.07 * sc, sa * 0.07 * sc, -0.07 * sc))
-                CF.tube(bm, [base, mid, tipp], [0.024 * sc, 0.017 * sc, 0.009 * sc], 3,
-                        [col, tip], cap_end=True)
-    return D.finish(bm, obj)
+                wob = 0.035 * math.sin(k * 2.3 + cx * 5.0)
+                swirl = 0.03 * math.cos(k * 1.7 + ring_i)
+                sx, sy = -sa, ca
+                base = Vector((cx + ca * rad * sc, cy + sa * rad * sc, 0.245 * sc))
+                pts, rads, aos = [], [], []
+                for st in range(7):
+                    u = st / 6.0
+                    rr_u = (reach + wob) * (u ** 0.92) * sc
+                    zz_u = hgt * (math.sin(u * math.pi * 0.76) * 1.06) * sc
+                    sw_u = swirl * math.sin(u * math.pi) * 1.6 * sc
+                    pts.append(base + Vector((ca * rr_u + sx * sw_u, sa * rr_u + sy * sw_u, zz_u)))
+                    # Smooth taper + cute bulbous bubble-tip swell near u=0.83
+                    bulb = 0.012 * math.exp(-((u - 0.83) / 0.14) ** 2)
+                    rads.append((0.025 * (1.0 - 0.42 * u) + bulb) * sc)
+                    aos.append(0.24 + 0.76 * (u ** 0.85))
+                tseg = 6
+                trings = []
+                for pi, p in enumerate(pts):
+                    tv = (pts[1] - p) if pi == 0 else ((p - pts[pi - 1]) if pi == len(pts) - 1 else (pts[pi + 1] - pts[pi - 1]))
+                    side, up = CF._frame(tv)
+                    tr = []
+                    for j in range(tseg):
+                        ta = TAU * j / tseg
+                        vt = bm.verts.new(p + (side * math.cos(ta) + up * math.sin(ta)) * rads[pi])
+                        vt[ao_lay] = aos[pi]
+                        tr.append(vt)
+                    trings.append(tr)
+                for pi in range(len(pts) - 1):
+                    for j in range(tseg):
+                        jn = (j + 1) % tseg
+                        f = bm.faces.new((trings[pi][j], trings[pi][jn], trings[pi + 1][jn], trings[pi + 1][j]))
+                        f.material_index = tip if pi >= 2 else col
+                        f.smooth = True
+                # Rounded end cap
+                t_dir = (pts[-1] - pts[-2]).normalized()
+                cap_v = bm.verts.new(pts[-1] + t_dir * (rads[-1] * 0.9))
+                cap_v[ao_lay] = 1.0
+                for j in range(tseg):
+                    jn = (j + 1) % tseg
+                    f = bm.faces.new((trings[-1][j], trings[-1][jn], cap_v))
+                    f.material_index = tip
+                    f.smooth = True
+    return _finish_vcol(bm, obj, (0.05, 0.85, 0.88), ao_lay, target_foot=0.7140243649)
 
 
 def jelly_bell(bm, M, center, r, h, mat_bell, tentacles=6, tlen=0.45, seg=14, arms=True):
@@ -659,6 +1015,48 @@ BUILDERS = [
 ]
 
 
+
+def _export_decor_glb(objs, out_path):
+    import bpy, json, struct
+    for o in bpy.context.scene.objects:
+        o.select_set(o in objs)
+    bpy.context.view_layer.objects.active = objs[0]
+    out_path = os.path.abspath(out_path)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=out_path,
+        export_format="GLB",
+        export_copyright="Octoventure",
+        use_selection=True,
+        export_yup=True,
+        export_apply=True,
+        export_normals=True,
+        export_materials="EXPORT",
+        export_vertex_color="ACTIVE",
+        export_all_vertex_colors=False,
+        export_cameras=False,
+        export_lights=False,
+    )
+    with open(out_path, "rb") as f:
+        data = f.read()
+    jlen, jtype = struct.unpack_from("<II", data, 12)
+    gltf = json.loads(data[20:20 + jlen].decode("utf-8"))
+    gltf["asset"] = {"version": "2.0", "generator": "Octoventure", "copyright": "Octoventure"}
+    gltf.pop("extras", None)
+    for k in ("nodes", "meshes", "materials", "scenes"):
+        for item in gltf.get(k, []):
+            item.pop("extras", None)
+    bin_chunk = data[20 + jlen:]
+    js = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    js += b" " * ((4 - (len(js) % 4)) % 4)
+    total = 12 + 8 + len(js) + len(bin_chunk)
+    out = bytearray(struct.pack("<III", 0x46546C67, 2, total))
+    out += struct.pack("<II", len(js), 0x4E4F534A) + js + bin_chunk
+    with open(out_path, "wb") as f:
+        f.write(out)
+    return out_path
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
@@ -674,7 +1072,7 @@ def main():
         o.location = (0, 0, 0)
         D.report(o)
         pieces.append(o)
-    out = D.export_glb(pieces, args.out)
+    out = _export_decor_glb(pieces, args.out)
     print(f"Exported {os.path.basename(out)} ({os.path.getsize(out)} bytes)")
 
     if args.preview_dir:
